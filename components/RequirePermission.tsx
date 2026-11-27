@@ -2,35 +2,26 @@
 
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { useAuth } from "@/hooks/useAuth";
-import { useUser } from "@/hooks/useUser";
 import { useMounted } from "@/hooks/useMounted";
+import { useMenuTree } from "@/hooks/useMenuTree";
+import { hasMenuPath } from "@/lib/nav-match";
+import { MENU_TYPE } from "@/types";
 import { ErrorState } from "@/components/ErrorState";
 
-// 需要权限的路由守卫：当前路由不在 user.authPaths 内 -> 渲染 404。
-// 未登录或已登录但无权限，统一显示 404（用户不该知道有这个页面）。
+// 前台导航页的权限守卫：当前路由在前台菜单树内才放行，否则 404（隐藏页面存在）。
+// 菜单树由后端按 token 过滤（未登录 = 白名单，已登录 = 白名单 + 有权限项），是唯一判断依据；
+// 登录/未登录走同一套逻辑。与 Header/侧栏共用 useMenuTree 缓存，不额外请求。
+// 非导航页（不在菜单树里、只需登录）用 RequireAuth。
 // 静态导出下这是客户端 UX 层守卫；真正鉴权在后端。
-// useMounted 跳过首帧（token 是 client-only），避免已登录刷新时闪 404。
 export function RequirePermission({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const mounted = useMounted();
-  const { authenticated } = useAuth();
-  const { user } = useUser();
-  if (!mounted) return null;
-  // 未登录 -> 404（不跳 /login，隐藏页面存在）
-  if (!authenticated) {
-    return (
-      <ErrorState
-        code="404"
-        title="找不到页面"
-        message="这个地址不在牌盒里。回首页看看吧。"
-      />
-    );
-  }
-  // 已登录但用户信息未就绪 -> 暂不渲染（避免误判）
-  if (!user) return null;
-  // 已登录但 authPaths 不含当前路由 -> 404（不显示 403，隐藏页面存在）
-  if (!user.authPaths.includes(pathname)) {
+  const { menu, error } = useMenuTree(MENU_TYPE.FRONT);
+
+  // 首帧 / 菜单加载中 -> 暂不渲染（避免误判 404）
+  if (!mounted || (!menu && !error)) return null;
+  // 拉取失败或路由不在菜单树 -> 404
+  if (!menu || !hasMenuPath(menu, pathname)) {
     return (
       <ErrorState
         code="404"

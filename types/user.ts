@@ -1,5 +1,5 @@
 // 当前登录用户信息（对应后端 POST /auth/userInfo 返回的 data）。
-// authPaths 为权限路径（路由地址），暂未使用，后续菜单多了再处理。
+// authPaths 为权限路径（路由地址），后端仍返回；前端守卫已改用菜单树，不再读取。
 
 export interface Role {
   /** 角色名称 */

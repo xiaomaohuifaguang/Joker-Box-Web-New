@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Globe, Search, SearchX, X } from "lucide-react";
 import { Container } from "@/components/Container";
+import { RequirePermission } from "@/components/RequirePermission";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useWebsiteGroups } from "@/hooks/useWebsiteGroups";
@@ -27,8 +28,17 @@ function filterGroups(groups: WebsiteGroup[], keyword: string): WebsiteGroup[] {
   });
 }
 
-// 收藏网站：搜索 + 左粘性分组导航（点跳转 + scroll-spy 高亮）+ 右分组内容。
+// 收藏网站：导航页（通常配成白名单，未登录可见），RequirePermission（前台菜单树）守卫。
 export default function WebsitePage() {
+  return (
+    <RequirePermission>
+      <Website />
+    </RequirePermission>
+  );
+}
+
+// 搜索 + 左粘性分组导航（点跳转 + scroll-spy 高亮）+ 右分组内容。
+function Website() {
   const { groups, loading } = useWebsiteGroups();
   const [active, setActive] = useState<string | null>(null);
   const [query, setQuery] = useState("");

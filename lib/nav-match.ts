@@ -36,3 +36,10 @@ export function menuContains(item: Menu, activePath: string | undefined): boolea
     ? item.children.some((child) => menuContains(child, activePath))
     : item.path === activePath;
 }
+
+/** 菜单树（任意层级）中是否有 path 完全等于 pathname 的项。路由守卫（前台/后台）共用。 */
+export function hasMenuPath(menus: Menu[], pathname: string): boolean {
+  return menus.some(
+    (m) => m.path === pathname || (!!m.children?.length && hasMenuPath(m.children, pathname)),
+  );
+}

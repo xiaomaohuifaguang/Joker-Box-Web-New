@@ -10,7 +10,7 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
-import { RequireAuth } from "@/components/RequireAuth";
+import { RequirePermission } from "@/components/RequirePermission";
 import { Container } from "@/components/Container";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -61,12 +61,12 @@ import { NameDialog } from "./_components/NameDialog";
 type ViewMode = "card" | "list";
 type SortKey = "name" | "size" | "time";
 
-// 码头（云盘）：需登录。面包屑导航 + 双视图(卡片/列表) + 排序 + 拖拽上传 + 右键菜单。
+// 码头（云盘）：导航页，RequirePermission（前台菜单树）守卫。面包屑导航 + 双视图(卡片/列表) + 排序 + 拖拽上传 + 右键菜单。
 export default function FileServerPage() {
   return (
-    <RequireAuth>
+    <RequirePermission>
       <FileServer />
-    </RequireAuth>
+    </RequirePermission>
   );
 }
 
