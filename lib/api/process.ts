@@ -34,14 +34,13 @@ export async function addProcessDefinition(
   await api.post<unknown>("/processDefinition/add", { body: payload });
 }
 
-// 详情：POST /processDefinition/info，body { id }，query 可选 version（String；不传=最新版本，传了取对应版本）。响应 data = ProcessDefinition（含 rawData）。
+// 详情：POST /processDefinition/info，body { id, version? }（version String；不传=最新版本，传了取对应版本）。响应 data = ProcessDefinition（含 rawData）。
 export async function getProcessDefinitionInfo(
   id: number,
   version?: string,
 ): Promise<ProcessDefinition> {
   const { data } = await api.post<ProcessDefinition>("/processDefinition/info", {
-    body: { id },
-    params: version ? { version } : undefined,
+    body: version ? { id, version } : { id },
   });
   return data;
 }
