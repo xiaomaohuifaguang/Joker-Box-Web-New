@@ -7,17 +7,8 @@ import { useUser } from "@/hooks/useUser";
 import { useMounted } from "@/hooks/useMounted";
 import { useMenuTree } from "@/hooks/useMenuTree";
 import { MENU_TYPE } from "@/types";
-import type { Menu } from "@/types";
+import { hasMenuPath } from "@/lib/nav-match";
 import { NotFoundPage } from "@/components/NotFoundPage";
-
-// 后台菜单树（任意层级）中是否含某 path。
-function hasMenuPath(menus: Menu[], pathname: string): boolean {
-  for (const m of menus) {
-    if (m.path === pathname) return true;
-    if (m.children?.length && hasMenuPath(m.children, pathname)) return true;
-  }
-  return false;
-}
 
 // 后台守卫：登录 + admin + 当前路由在后台菜单树内（/console 仪表盘除外）。
 // - 未登录 / 非 admin -> 404（隐藏后台存在）

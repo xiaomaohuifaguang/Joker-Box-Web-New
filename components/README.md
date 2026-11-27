@@ -6,8 +6,8 @@
 shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `lib/utils.ts` 的 `cn()`(clsx+tailwind-merge)。用主题 token（`bg-background`/`rounded-md`/`shadow-sm` 等），换预设只换 token 值。状态徽标用 `Badge` 语义变体（`success`/`warning`/`info`/`destructive`/`outline`），不要在 className 里写死颜色；`default` 是品牌金，留给主操作。列表里的删除图标默认中性色、悬停才变红。
 
 ## 守卫（统一规则：未登录或无权限 → 404，隐藏页面存在）
-- `RequireAuth`：登录守卫（如 `/file-server`）。
-- `RequirePermission`：登录 + authPaths 含当前路由（非白名单页，如 `/ganDaShi`、`/tools/*`）。
+- `RequireAuth`：登录守卫，用于**非导航页**（不在菜单树、只需登录，如 `/settings`、`/dynamicForm`）。
+- `RequirePermission`：前台**导航页**守卫，当前路由在前台菜单树（后端按 token 过滤，未登录=白名单）内才放行，精确匹配；与 `RequireAdmin` 共用 `lib/nav-match` 的 `hasMenuPath`。
 - `RequireAdmin`：登录 + `admin===true` + 路由在后台菜单树（`/console/*`，菜单树是后端按 token 过滤的真实权限来源）。
 - 三者都用 `useMounted` 跳首帧避免已登录刷新闪 404。`ErrorState`/`NotFoundPage`/`ForbiddenPage` 是 404/403 内容块（403 仅测试页用）。
 
@@ -28,7 +28,6 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 ## 业务共享件（多管理页共用）
 - `DataPagination`：列表分页条（总数 + 每页条数 + 页码，手机收成当前/总页）。新列表直接用，不要再手写分页。
 - `TableEmptyRow`：表格空状态行，有下一步时传 `description`/`action`。
-- `NavTile`：功能入口格（工作台 + 后台仪表盘），菜单没配图标时用名称首字占位。
 - `AuthBrandPanel`：登录/注册页左栏。
 - `menuIcons.tsx`：Menu 图标注册表（`MENU_ICON_GROUPS` 14 类 ~149 个）+ `MenuIcon` switch 渲染（菜单管理选择 + 前台/后台导航渲染共用；硬编码 switch 规避 react-hooks static-components）。
 - `ApiPathBindingTree`：api 绑定树（服务/分组/apiPath 三级 checkbox，`roleBind` 回显、`whiteList` 禁用）；菜单/角色管理共用。

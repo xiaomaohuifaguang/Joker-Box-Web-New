@@ -1,0 +1,6 @@
+/* 牌桌菱格纹（颜色全走 token，所有预设通用）：用于登录/注册页品牌栏。 */
+.felt-pattern {
+  background-image:
+    repeating-linear-gradient(60deg, transparent 0 23px, color-mix(in srgb, var(--brand) 6%, transparent) 23px 24px),
+    repeating-linear-gradient(-60deg, transparent 0 23px, color-mix(in srgb, var(--brand) 6%, transparent) 23px 24px);
+}

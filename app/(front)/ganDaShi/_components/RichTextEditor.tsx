@@ -151,7 +151,8 @@ export const RichTextEditor = forwardRef<
 >(function RichTextEditor({ placeholder = "写点什么...", compact }, ref) {
   const editor = useEditor({
     extensions: [
-      StarterKit,
+      // v3 StarterKit 自带 Link，关掉它改用下方单独配置的 Link，避免重复注册 'link'。
+      StarterKit.configure({ link: false }),
       Link.configure({
         openOnClick: false,
         HTMLAttributes: { class: "text-brand underline" },

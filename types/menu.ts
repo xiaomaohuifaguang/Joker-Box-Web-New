@@ -1,5 +1,5 @@
 // 后端菜单（POST /menu/menuTree 返回 data 的元素）。
-// 前台/后台导航均由此接口驱动；whiteList 决定是否需要 authPaths 鉴权。
+// 前台/后台导航与路由守卫（RequirePermission / RequireAdmin）均由此接口驱动；后端按 token 过滤。
 
 /** 菜单类型：-1 后台 / -2 前台 */
 export const MENU_TYPE = {
@@ -32,6 +32,6 @@ export interface Menu {
   children?: Menu[];
   /** 描述（非必填；仅前台子菜单展示，有值才渲染） */
   description?: string;
-  /** 是否白名单："1" 是（无需 authPaths 鉴权，未登录可见）/ "0" 否 */
+  /** 是否白名单："1" 是（未登录时后端也返回，即未登录可见）/ "0" 否 */
   whiteList: string;
 }

@@ -47,6 +47,8 @@ export function useMenuTree(menuType: MenuType) {
   const key = `${menuType}:${token ?? "anon"}`;
 
   const [tree, setTree] = useState<Menu[] | null>(() => cache.get(key) ?? null);
+  // 拉取失败的 key（失败不缓存，下次挂载重试）；仅当它等于当前 key 时视为失败。
+  const [failedKey, setFailedKey] = useState<string | null>(null);
 
   // key 变化时若命中缓存则立即回填（render 期内条件 setState；effect 内只在异步回调 setState）。
   const [prevKey, setPrevKey] = useState(key);
@@ -60,12 +62,16 @@ export function useMenuTree(menuType: MenuType) {
     if (cache.get(key)) return; // 命中缓存：render 期已回填，免请求
     let active = true;
     loadMenuTree(key, menuType).then((data) => {
-      if (active) setTree(data);
+      if (!active) return;
+      setTree(data);
+      setFailedKey(data === null ? key : null);
     });
     return () => {
       active = false;
     };
   }, [mounted, key, menuType]);
 
-  return { menu: tree, loading: tree === null };
+  const error = tree === null && failedKey === key;
+  // loading：还没拿到且没失败；error：本 key 拉取失败（守卫据此判 404，避免永远空白）。
+  return { menu: tree, loading: tree === null && !error, error };
 }
