@@ -1,6 +1,6 @@
 # app/console — 后台
 
-`layout.tsx` = `<RequireAdmin>` + `SidebarProvider`(Sidebar + SidebarInset)；顶栏 = SidebarTrigger + `ConsoleBreadcrumb`（菜单树+路由算路径链，纯文本）+ 全局搜索 + 外观菜单。有 `loading.tsx`/`error.tsx`。`page.tsx` 是仪表盘（用户 KPI + 按菜单树生成的管理入口）。Sidebar 菜单 backend-driven（`useMenuTree` menuType=-1），折叠态父项点开向右浮层，footer 用户菜单。`_components/`：ConsoleSidebar（`components/app-shell/AppSidebar` 薄封装）、ConsoleBreadcrumb。
+`layout.tsx` = `<RequireAdmin>` + `SidebarProvider`(Sidebar + SidebarInset)；顶栏 = SidebarTrigger + `ConsoleBreadcrumb`（菜单树+路由算路径链，纯文本）+ 全局搜索 + 外观菜单。有 `loading.tsx`/`error.tsx`。`page.tsx` 是后台首页，暂为空白（`return null`，内容待定；`RequireAdmin` 对 `/console` 的菜单树豁免保留）。Sidebar 菜单 backend-driven（`useMenuTree` menuType=-1），折叠态父项点开向右浮层，footer 用户菜单。`_components/`：ConsoleSidebar（`components/app-shell/AppSidebar` 薄封装）、ConsoleBreadcrumb。
 
 路由权限：`<RequireAdmin>` 用后台菜单树判断（URL 直进无权限路由 → 404），见 `components/README.md`。
 
