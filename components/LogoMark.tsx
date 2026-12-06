@@ -7,6 +7,7 @@ import { JesterHat } from "@/components/JesterHat";
 export function LogoMark({ className }: { className?: string }) {
   return (
     <span
+      data-slot="logo-mark"
       className={cn(
         "flex h-7 w-6 items-center justify-center rounded-[3px] border",
         className,

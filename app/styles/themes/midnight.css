@@ -43,8 +43,413 @@
   --info: oklch(70% 0.12 280);
 }
 
-/* ===== ③ 专属特效 ===== */
+/* ===== ③ 专属特效（星云呼吸 + 失重柔浮，仅作用于 midnight） ===== */
+@keyframes midnight-drift-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes midnight-fade-drift {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(2px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes midnight-nebula-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 0 0 0 color-mix(in oklab, var(--brand) 55%, transparent),
+      0 0 8px 0 color-mix(in oklab, var(--brand-2) 32%, transparent);
+  }
+  50% {
+    box-shadow:
+      0 0 0 7px color-mix(in oklab, var(--brand) 0%, transparent),
+      0 0 14px 2px color-mix(in oklab, var(--brand-2) 55%, transparent);
+  }
+}
+
+:root[data-theme="midnight"] {
+  --fx-enter-name: midnight-drift-in;
+  --fx-enter-duration: 380ms;
+  --fx-swap-name: midnight-fade-drift;
+  --fx-swap-duration: 280ms;
+  --fx-pulse-name: midnight-nebula-pulse;
+  --fx-pulse-duration: 3.2s;
+  --motion-lift: -3px;
+  --motion-press: 0.975;
+}
+
 :root[data-theme="midnight"] ::selection {
   background: var(--brand);
   color: var(--background);
+}
+
+/* 主按钮：双色星云光晕 + 轻盈失重上浮 */
+:root[data-theme="midnight"] [data-slot="button"][data-variant="default"] {
+  transition:
+    transform 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 260ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="midnight"] [data-slot="button"][data-variant="default"]:not(:disabled):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 45%, transparent),
+    0 8px 22px -6px color-mix(in oklab, var(--brand) 52%, transparent);
+}
+
+:root[data-theme="midnight"].dark [data-slot="button"][data-variant="default"]:not(:disabled):hover {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 58%, transparent),
+    0 0 22px -2px color-mix(in oklab, var(--brand) 56%, transparent);
+}
+
+:root[data-theme="midnight"] [data-slot="button"][data-variant="default"]:not(:disabled):active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* 品牌 LogoMark：悬停失重微浮 + 紫蓝星辉光环 */
+:root[data-theme="midnight"] [data-slot="logo-mark"] {
+  transition:
+    transform 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 300ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="midnight"] a:hover [data-slot="logo-mark"] {
+  transform: translateY(-2px) scale(1.04);
+  border-color: color-mix(in oklab, var(--brand-2) 60%, var(--border));
+  box-shadow:
+    0 0 14px -2px color-mix(in oklab, var(--brand) 48%, transparent),
+    0 0 6px color-mix(in oklab, var(--brand-2) 34%, transparent);
+}
+
+/* ===== 弹窗 / 抽屉 / 遮罩层专属关键帧（深空星云柔雾 + 星门浮现 + 失重滑航） ===== */
+@keyframes midnight-overlay-in {
+  from {
+    opacity: 0;
+    backdrop-filter: blur(0px) saturate(100%);
+  }
+  to {
+    opacity: 1;
+    backdrop-filter: blur(8px) saturate(135%);
+  }
+}
+
+@keyframes midnight-overlay-out {
+  from {
+    opacity: 1;
+    backdrop-filter: blur(8px) saturate(135%);
+  }
+  to {
+    opacity: 0;
+    backdrop-filter: blur(0px) saturate(100%);
+  }
+}
+
+/* 弹窗：从深空下方星门散焦浮现，带柔光收敛与轻度失重上浮回正 */
+@keyframes midnight-dialog-warp {
+  0% {
+    opacity: 0;
+    transform: translateY(30px) scale(0.87);
+    filter: blur(12px) brightness(1.16);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.014);
+    filter: blur(1px) brightness(1.04);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0) brightness(1);
+  }
+}
+
+@keyframes midnight-dialog-fade {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(18px) scale(0.91);
+    filter: blur(8px);
+  }
+}
+
+/* 抽屉：宇航长减速滑航 + 柔焦散开（与 Joker 的急停刹停形成强对比） */
+@keyframes midnight-sheet-right-in {
+  0% {
+    opacity: 0;
+    transform: translateX(100%) scale(0.96);
+    filter: blur(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes midnight-sheet-right-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(100%) scale(0.97);
+    filter: blur(6px);
+  }
+}
+
+@keyframes midnight-sheet-left-in {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%) scale(0.96);
+    filter: blur(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes midnight-sheet-left-out {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    filter: blur(0);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-100%) scale(0.97);
+    filter: blur(6px);
+  }
+}
+
+/* 遮罩层：深邃宇宙蓝紫毛玻璃柔雾 + 双色漫射星云光斑 */
+:root[data-theme="midnight"] :is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="drawer-overlay"]
+) {
+  background-color: oklch(14% 0.055 292 / 0.54);
+  background-image:
+    radial-gradient(ellipse 55% 50% at 22% 18%, color-mix(in oklab, var(--brand) 28%, transparent), transparent 72%),
+    radial-gradient(ellipse 50% 48% at 82% 80%, color-mix(in oklab, var(--brand-2) 26%, transparent), transparent 70%);
+  backdrop-filter: blur(8px) saturate(135%);
+}
+
+:root[data-theme="midnight"] :is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="drawer-overlay"]
+)[data-state="open"] {
+  animation: midnight-overlay-in 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-theme="midnight"] :is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="drawer-overlay"]
+)[data-state="closed"] {
+  animation: midnight-overlay-out 240ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* 弹窗（Dialog / AlertDialog）：星门散焦浮现 + 顶部星云光幕 + 双色星环边晕 */
+:root[data-theme="midnight"] :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+) {
+  border-color: color-mix(in oklab, var(--brand-2) 55%, var(--border));
+  background-image:
+    radial-gradient(ellipse 90% 50% at 50% -6%, color-mix(in oklab, var(--brand-2) 22%, transparent), transparent 70%),
+    radial-gradient(ellipse 65% 35% at 85% 105%, color-mix(in oklab, var(--brand) 14%, transparent), transparent 72%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--brand-2) 48%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 26%, transparent),
+    0 20px 56px -10px color-mix(in oklab, var(--brand) 44%, transparent),
+    0 0 36px -6px color-mix(in oklab, var(--brand-2) 30%, transparent);
+}
+
+:root[data-theme="midnight"] :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+)[data-state="open"] {
+  animation: midnight-dialog-warp 440ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-theme="midnight"] :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+)[data-state="closed"] {
+  animation: midnight-dialog-fade 250ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* 抽屉（Sheet / Drawer）：宇航减速柔焦滑航 + 星云顶光 + 向外漫射宇宙光晕 */
+:root[data-theme="midnight"] [data-slot="sheet-content"] {
+  border-color: color-mix(in oklab, var(--brand-2) 58%, var(--border));
+  background-image:
+    radial-gradient(ellipse 95% 32% at 50% -4%, color-mix(in oklab, var(--brand-2) 22%, transparent), transparent 68%),
+    radial-gradient(ellipse 60% 35% at 0% 85%, color-mix(in oklab, var(--brand) 14%, transparent), transparent 72%);
+  box-shadow:
+    inset 1px 0 0 color-mix(in oklab, var(--brand-2) 52%, transparent),
+    -24px 0 60px -10px color-mix(in oklab, var(--brand) 44%, transparent),
+    0 0 32px -6px color-mix(in oklab, var(--brand-2) 28%, transparent);
+}
+
+:root[data-theme="midnight"] [data-slot="sheet-content"][data-side="right"][data-state="open"] {
+  animation: midnight-sheet-right-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-theme="midnight"] [data-slot="sheet-content"][data-side="right"][data-state="closed"] {
+  animation: midnight-sheet-right-out 280ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+:root[data-theme="midnight"] [data-slot="sheet-content"][data-side="left"][data-state="open"] {
+  animation: midnight-sheet-left-in 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:root[data-theme="midnight"] [data-slot="sheet-content"][data-side="left"][data-state="closed"] {
+  animation: midnight-sheet-left-out 280ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+:root[data-theme="midnight"] [data-slot="drawer-content"] {
+  border-color: color-mix(in oklab, var(--brand-2) 56%, var(--border));
+  background-image: radial-gradient(
+    ellipse 85% 42% at 50% 0%,
+    color-mix(in oklab, var(--brand-2) 20%, transparent),
+    transparent 70%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--brand-2) 48%, transparent),
+    0 -20px 56px -10px color-mix(in oklab, var(--brand) 44%, transparent);
+}
+
+:root[data-theme="midnight"] :is(
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"]
+) {
+  --tw-animation-duration: 300ms;
+  --tw-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --tw-enter-blur: 6px;
+  --tw-enter-scale: 0.94;
+  border-color: color-mix(in oklab, var(--brand-2) 46%, var(--border));
+  background-image: radial-gradient(
+    ellipse 85% 45% at 50% 0%,
+    color-mix(in oklab, var(--brand-2) 16%, transparent),
+    transparent 72%
+  );
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--brand-2) 38%, transparent),
+    0 14px 36px -10px color-mix(in oklab, var(--brand) 34%, transparent),
+    var(--elevation-md);
+}
+
+:root[data-theme="midnight"].dark :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="drawer-content"],
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"]
+) {
+  background-image:
+    radial-gradient(ellipse 90% 48% at 50% -4%, color-mix(in oklab, var(--brand-2) 28%, transparent), transparent 70%),
+    radial-gradient(ellipse 60% 35% at 88% 100%, color-mix(in oklab, var(--brand) 20%, transparent), transparent 72%);
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--brand-2) 60%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 36%, transparent),
+    0 0 46px -6px color-mix(in oklab, var(--brand) 56%, transparent),
+    0 0 28px -4px color-mix(in oklab, var(--brand-2) 38%, transparent);
+}
+
+/* 普通卡片：柔和薰衣草边晕 */
+:root[data-theme="midnight"] [data-slot="card"] {
+  transition:
+    border-color 280ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 300ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="midnight"] [data-slot="card"]:hover {
+  border-color: color-mix(in oklab, var(--brand-2) 34%, var(--border));
+}
+
+:root[data-theme="midnight"].dark [data-slot="card"]:hover {
+  box-shadow: 0 0 24px -10px color-mix(in oklab, var(--brand) 36%, transparent);
+}
+
+/* Tab 选中态：轻微星辉衬底 */
+:root[data-theme="midnight"] [data-slot="tabs-trigger"][data-state="active"] {
+  box-shadow: 0 2px 12px -3px color-mix(in oklab, var(--brand) 30%, transparent);
+}
+
+/* 语义钩子 .fx-card：失重微浮 + 左上星云柔光 */
+:root[data-theme="midnight"] .fx-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    ellipse 75% 55% at 18% 0%,
+    color-mix(in oklab, var(--brand-2) 14%, transparent),
+    transparent 70%
+  );
+  transition: opacity 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root[data-theme="midnight"] .fx-card:is(:hover, :focus-within) {
+  transform: translateY(var(--motion-lift));
+  border-color: color-mix(in oklab, var(--brand-2) 48%, var(--border));
+  box-shadow:
+    0 14px 32px -12px color-mix(in oklab, var(--brand) 34%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 20%, transparent);
+}
+
+:root[data-theme="midnight"].dark .fx-card:is(:hover, :focus-within) {
+  box-shadow:
+    0 14px 34px -10px color-mix(in oklab, var(--brand) 52%, transparent),
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 32%, transparent);
+}
+
+:root[data-theme="midnight"] .fx-card:is(:hover, :focus-within)::before {
+  opacity: 1;
+}
+
+/* 语义钩子 .fx-chip：轻浮星辉 + 缓冲按压 */
+:root[data-theme="midnight"] .fx-chip:hover {
+  transform: translateY(-1px);
+  border-color: color-mix(in oklab, var(--brand-2) 48%, var(--border));
+  box-shadow: 0 4px 14px -4px color-mix(in oklab, var(--brand) 32%, transparent);
+}
+
+:root[data-theme="midnight"] .fx-chip:active {
+  transform: translateY(0) scale(var(--motion-press));
 }

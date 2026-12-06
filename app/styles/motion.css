@@ -1,0 +1,106 @@
+/* 按主题差异化动效层：语义钩子 + 零干扰默认回退 + reduced-motion 兜底。
+   默认所有主题均处于无附加动效态（--fx-*-name: none，位移为 0），
+   只有显式在 themes/<id>.css 的「③ 专属特效」中覆写对应变量/选择器的主题才会启用动效。 */
+
+:root {
+  --fx-enter-name: none;
+  --fx-enter-duration: var(--motion-duration, 200ms);
+  --fx-swap-name: none;
+  --fx-swap-duration: var(--motion-duration, 200ms);
+  --fx-pulse-name: none;
+  --fx-pulse-duration: 2.4s;
+  --motion-lift: 0px;
+  --motion-press: 1;
+}
+
+/* ===== 语义动效钩子（供页面按需挂载，非全局强加） ===== */
+
+/* 区块 / 主卡片入场（支持行内 style={{ "--fx-delay": "60ms" }} 错峰） */
+.fx-enter {
+  animation-name: var(--fx-enter-name);
+  animation-duration: var(--fx-enter-duration);
+  animation-timing-function: var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1));
+  animation-delay: var(--fx-delay, 0ms);
+  animation-fill-mode: both;
+}
+
+/* 结果切换 / 文本刷新时的轻过渡（配合 React key 触发） */
+.fx-swap {
+  animation-name: var(--fx-swap-name);
+  animation-duration: var(--fx-swap-duration);
+  animation-timing-function: var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1));
+  animation-fill-mode: both;
+}
+
+/* 实时状态指示点（如时间轴首条呼吸点） */
+.fx-pulse {
+  animation-name: var(--fx-pulse-name);
+  animation-duration: var(--fx-pulse-duration);
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* 交互式卡片 / 槽位容器（position 放 @layer components，避免覆盖 fixed/absolute/sticky 工具类） */
+@layer components {
+  .fx-card {
+    position: relative;
+  }
+}
+
+.fx-card {
+  transition:
+    transform var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    box-shadow var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    background-color var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+/* 交互式胶囊 / 预设按钮 */
+.fx-chip {
+  transition:
+    transform var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    border-color var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    background-color var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    box-shadow var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1)),
+    color var(--motion-duration, 200ms) var(--motion-ease, cubic-bezier(0.4, 0, 0.2, 1));
+}
+
+/* ===== 可访问性：系统开启“减弱动态效果”时统一关闭位移与关键帧 ===== */
+@media (prefers-reduced-motion: reduce) {
+  .fx-enter,
+  .fx-swap,
+  .fx-pulse,
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"],
+  [data-slot="sheet-content"],
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"] {
+    animation: none !important;
+  }
+
+  .fx-card,
+  .fx-chip,
+  [data-slot="button"],
+  [data-slot="logo-mark"],
+  [data-slot="card"],
+  [data-slot="tabs-trigger"] {
+    transition-duration: 0.01ms !important;
+  }
+
+  .fx-card:hover,
+  .fx-chip:hover,
+  .fx-chip:active,
+  [data-slot="button"]:hover,
+  [data-slot="button"]:active,
+  a:hover [data-slot="logo-mark"] {
+    transform: none !important;
+  }
+
+  [data-slot="button"]::after,
+  .fx-card::before {
+    animation: none !important;
+    transition: none !important;
+    opacity: 0 !important;
+  }
+}

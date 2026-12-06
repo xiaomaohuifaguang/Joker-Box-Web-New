@@ -8,6 +8,7 @@
 
 - `tokens.css` — `@custom-variant dark` + **阴影统一派生公式**（全主题唯一一份）+ `@theme inline` 映射（自有 token → shadcn/工具类）。
 - `base.css` — `@layer base`：token 到元素默认样式的挂接（body/h1-h4/全局 border-color）。
+- `motion.css` — 按主题差异化动效层：中性默认变量 + `.fx-enter`/`.fx-swap`/`.fx-pulse`/`.fx-card`/`.fx-chip` 语义钩子 + `prefers-reduced-motion` 兜底（默认全无附加动效，由主题文件按需开启）。
 - `themes/<id>.css` — 一套主题一个文件，`<id>` 必须等于 `lib/theme.ts` 里 `PRESETS[].id`。
 - `features/*.css` — 功能样式（tiptap/flow/ai-markdown），与主题无关，颜色一律走 token。
 
@@ -39,6 +40,8 @@
 | 特效 | `::selection`（`background: var(--brand); color: var(--background);`） |
 
 **阴影**：不要在主题文件里手写 `--elevation-*`——`tokens.css` 用 6 分量统一派生 7 档（自定义属性同元素特异性覆盖，`:root[data-theme]` > `:root`，var() 自动取覆盖后的值）。确需特殊阴影（辉光/flat）才在自己文件里显式覆盖对应档位。
+
+**按主题动效（可选）**：不要全局加统一动效，也不要在组件里写主题分支。需要专属动效的主题在自己文件的 `③ 专属特效` 中覆写 `--fx-enter-name` / `--fx-swap-name` / `--fx-pulse-name` / `--motion-lift` / `--motion-press` 及 `.fx-*`、`[data-slot=...]`（遮罩/弹窗/抽屉含 `sheet-content[data-side]`/浮层/按钮/`logo-mark`）；当前已启用 `joker` 和 `midnight`。跨文件硬约束：① `joker` 动效用 `:root:not([data-theme]), :root[data-theme="joker"]` 防泄漏；② 给按钮或卡片补 `position: relative` 必须包进 `@layer components`，绝不覆盖 Tailwind 的 `.fixed`/`.absolute`；③ 不要给 Dialog/Sheet 加 `overflow: hidden`（避免裁切弹窗内联下拉），弹窗动画只动 `transform` 不动 `translate`。完整写法与样例见 `docs/custom-theme.md`。
 
 **配色推导规则**（从 4 色色板出发）：
 - 主强调 → `--brand`，第二强调 → `--brand-2`（次强调，头像底/引用线/shiki 参数色等），中性色承担 `background/surface/foreground`。
