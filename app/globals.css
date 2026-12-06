@@ -7,6 +7,7 @@
    主题契约（必填 token / 推导规则 / 新增主题步骤）见 app/styles/README.md。 */
 @import "./styles/tokens.css";
 @import "./styles/base.css";
+@import "./styles/motion.css";
 
 /* 主题（一文件一套；joker 为默认，同时挂 :root） */
 @import "./styles/themes/joker.css";

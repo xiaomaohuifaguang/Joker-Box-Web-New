@@ -48,8 +48,433 @@
   --info: oklch(75.6% 0.083 241);
 }
 
-/* ===== ③ 专属特效 ===== */
-:root[data-theme="joker"] ::selection {
+/* ===== ③ 专属特效（牌桌发牌落桌 + 烫金掠光，仅作用于默认/显式 joker） ===== */
+@keyframes joker-sheen {
+  from {
+    transform: translateX(-140%) skewX(-22deg);
+  }
+  to {
+    transform: translateX(260%) skewX(-22deg);
+  }
+}
+
+@keyframes joker-deal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes joker-flip-swap {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes joker-glint {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--brand) 55%, transparent);
+  }
+  55% {
+    box-shadow: 0 0 0 6px color-mix(in oklab, var(--brand) 0%, transparent);
+  }
+}
+
+/* 动效 token 仅挂 joker（默认无 data-theme 或显式 joker），不泄漏给其他主题 */
+:root:not([data-theme]),
+:root[data-theme="joker"] {
+  --fx-enter-name: joker-deal-in;
+  --fx-enter-duration: 220ms;
+  --fx-swap-name: joker-flip-swap;
+  --fx-swap-duration: 160ms;
+  --fx-pulse-name: joker-glint;
+  --fx-pulse-duration: 2.2s;
+  --motion-lift: -2px;
+  --motion-press: 0.98;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) ::selection {
   background: var(--brand);
   color: var(--background);
+}
+
+/* 主按钮：悬停烫金斜角掠光 + 利落按压
+   position: relative 放 @layer components，绝不覆盖 fixed/absolute/sticky（如右下角 AI 聊天悬浮钮） */
+@layer components {
+  :is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="button"][data-variant="default"] {
+    position: relative;
+  }
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="button"][data-variant="default"] {
+  overflow: hidden;
+  transition:
+    transform 120ms cubic-bezier(0.2, 0, 0, 1),
+    background-color 140ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="button"][data-variant="default"]::after {
+  content: "";
+  position: absolute;
+  inset: -20% auto -20% 0;
+  width: 45%;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    color-mix(in oklab, var(--background) 38%, transparent),
+    transparent
+  );
+  transform: translateX(-140%) skewX(-22deg);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="button"][data-variant="default"]:not(:disabled):hover::after {
+  opacity: 1;
+  animation: joker-sheen 560ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="button"][data-variant="default"]:not(:disabled):hover {
+  box-shadow: 0 6px 16px -6px color-mix(in oklab, var(--brand) 48%, transparent);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="button"]:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+
+/* 品牌牌面 LogoMark：悬停轻斜迎客 + 金边微亮 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="logo-mark"] {
+  transition:
+    transform 180ms cubic-bezier(0.2, 0, 0, 1),
+    border-color 180ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) a:hover [data-slot="logo-mark"] {
+  transform: translateY(-1px) rotate(-5deg);
+  border-color: color-mix(in oklab, var(--brand) 65%, var(--border));
+  box-shadow: 0 4px 10px -2px color-mix(in oklab, var(--brand) 30%, transparent);
+}
+
+/* ===== 弹窗 / 抽屉 / 遮罩层专属关键帧（牌桌发牌落位 + 烫金扫光） ===== */
+@keyframes joker-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes joker-overlay-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+/* 弹窗：带轻度 3D 俯仰与牌角倾度的利落甩牌落桌，末尾一次烫金扫光掠过 */
+@keyframes joker-dialog-deal {
+  0% {
+    opacity: 0;
+    transform: perspective(900px) translateY(-34px) rotateX(13deg) rotateZ(-1.8deg) scale(0.92);
+    background-position: 140% 0;
+  }
+  62% {
+    opacity: 1;
+    transform: perspective(900px) translateY(3px) rotateX(-1.5deg) rotateZ(0.35deg) scale(1.01);
+    background-position: 45% 0;
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(900px) translateY(0) rotateX(0deg) rotateZ(0deg) scale(1);
+    background-position: -120% 0;
+  }
+}
+
+@keyframes joker-dialog-fold {
+  from {
+    opacity: 1;
+    transform: perspective(900px) translateY(0) rotateZ(0deg) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: perspective(900px) translateY(-18px) rotateX(8deg) rotateZ(1.2deg) scale(0.94);
+  }
+}
+
+/* 抽屉：锚定贴边快速滑出 + 轻度弹性刹停（transform-origin 贴边避免屏边露缝） */
+@keyframes joker-sheet-right-in {
+  0% {
+    opacity: 0.72;
+    transform: translateX(100%) scaleX(1.04);
+  }
+  72% {
+    opacity: 1;
+    transform: translateX(0) scaleX(1.016);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+}
+
+@keyframes joker-sheet-right-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0.7;
+    transform: translateX(100%);
+  }
+}
+
+@keyframes joker-sheet-left-in {
+  0% {
+    opacity: 0.72;
+    transform: translateX(-100%) scaleX(1.04);
+  }
+  72% {
+    opacity: 1;
+    transform: translateX(0) scaleX(1.016);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0) scaleX(1);
+  }
+}
+
+@keyframes joker-sheet-left-out {
+  from {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  to {
+    opacity: 0.7;
+    transform: translateX(-100%);
+  }
+}
+
+@keyframes joker-edge-glint {
+  0% {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+}
+
+/* 遮罩层：暗墨绿牌桌绒面微光幕布 + 极淡金色菱格牌纹 + 四角聚光暗角 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="drawer-overlay"]
+) {
+  background-color: oklch(14% 0.028 168 / 0.56);
+  background-image:
+    radial-gradient(ellipse 70% 65% at 50% 45%, transparent 35%, oklch(8% 0.02 168 / 0.42) 100%),
+    repeating-linear-gradient(
+      60deg,
+      transparent 0 27px,
+      color-mix(in oklab, var(--brand) 9%, transparent) 27px 28px
+    ),
+    repeating-linear-gradient(
+      -60deg,
+      transparent 0 27px,
+      color-mix(in oklab, var(--brand) 9%, transparent) 27px 28px
+    );
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="drawer-overlay"]
+)[data-state="open"] {
+  animation: joker-overlay-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="dialog-overlay"],
+  [data-slot="alert-dialog-overlay"],
+  [data-slot="sheet-overlay"],
+  [data-slot="drawer-overlay"]
+)[data-state="closed"] {
+  animation: joker-overlay-out 150ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* 弹窗（Dialog / AlertDialog）：牌桌 3D 甩落 + 顶沿 2px 烫金饰条 + 落地单次扫光 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+) {
+  border-color: color-mix(in oklab, var(--brand) 42%, var(--border));
+  border-top: 2px solid color-mix(in oklab, var(--brand) 82%, transparent);
+  background-image: linear-gradient(
+    112deg,
+    transparent 34%,
+    color-mix(in oklab, var(--brand) 16%, transparent) 49%,
+    color-mix(in oklab, var(--brand) 6%, transparent) 55%,
+    transparent 68%
+  );
+  background-size: 240% 100%;
+  background-repeat: no-repeat;
+  background-position: -120% 0;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--background) 30%, transparent),
+    0 22px 48px -18px oklch(12% 0.03 168 / 0.45),
+    0 0 0 1px color-mix(in oklab, var(--brand) 14%, transparent);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+)[data-state="open"] {
+  animation: joker-dialog-deal 420ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+)[data-state="closed"] {
+  animation: joker-dialog-fold 190ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+/* 抽屉（Sheet / Drawer）：快抽刹停 + 内侧 2px 品牌金牌脊 + 边缘垂直流光 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"] {
+  border-color: color-mix(in oklab, var(--brand) 68%, var(--border));
+  box-shadow:
+    -18px 0 44px -16px oklch(12% 0.03 168 / 0.42),
+    var(--elevation-xl);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="right"] {
+  transform-origin: right center;
+  border-left-width: 2px;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="right"][data-state="open"] {
+  animation: joker-sheet-right-in 290ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="right"][data-state="closed"] {
+  animation: joker-sheet-right-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="left"] {
+  transform-origin: left center;
+  border-right-width: 2px;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="left"][data-state="open"] {
+  animation: joker-sheet-left-in 290ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="left"][data-state="closed"] {
+  animation: joker-sheet-left-out 200ms cubic-bezier(0.4, 0, 1, 1) both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="right"]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -2px;
+  width: 2px;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent,
+    color-mix(in oklab, var(--brand) 95%, white 20%),
+    transparent
+  );
+  opacity: 0;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="sheet-content"][data-side="right"][data-state="open"]::before {
+  animation: joker-edge-glint 620ms cubic-bezier(0.2, 0, 0, 1) 80ms 1 both;
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="drawer-content"] {
+  border-top: 2px solid color-mix(in oklab, var(--brand) 78%, transparent);
+  box-shadow:
+    0 -18px 44px -16px oklch(12% 0.03 168 / 0.4),
+    var(--elevation-xl);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) :is(
+  [data-slot="popover-content"],
+  [data-slot="dropdown-menu-content"]
+) {
+  --tw-animation-duration: 160ms;
+  --tw-ease: cubic-bezier(0.2, 0, 0, 1);
+  border-top: 2px solid color-mix(in oklab, var(--brand) 68%, transparent);
+  box-shadow: var(--elevation-md);
+}
+
+/* 普通卡片：克制金边微亮，不位移 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="card"] {
+  transition:
+    border-color 160ms cubic-bezier(0.2, 0, 0, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) [data-slot="card"]:hover {
+  border-color: color-mix(in oklab, var(--brand) 30%, var(--border));
+}
+
+/* 语义钩子 .fx-card：顶沿金线向两侧展开 + 干脆微抬 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) .fx-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 12% auto 12%;
+  height: 2px;
+  border-radius: 9999px;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(90deg, transparent, var(--brand), transparent);
+  transform: scaleX(0);
+  transition:
+    transform 220ms cubic-bezier(0.2, 0, 0, 1),
+    opacity 160ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) .fx-card:is(:hover, :focus-within) {
+  transform: translateY(var(--motion-lift));
+  border-color: color-mix(in oklab, var(--brand) 48%, var(--border));
+  box-shadow:
+    0 10px 24px -10px color-mix(in oklab, var(--brand) 26%, transparent),
+    var(--elevation-sm);
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) .fx-card:is(:hover, :focus-within)::before {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+/* 语义钩子 .fx-chip：干脆按压 + 金边反馈 */
+:is(:root:not([data-theme]), :root[data-theme="joker"]) .fx-chip:hover {
+  border-color: color-mix(in oklab, var(--brand) 48%, var(--border));
+}
+
+:is(:root:not([data-theme]), :root[data-theme="joker"]) .fx-chip:active {
+  transform: scale(var(--motion-press));
 }
