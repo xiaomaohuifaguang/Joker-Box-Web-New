@@ -6,7 +6,7 @@
 
 ## 视图编排（两目录同一套约定）
 
-state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分享/刷新/前进后退），**不用 `router.push`**（静态导出下同 path 仅改 query 的软导航不可靠，见 CLAUDE.md 通用坑）。`useSearchParams` 是权威来源（外部 `<Link>` 互跳/前进后退必更新），内部 `go()` 跳转用 `override` 覆盖层立即生效（pushState 不经 Next 路由、不重渲染）；`popstate` 用 `window.location` 重算兜底。视图 = 判别联合 `View`（`name` + 参数），`parseView`/`viewToUrl` 双向映射 query。
+state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分享/刷新/前进后退），**不用 `router.push`**（静态导出下同 path 仅改 query 的软导航不可靠，见 AGENTS.md 通用坑）。`useSearchParams` 是权威来源（外部 `<Link>` 互跳/前进后退必更新），内部 `go()` 跳转用 `override` 覆盖层立即生效（pushState 不经 Next 路由、不重渲染）；`popstate` 用 `window.location` 重算兜底。视图 = 判别联合 `View`（`name` + 参数），`parseView`/`viewToUrl` 双向映射 query。
 
 - **申请中心** `ApplicationInner`：`list`（发起区块 + 我的流程列表）/ `start` 发起 / `detail` 查看 / `edit` 草稿编辑 / `handle` 待处理（复用审批中心 `HandleView`，pass 文案改「提交」）。
 - **审批中心** `ApprovalInner`：`list` / `detail`，detail 按 `kind` 分 `handle`（待办处理，可编辑表单）/ `claim`（待认领，只读+确认认领）/ `view`（已办，只读）。

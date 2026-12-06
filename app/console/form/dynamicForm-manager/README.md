@@ -1,6 +1,6 @@
 # form/dynamicForm-manager — 动态表单设计器
 
-最复杂的后台模块（`<RequireAdmin>`）。两视图（state 驱动 + pushState，同 ganDaShi 模式，见 CLAUDE.md「通用坑」）：**列表** `?` 无参（`FormListPanel`）/ **设计器** `?design=id|new` / **只读查看** `?view=id&version=v`（`FormDesigner`）。
+最复杂的后台模块（`<RequireAdmin>`）。两视图（state 驱动 + pushState，同 ganDaShi 模式，见 AGENTS.md「通用坑」）：**列表** `?` 无参（`FormListPanel`）/ **设计器** `?design=id|new` / **只读查看** `?view=id&version=v`（`FormDesigner`）。
 
 ## 结构
 - `page.tsx`：视图路由（`parseView` 解析 `design`/`view`/`version` query，`popstate` 同步）。
