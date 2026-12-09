@@ -62,7 +62,11 @@ export function PostDetail({
     }
   }
 
-  const canDelete = !!(post && user && (post.createBy === user.userId || user.admin));
+  const canDelete = !!(
+    post &&
+    user &&
+    (String(post.createBy) === String(user.userId) || user.admin)
+  );
 
   return (
     <Container className="py-8 md:py-12">

@@ -19,7 +19,7 @@ import type { SystemPrompt } from "@/types";
 // 挂在 (front)/layout.tsx Header 下方；无公告时不渲染。登录后 anon 已读由 UserBootstrap 合并进账号。
 export function SystemPromptBanner() {
   const { user } = useUser();
-  const owner = user?.userId ?? ANON_OWNER;
+  const owner = user?.userId != null ? String(user.userId) : ANON_OWNER;
 
   // all = 接口返回的活跃公告（null=未加载完）；dismissed = 本次会话内已点 X 的 id
   // （不等 localStorage 快照重算，即时从视图移除；owner 切换（登录）时也不回弹）。

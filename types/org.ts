@@ -16,6 +16,7 @@ export interface Org {
 export interface OrgDetail {
   id: number;
   parentId: number;
+  parentName?: string;
   name: string;
   createTime: string;
   updateTime: string;

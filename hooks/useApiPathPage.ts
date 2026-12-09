@@ -30,7 +30,7 @@ export function useApiPathPage(params: {
     let cancelled = false;
     queryApiPathPage({
       search: search || undefined,
-      roleId: roleId || undefined,
+      roleId: roleId ? Number(roleId) : undefined,
       server: server || undefined,
       groupName: groupName || undefined,
       current,

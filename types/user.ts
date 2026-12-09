@@ -1,9 +1,17 @@
-// 当前登录用户信息（对应后端 POST /auth/userInfo 返回的 data）。
+// 当前登录用户信息（对应后端 GET /auth/userInfo 返回的 data）。
 // authPaths 为权限路径（路由地址），后端仍返回；前端守卫已改用菜单树，不再读取。
 
 export interface Role {
+  /** 角色 id */
+  id?: number;
   /** 角色名称 */
   name: string;
+  /** 后台管理权限（"1" 是 / "0" 否） */
+  admin?: string;
+  /** 创建时间 */
+  createTime?: string;
+  /** 更新时间 */
+  updateTime?: string;
 }
 
 // 动态人员选择器返回的用户（/user/selectorUserWithInfo、/user/selectorInitByIds）。
@@ -17,13 +25,23 @@ export interface SelectorUser {
 }
 
 export interface UserOrg {
+  /** 机构 id */
+  id?: number;
+  /** 父级机构 id */
+  parentId?: number;
+  /** 父级机构名称 */
+  parentName?: string;
   /** 机构名称 */
   name: string;
+  /** 创建时间 */
+  createTime?: string;
+  /** 更新时间 */
+  updateTime?: string;
 }
 
 export interface User {
   /** 用户 id */
-  userId: string;
+  userId: number;
   /** 用户名 */
   username: string;
   /** 昵称 */
@@ -38,8 +56,8 @@ export interface User {
   sex: string;
   /** 邮箱 */
   mail: string;
-  /** 手机号（Java Long，JS number） */
-  phone: number;
+  /** 手机号 */
+  phone: string;
   /** 权限路径（路由地址），控制导航菜单显示 */
   authPaths: string[];
 }

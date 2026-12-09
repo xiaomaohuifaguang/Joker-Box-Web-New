@@ -1,4 +1,4 @@
-// 后端菜单（POST /menu/menuTree 返回 data 的元素）。
+// 后端菜单（GET /menu/menuTree 返回 data 的元素）。
 // 前台/后台导航与路由守卫（RequirePermission / RequireAdmin）均由此接口驱动；后端按 token 过滤。
 
 /** 菜单类型：-1 后台 / -2 前台 */

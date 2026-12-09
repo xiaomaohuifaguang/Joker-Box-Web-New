@@ -4,7 +4,7 @@ import type { ApiPath, Cascade, Page, SelectOption } from "@/types";
 // api 列表分页：POST /apiPath/queryPage，body 传参。
 export async function queryApiPathPage(params: {
   search?: string;
-  roleId?: string;
+  roleId?: number;
   server?: string;
   groupName?: string;
   size: number;
@@ -16,14 +16,12 @@ export async function queryApiPathPage(params: {
   return data;
 }
 
-// api 信息：POST /apiPath/info?server=&path=，query 传参。
+// api 信息：GET /apiPath/info?server=&path=，query 传参。
 export async function getApiPathInfo(
   server: string,
   path: string,
 ): Promise<ApiPath> {
-  const { data } = await api.post<ApiPath>("/apiPath/info", {
-    params: { server, path },
-  });
+  const { data } = await api.get<ApiPath>("/apiPath/info", { server, path });
   return data;
 }
 
@@ -36,15 +34,19 @@ export async function updateApiPath(params: {
   await api.post<unknown>("/apiPath/update", { body: params });
 }
 
-// 角色选择器：POST /role/selector，无参。
+// 角色选择器：GET /role/selector，无参。
+// 后端 SelectOption.key 可能为数字 ID，统一归一化为 string 供下拉组件与比对使用。
 export async function getRoleSelector(): Promise<SelectOption[]> {
-  const { data } = await api.post<SelectOption[]>("/role/selector");
-  return data;
+  const { data } = await api.get<{ key: unknown; value: string }[]>("/role/selector");
+  return (data ?? []).map((item) => ({
+    key: String(item.key),
+    value: item.value,
+  }));
 }
 
-// 服务->分组级联：POST /apiPath/cascadeServerGroup，无参。
+// 服务->分组级联：GET /apiPath/cascadeServerGroup，无参。
 // 第一层=服务，子层=分组。
 export async function cascadeServerGroup(): Promise<Cascade[]> {
-  const { data } = await api.post<Cascade[]>("/apiPath/cascadeServerGroup");
+  const { data } = await api.get<Cascade[]>("/apiPath/cascadeServerGroup");
   return data;
 }

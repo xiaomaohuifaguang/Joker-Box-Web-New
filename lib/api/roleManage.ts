@@ -38,33 +38,32 @@ export async function destroyRole(roleId: number): Promise<void> {
   await api.post<unknown>("/role/destroy", { params: { roleId } });
 }
 
-// 角色详情：POST /role/info?roleId=。返回 RoleRecord（name + admin + 时间）。
+// 角色详情：GET /role/info?roleId=。返回 RoleRecord（name + admin + 时间）。
 export async function getRoleInfo(roleId: number): Promise<RoleRecord> {
-  const { data } = await api.post<RoleRecord>("/role/info", {
-    params: { roleId },
-  });
+  const { data } = await api.get<RoleRecord>("/role/info", { roleId });
   return data;
 }
 
-// 角色关联 api 路径关系树：POST /role/apiPathTreeWithRole?roleId=。
+// 角色关联 api 路径关系树：GET /role/apiPathTreeWithRole?roleId=。
 // 同 menu-manager 的 apiPathTreeWithMenu 结构（ApiPathServer，apiPath.roleBind 标识已绑定）。
 export async function getRoleApiPathTree(
   roleId: number,
 ): Promise<MenuApiPathServer[]> {
-  const { data } = await api.post<MenuApiPathServer[]>(
+  const { data } = await api.get<MenuApiPathServer[]>(
     "/role/apiPathTreeWithRole",
-    { params: { roleId } },
+    { roleId },
   );
   return data ?? [];
 }
 
-// 角色已选菜单 id 集合：POST /menu/menuChoose?roleId=&menuType=。按 menuType 分查（-1 后台 / -2 前台）。
+// 角色已选菜单 id 集合：GET /menu/menuChoose?roleId=&menuType=。按 menuType 分查（-1 后台 / -2 前台）。
 export async function getRoleMenuChoose(
   roleId: number,
   menuType: number,
 ): Promise<number[]> {
-  const { data } = await api.post<number[]>("/menu/menuChoose", {
-    params: { roleId, menuType },
+  const { data } = await api.get<number[]>("/menu/menuChoose", {
+    roleId,
+    menuType,
   });
   return data ?? [];
 }

@@ -7,24 +7,22 @@ import type { FileItem } from "@/types";
 const BASE_URL = env.apiBase;
 const SUCCESS_CODE = 200;
 
-// 文件列表：POST /file/list?parentId=<id>（"0" 查根目录）。
+// 文件列表：GET /file/list?parentId=<id>（"0" 查根目录）。
 export async function listFiles(parentId: string): Promise<FileItem[]> {
-  const { data } = await api.post<FileItem[]>("/file/list", {
-    params: { parentId },
-  });
+  const { data } = await api.get<FileItem[]>("/file/list", { parentId });
   return data;
 }
 
-// 上传文件：POST /file/upload，multipart（uploadFile + parentId）。
+// 上传文件：POST /file/upload?parentId=<id>，multipart（仅 uploadFile）。
 // 不用 api.post（它会设 Content-Type: application/json，破坏 multipart boundary）。
 export async function uploadFile(file: File, parentId: string): Promise<void> {
   const fd = new FormData();
   fd.append("uploadFile", file);
-  fd.append("parentId", parentId);
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await apiFetch(`${BASE_URL}/file/upload`, {
+  const url = BASE_URL + "/file/upload" + buildQuery({ parentId });
+  const res = await apiFetch(url, {
     method: "POST",
     headers,
     body: fd,

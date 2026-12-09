@@ -11,20 +11,25 @@ export async function login(username: string, password: string): Promise<string>
   return data;
 }
 
-// 获取当前登录用户信息：POST /auth/userInfo，返回 data（User）。
+// 获取当前登录用户信息：GET /auth/userInfo，返回 data（User）。
 export async function getUserInfo(): Promise<User> {
-  const { data } = await api.post<User>("/auth/userInfo");
+  const { data } = await api.get<User>("/auth/userInfo");
   return data;
+}
+
+// 退出登录：POST /auth/logout（由 client.ts 自动携带 Authorization 头，后端吊销令牌）。
+export async function logoutApi(): Promise<void> {
+  await api.post<unknown>("/auth/logout");
 }
 
 // 注册：POST /auth/register。
 export async function register(body: {
   username: string;
   password: string;
-  nickname: string;
+  nickname?: string;
   mail: string;
   code: string;
-  sex: Sex;
+  sex?: Sex;
   phone?: string;
 }): Promise<void> {
   await api.post<unknown>("/auth/register", { body });
@@ -35,23 +40,23 @@ export async function sendMailCode(mail: string): Promise<void> {
   await api.post<unknown>("/auth/mailCode", { params: { mail } });
 }
 
-// 修改密码：POST /auth/changePassword?oldPassword=&newPassword=（query 传参，无 body）。
+// 修改密码：POST /auth/changePassword，JSON body { oldPassword, newPassword }。
 export async function changePassword(
   oldPassword: string,
   newPassword: string,
 ): Promise<void> {
   await api.post<unknown>("/auth/changePassword", {
-    params: { oldPassword, newPassword },
+    body: { oldPassword, newPassword },
   });
 }
 
-// 更新用户信息：POST /auth/updateUserInfo。专用 body 类型保证只发后端允许修改的 4 个字段；
-// phone 传 null 显式清除（后端 Long）。
+// 更新用户信息：POST /auth/updateUserInfo。后端从当前令牌识别用户（不再传 userId）；
+// username 可选，仅传新用户名时才会校验唯一性并吊销旧令牌；phone 为 string（留空传 null）。
 export type UpdateUserInfoBody = {
-  userId: string;
-  nickname: string;
-  sex: Sex;
-  phone: number | null;
+  username?: string;
+  nickname?: string;
+  sex?: Sex;
+  phone?: string | null;
 };
 
 export async function updateUserInfo(body: UpdateUserInfoBody): Promise<void> {

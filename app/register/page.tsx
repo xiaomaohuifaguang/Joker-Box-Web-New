@@ -21,12 +21,19 @@ import {
 import { AuthBrandPanel } from "@/components/AuthBrandPanel";
 import { LogoMark } from "@/components/LogoMark";
 
-// 注册表单校验：必填项 + 邮箱格式 + 两次密码一致（错误挂在 confirmPassword）。
-// 表单只收最少字段；nickname/sex 后端契约必填，提交时填默认值（nickname=用户名、sex=未知）。
+// 注册表单校验：必填项 + 用户名/密码规则 + 邮箱格式 + 两次密码一致（错误挂在 confirmPassword）。
+// 表单只收最少字段；nickname/sex 提交时填默认值（nickname=用户名、sex=未知）。
+const USERNAME_RE = /^[A-Za-z][A-Za-z0-9_]{3,19}$/;
+const PASSWORD_RE = /^[\x21-\x7E]{8,20}$/;
+
 const schema = z
   .object({
-    username: z.string().min(1, "请输入用户名"),
-    password: z.string().min(1, "请输入密码"),
+    username: z
+      .string()
+      .regex(USERNAME_RE, "字母开头，4-20 位字母、数字或下划线"),
+    password: z
+      .string()
+      .regex(PASSWORD_RE, "密码需 8-20 位可见字符（不含空格）"),
     confirmPassword: z.string().min(1, "请再次输入密码"),
     mail: z.email("请输入有效邮箱"),
     code: z.string().min(1, "请输入验证码"),

@@ -3,12 +3,14 @@
 
 /** 用户扩展信息（/user/* 返回的 userExtend）。 */
 export interface UserExtend {
+  /** 用户 id */
+  userId?: number;
   /** 性别 */
   sex: string;
   /** 邮箱 */
   mail: string;
-  /** 手机号（Java Long，JS number） */
-  phone: number;
+  /** 手机号 */
+  phone: string;
 }
 
 /** 用户记录（/user/queryPage 的 records 元素 / /user/userInfo 的 data）。 */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { logoutApi } from "@/lib/api/auth";
 import { clearToken, isLoggedIn, onAuthChange } from "@/lib/auth";
 import { clearUser } from "@/lib/user";
 
@@ -15,11 +16,17 @@ export function useAuth() {
 
   return {
     authenticated,
-    // 退出登录：清 token + 清用户 + 跳首页（硬导航，避免守卫抢跳 /login）。
-    logout() {
-      clearToken();
-      clearUser();
-      window.location.href = "/";
+    // 退出登录：通知后端吊销令牌（失败不阻塞登出）+ 清 token + 清用户 + 跳首页（硬导航，避免守卫抢跳 /login）。
+    async logout() {
+      try {
+        await logoutApi();
+      } catch {
+        // 即使后端已过期/网络异常，仍强制清理本地登录态
+      } finally {
+        clearToken();
+        clearUser();
+        window.location.href = "/";
+      }
     },
   };
 }

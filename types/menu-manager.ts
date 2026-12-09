@@ -6,7 +6,7 @@
 export interface MenuNode {
   /** 菜单 id */
   id: number;
-  /** 父级 id；根路径为 -1 */
+  /** 父级 id；后台根为 -1，前台根为 -2 */
   parentId: number;
   /** 路由地址 */
   path: string;
@@ -32,7 +32,7 @@ export interface MenuNode {
 export interface MenuPayload {
   /** 菜单 id（新增时省略） */
   id?: number;
-  /** 父级 id；根路径为 -1 */
+  /** 父级 id；后台根为 -1，前台根为 -2 */
   parentId: number;
   /** 路由地址 */
   path: string;
@@ -84,10 +84,11 @@ export interface MenuApiPathServer {
   groups: MenuApiPathGroup[];
 }
 
-/** 保存时回传的 api 路径项（仅 path + server）。 */
+/** 保存时回传的 api 路径项（path + server + roleBind）。 */
 export interface MenuApiPathSaveItem {
   path: string;
   server: string;
+  roleBind?: boolean;
 }
 
 /** 保存时回传的分组。 */

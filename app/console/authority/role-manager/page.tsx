@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useRolePage } from "@/hooks/useRolePage";
-import { deleteRole, destroyRole, queryRolePage } from "@/lib/api/roleManage";
+import { deleteRole, destroyRole } from "@/lib/api/roleManage";
+import { getRoleSelector } from "@/lib/api/apiPath";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,7 +29,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { RoleRecord } from "@/types";
+import type { RoleRecord, SelectOption } from "@/types";
 import { RoleFormDialog } from "./_components/RoleFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
@@ -47,7 +48,7 @@ export default function RoleManagerPage() {
   const [deleting, setDeleting] = useState<RoleRecord | null>(null);
 
   // 复制权限用的全量角色列表（页面级拉取一次，增删后刷新）。
-  const [allRoles, setAllRoles] = useState<RoleRecord[]>([]);
+  const [allRoles, setAllRoles] = useState<SelectOption[]>([]);
 
   // 搜索防抖
   useEffect(() => {
@@ -65,10 +66,10 @@ export default function RoleManagerPage() {
     refreshKey,
   });
 
-  // 拉取全量角色（复制权限选择器用）。
+  // 拉取全量角色（复制权限选择器用，走 /role/selector 避免分页 size 上限）。
   useEffect(() => {
-    queryRolePage({ current: 1, size: 1000 })
-      .then((p) => setAllRoles(p?.records ?? []))
+    getRoleSelector()
+      .then(setAllRoles)
       .catch(() => setAllRoles([]));
   }, [refreshKey]);
 

@@ -15,6 +15,8 @@ export interface ApiPath {
   createTime: string;
   /** yyyy-MM-dd HH:mm:ss */
   updateTime: string;
+  /** 是否白名单文案 */
+  whiteListStr?: string;
 }
 
 /** 级联选项（服务 -> 分组）。 */
