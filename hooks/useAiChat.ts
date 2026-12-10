@@ -38,6 +38,7 @@ export function useAiChat() {
   const [channels, setChannels] = useState<ChatChannel[]>([]);
   const models: ChatModel[] = channels.flatMap((channel) => channel.models ?? []);
   const [modelId, setModelId] = useState("");
+  const [loadingModels, setLoadingModels] = useState(false);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [messages, setMessages] = useState<UiMessage[]>([]);
@@ -62,38 +63,69 @@ export function useAiChat() {
   const lastRequestRef = useRef<{ content: string; files?: ChatFileInfo[] } | null>(null);
 
   // 懒加载：首挂不拉取，首次打开面板时由外部调 init()（initedRef 保证只拉一次）。
-  // 拉渠道模型 + 默认模型配置 + 会话列表。优先选 CHAT 默认模型；未配置、默认模型不可用
-  // 或默认配置加载失败时回退到首个可用模型。渠道模型失败需提示（否则 send 被静默禁用）。
+  // 拉渠道模型 + 默认模型配置 + 会话列表。优先保留当前有效选中项；否则选 CHAT 默认模型，
+  // 未配置/不可用/默认配置加载失败时回退首个可用模型。渠道模型失败需提示（否则 send 被静默禁用）。
   const initedRef = useRef(false);
-  const init = useCallback(() => {
-    if (initedRef.current) return;
-    initedRef.current = true;
+  const loadingModelsRef = useRef(false);
+
+  const loadModels = useCallback((options?: { initial?: boolean }) => {
+    if (loadingModelsRef.current) return;
+    loadingModelsRef.current = true;
+    setLoadingModels(true);
     Promise.allSettled([
       getChatChannelsWithModels(),
       getDefaultModelSettings(),
-    ]).then(([channelsResult, defaultsResult]) => {
-      if (channelsResult.status === "rejected") {
-        setChannels([]);
-        setModelId("");
-        toast.error("加载模型失败");
-        return;
-      }
+    ])
+      .then(([channelsResult, defaultsResult]) => {
+        if (channelsResult.status === "rejected") {
+          if (options?.initial) {
+            setChannels([]);
+            setModelId("");
+            toast.error("加载模型失败");
+          } else {
+            toast.error("刷新模型列表失败");
+          }
+          return;
+        }
 
-      const list = channelsResult.value;
-      const availableModels = list.flatMap((channel) => channel.models ?? []);
-      const defaultId = defaultsResult.status === "fulfilled"
-        ? defaultsResult.value.CHAT?.id
-        : undefined;
-      const initialModelId = availableModels.find((model) => model.id === defaultId)?.id
-        ?? availableModels[0]?.id
-        ?? "";
-      setChannels(list);
-      setModelId((cur) => cur || initialModelId);
-    });
+        const list = channelsResult.value;
+        const availableModels = list.flatMap((channel) => channel.models ?? []);
+        const defaultId =
+          defaultsResult.status === "fulfilled"
+            ? defaultsResult.value.CHAT?.id
+            : undefined;
+        const fallbackModelId =
+          availableModels.find((model) => model.id === defaultId)?.id ??
+          availableModels[0]?.id ??
+          "";
+        setChannels(list);
+        setModelId((cur) =>
+          cur && availableModels.some((model) => model.id === cur)
+            ? cur
+            : fallbackModelId,
+        );
+        if (!options?.initial) {
+          toast.success("模型列表已刷新");
+        }
+      })
+      .finally(() => {
+        loadingModelsRef.current = false;
+        setLoadingModels(false);
+      });
+  }, []);
+
+  const init = useCallback(() => {
+    if (initedRef.current) return;
+    initedRef.current = true;
+    loadModels({ initial: true });
     getChatSessions()
       .then(setSessions)
       .catch(() => {});
-  }, []);
+  }, [loadModels]);
+
+  const refreshModels = useCallback(() => {
+    loadModels();
+  }, [loadModels]);
 
   const refreshSessions = useCallback(() => {
     getChatSessions().then(setSessions).catch(() => {});
@@ -280,6 +312,8 @@ export function useAiChat() {
     models,
     modelId,
     setModelId,
+    loadingModels,
+    refreshModels,
     sessions,
     sessionId,
     messages,
