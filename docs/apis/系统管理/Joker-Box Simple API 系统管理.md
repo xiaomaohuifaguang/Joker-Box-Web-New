@@ -2910,6 +2910,50 @@ _无请求参数_
 
 ---
 
+## 扫描并同步当前服务API路径
+
+**POST** `/apiPath/sync`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultInteger |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultInteger`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | integer/int32 | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": 0,
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 全量保存API路径
 
 **POST** `/apiPath/saveBatch`

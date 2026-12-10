@@ -50,3 +50,9 @@ export async function cascadeServerGroup(): Promise<Cascade[]> {
   const { data } = await api.get<Cascade[]>("/apiPath/cascadeServerGroup");
   return data;
 }
+
+// 扫描并同步当前服务 API 路径：POST /apiPath/sync，无参。返回同步条数。
+export async function syncApiPaths(): Promise<number> {
+  const { data } = await api.post<number>("/apiPath/sync");
+  return data ?? 0;
+}

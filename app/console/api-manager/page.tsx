@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, RotateCcw, Search } from "lucide-react";
+import { Pencil, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { toast } from "sonner";
 import { useApiPathPage } from "@/hooks/useApiPathPage";
-import { getRoleSelector } from "@/lib/api/apiPath";
+import { ApiError } from "@/lib/api";
+import { getRoleSelector, syncApiPaths } from "@/lib/api/apiPath";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -39,6 +42,8 @@ export default function ApiManagerPage() {
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [syncKey, setSyncKey] = useState(0);
+  const [syncing, setSyncing] = useState(false);
   const [roles, setRoles] = useState<SelectOption[]>([]);
   const [editItem, setEditItem] = useState<ApiPath | null>(null);
 
@@ -80,9 +85,35 @@ export default function ApiManagerPage() {
     setCurrent(1);
   }
 
+  async function handleSync() {
+    setSyncing(true);
+    try {
+      const count = await syncApiPaths();
+      toast.success(`同步完成，共同步 ${count} 条 API`);
+      setRefreshKey((k) => k + 1);
+      setSyncKey((k) => k + 1);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "同步失败");
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   return (
     <div className="flex h-full flex-col gap-4">
-      <h1 className="text-page-title font-semibold">API 管理</h1>
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-page-title font-semibold">API 管理</h1>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={handleSync}
+          disabled={syncing}
+          className="ml-auto"
+        >
+          <RefreshCw className={cn("h-4 w-4", syncing && "animate-spin")} />
+          {syncing ? "同步中…" : "同步 API"}
+        </Button>
+      </div>
 
       {/* 筛选区 */}
       <div className="flex flex-wrap items-center gap-2">
@@ -109,6 +140,7 @@ export default function ApiManagerPage() {
           </SelectContent>
         </Select>
         <ServerGroupCascader
+          key={syncKey}
           server={server}
           groupName={groupName}
           onChange={(s, g) => {

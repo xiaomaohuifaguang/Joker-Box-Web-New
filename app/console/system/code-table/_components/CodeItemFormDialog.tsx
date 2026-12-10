@@ -112,10 +112,10 @@ export function CodeItemFormDialog({
           ? {
               label: editing.label,
               value: editing.value,
-              parentId: editing.parentId,
+              parentId: editing.parentId ?? "",
               sort: editing.sort,
               status: editing.status,
-              remark: editing.remark,
+              remark: editing.remark ?? "",
             }
           : { ...EMPTY, parentId: defaultParentId },
       );
