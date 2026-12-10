@@ -8,6 +8,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ChartData } from "@/types";
 import { ChartBodyState } from "./ChartBodyState";
 import { ChartCard } from "./ChartCard";
@@ -16,18 +17,25 @@ const chartConfig = {
   count: { label: "请求次数", color: "var(--color-chart-2)" },
 } satisfies ChartConfig;
 
-// API 请求 TOP10：横向条形图（接口名放纵轴）。
-// 两个坑：
-// 1) recharts 分类轴对相同类别值去重——TOP10 若有重名接口，同名行会叠在一起
+const LIMIT_OPTIONS = [10, 20, 30] as const;
+
+// API 请求 TOP N：横向条形图（接口名放纵轴）。
+// 三个细节：
+// 1) recharts 分类轴对相同类别值去重——TOP N 若有重名接口，同名行会叠在一起
 //    （肉眼可见"少了"），所以重名追加零宽空格让 key 唯一、显示不变；
-// 2) 名称不截断全显，轴宽按最长名估算（封顶 280px）。
+// 2) 名称不截断全显，轴宽按最长名估算（封顶 280px）；
+// 3) 条数 >10 时按每行 28px 撑高并在卡片内纵向滚动，避免标签拥挤重叠且保持与左侧卡片等高。
 export function ApiTopChart({
   data,
+  limit,
+  onLimitChange,
   loading,
   error,
   onRetry,
 }: {
   data: ChartData | null;
+  limit: number;
+  onLimitChange: (limit: number) => void;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -49,8 +57,35 @@ export function ApiTopChart({
     };
   }, [data]);
 
+  const scrollable = points.length > 10;
+
   return (
-    <ChartCard title="API 请求 TOP 10" subtitle="按请求次数">
+    <ChartCard
+      title={`API 请求 TOP ${limit}`}
+      subtitle="按请求次数"
+      action={
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={String(limit)}
+          onValueChange={(v) => {
+            if (v) onLimitChange(Number(v));
+          }}
+          aria-label="展示条数"
+        >
+          {LIMIT_OPTIONS.map((n) => (
+            <ToggleGroupItem
+              key={n}
+              value={String(n)}
+              className="h-7 px-2 text-xs tabular-nums"
+            >
+              Top {n}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      }
+    >
       {loading || error || points.length === 0 ? (
         <ChartBodyState
           loading={loading}
@@ -59,41 +94,49 @@ export function ApiTopChart({
           onRetry={onRetry}
         />
       ) : (
-        <ChartContainer config={chartConfig} className="aspect-auto h-full w-full">
-          <BarChart
-            data={points}
-            layout="vertical"
-            margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+        <div className={scrollable ? "h-full overflow-y-auto pr-1" : "h-full"}>
+          <ChartContainer
+            config={chartConfig}
+            className="aspect-auto h-full w-full"
+            style={
+              scrollable ? { height: `${points.length * 28}px` } : undefined
+            }
           >
-            <CartesianGrid horizontal={false} />
-            <XAxis
-              type="number"
-              allowDecimals={false}
-              tickLine={false}
-              axisLine={false}
-              fontSize={12}
-            />
-            <YAxis
-              type="category"
-              dataKey="name"
-              width={axisWidth}
-              tickLine={false}
-              axisLine={false}
-              fontSize={12}
-              interval={0}
-            />
-            <ChartTooltip
-              content={<ChartTooltipContent />}
-              cursor={{ fill: "var(--muted)" }}
-            />
-            <Bar
-              dataKey="count"
-              fill="var(--color-count)"
-              radius={[0, 4, 4, 0]}
-              maxBarSize={18}
-            />
-          </BarChart>
-        </ChartContainer>
+            <BarChart
+              data={points}
+              layout="vertical"
+              margin={{ top: 8, right: 16, left: 0, bottom: 0 }}
+            >
+              <CartesianGrid horizontal={false} />
+              <XAxis
+                type="number"
+                allowDecimals={false}
+                tickLine={false}
+                axisLine={false}
+                fontSize={12}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                width={axisWidth}
+                tickLine={false}
+                axisLine={false}
+                fontSize={12}
+                interval={0}
+              />
+              <ChartTooltip
+                content={<ChartTooltipContent />}
+                cursor={{ fill: "var(--muted)" }}
+              />
+              <Bar
+                dataKey="count"
+                fill="var(--color-count)"
+                radius={[0, 4, 4, 0]}
+                maxBarSize={18}
+              />
+            </BarChart>
+          </ChartContainer>
+        </div>
       )}
     </ChartCard>
   );

@@ -23,9 +23,15 @@ function toMessage(err: unknown): string {
   return err instanceof ApiError ? err.message : "加载失败";
 }
 
-// 数据展板统计：peopleCount / peopleCreateByDay / apiReqTotal 三路并发拉取，
-// refresh() 手动重拉全部；updatedAt 记录三路全部落定的时间。
-export function useDisplayBoardStats() {
+// 数据展板统计：peopleCount / peopleCreateByDay / apiReqTotal 三路独立拉取与容错。
+// 切换 days / limit 只重拉对应图表；refresh() 手动重拉全部；updatedAt 记录最近一次落定时间。
+export function useDisplayBoardStats(options?: {
+  days?: number;
+  limit?: number;
+}) {
+  const days = options?.days ?? 7;
+  const limit = options?.limit ?? 10;
+
   const [refreshKey, setRefreshKey] = useState(0);
   const [people, setPeople] = useState<BoardSection<PeopleCount>>(INITIAL);
   const [registerTrend, setRegisterTrend] =
@@ -33,23 +39,29 @@ export function useDisplayBoardStats() {
   const [apiReqTop, setApiReqTop] = useState<BoardSection<ChartData>>(INITIAL);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
-  // 刷新时回到加载态（render 期内条件 setState；effect 内只在异步回调 setState）。
-  const [prevKey, setPrevKey] = useState(refreshKey);
-  if (prevKey !== refreshKey) {
-    setPrevKey(refreshKey);
+  // 刷新或参数变化时回到加载态（render 期内条件 setState；effect 内只在异步回调 setState）。
+  const [prevPeopleKey, setPrevPeopleKey] = useState(refreshKey);
+  if (prevPeopleKey !== refreshKey) {
+    setPrevPeopleKey(refreshKey);
     setPeople((s) => ({ ...s, loading: true, error: null }));
+  }
+
+  const trendKey = `${days}|${refreshKey}`;
+  const [prevTrendKey, setPrevTrendKey] = useState(trendKey);
+  if (prevTrendKey !== trendKey) {
+    setPrevTrendKey(trendKey);
     setRegisterTrend((s) => ({ ...s, loading: true, error: null }));
+  }
+
+  const topKey = `${limit}|${refreshKey}`;
+  const [prevTopKey, setPrevTopKey] = useState(topKey);
+  if (prevTopKey !== topKey) {
+    setPrevTopKey(topKey);
     setApiReqTop((s) => ({ ...s, loading: true, error: null }));
   }
 
   useEffect(() => {
     let cancelled = false;
-    let settled = 0;
-    const done = () => {
-      settled += 1;
-      if (!cancelled && settled === 3) setUpdatedAt(new Date());
-    };
-
     getPeopleCount()
       .then((data) => {
         if (!cancelled) setPeople({ data, loading: false, error: null });
@@ -58,9 +70,17 @@ export function useDisplayBoardStats() {
         if (!cancelled)
           setPeople({ data: null, loading: false, error: toMessage(err) });
       })
-      .finally(done);
+      .finally(() => {
+        if (!cancelled) setUpdatedAt(new Date());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [refreshKey]);
 
-    getPeopleCreateByDay()
+  useEffect(() => {
+    let cancelled = false;
+    getPeopleCreateByDay(days)
       .then((data) => {
         if (!cancelled) setRegisterTrend({ data, loading: false, error: null });
       })
@@ -72,9 +92,17 @@ export function useDisplayBoardStats() {
             error: toMessage(err),
           });
       })
-      .finally(done);
+      .finally(() => {
+        if (!cancelled) setUpdatedAt(new Date());
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [days, refreshKey]);
 
-    getApiReqTotal()
+  useEffect(() => {
+    let cancelled = false;
+    getApiReqTotal(limit)
       .then((data) => {
         if (!cancelled) setApiReqTop({ data, loading: false, error: null });
       })
@@ -82,12 +110,13 @@ export function useDisplayBoardStats() {
         if (!cancelled)
           setApiReqTop({ data: null, loading: false, error: toMessage(err) });
       })
-      .finally(done);
-
+      .finally(() => {
+        if (!cancelled) setUpdatedAt(new Date());
+      });
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [limit, refreshKey]);
 
   const refresh = () => setRefreshKey((k) => k + 1);
   const loading = people.loading || registerTrend.loading || apiReqTop.loading;

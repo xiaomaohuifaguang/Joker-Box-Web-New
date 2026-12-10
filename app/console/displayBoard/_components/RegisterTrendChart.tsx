@@ -8,6 +8,7 @@ import {
   ChartTooltipContent,
   type ChartConfig,
 } from "@/components/ui/chart";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { ChartData } from "@/types";
 import { ChartBodyState } from "./ChartBodyState";
 import { ChartCard } from "./ChartCard";
@@ -17,19 +18,24 @@ const chartConfig = {
   count: { label: "新注册", color: "var(--color-chart-1)" },
 } satisfies ChartConfig;
 
-// 近 7 天新注册用户：面积图（品牌色渐变填充），x=日期、y=注册数。
+const DAY_OPTIONS = [7, 14, 30] as const;
+
+// 近 N 天新注册用户：面积图（品牌色渐变填充），x=日期、y=注册数。
 export function RegisterTrendChart({
   data,
+  days,
+  onDaysChange,
   loading,
   error,
   onRetry,
 }: {
   data: ChartData | null;
+  days: number;
+  onDaysChange: (days: number) => void;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
 }) {
-  // ydata 后端声明 Object 实际数值，Number() 兜底非数值/缺失。
   const points = useMemo(
     () =>
       (data?.xdata ?? []).map((name, i) => ({
@@ -40,7 +46,32 @@ export function RegisterTrendChart({
   );
 
   return (
-    <ChartCard title="近 7 天新注册用户" subtitle="按日统计">
+    <ChartCard
+      title={`近 ${days} 天新注册用户`}
+      subtitle="按日统计"
+      action={
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          value={String(days)}
+          onValueChange={(v) => {
+            if (v) onDaysChange(Number(v));
+          }}
+          aria-label="统计天数"
+        >
+          {DAY_OPTIONS.map((d) => (
+            <ToggleGroupItem
+              key={d}
+              value={String(d)}
+              className="h-7 px-2 text-xs tabular-nums"
+            >
+              {d}天
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      }
+    >
       {loading || error || points.length === 0 ? (
         <ChartBodyState
           loading={loading}
@@ -81,7 +112,11 @@ export function RegisterTrendChart({
               stroke="var(--color-count)"
               strokeWidth={2}
               fill="url(#registerFill)"
-              dot={{ r: 3, fill: "var(--color-count)", strokeWidth: 0 }}
+              dot={
+                days <= 14
+                  ? { r: 3, fill: "var(--color-count)", strokeWidth: 0 }
+                  : false
+              }
               activeDot={{ r: 5 }}
             />
           </AreaChart>
