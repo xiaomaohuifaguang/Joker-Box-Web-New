@@ -17,24 +17,24 @@ import type {
 
 const BASE = env.apiBase;
 
-/** 可用聊天渠道及模型：POST /ai/completions/channelsWithModels，无参。 */
+/** 可用聊天渠道及模型：GET /ai/completions/channelsWithModels，无参。 */
 export async function getChatChannelsWithModels(): Promise<ChatChannel[]> {
-  const { data } = await api.post<ChatChannel[]>("/ai/completions/channelsWithModels");
+  const { data } = await api.get<ChatChannel[]>("/ai/completions/channelsWithModels");
   return data ?? [];
 }
 
-/** 会话列表：POST /ai/completions/sessions，无参（全量）。 */
+/** 会话列表：GET /ai/completions/sessions，无参（全量）。 */
 export async function getChatSessions(): Promise<ChatSession[]> {
-  const { data } = await api.post<ChatSession[]>("/ai/completions/sessions");
+  const { data } = await api.get<ChatSession[]>("/ai/completions/sessions");
   return data ?? [];
 }
 
-/** 会话消息：POST /ai/completions/messages，query 传 sessionId（全量）。 */
+/** 会话消息：GET /ai/completions/messages?sessionId=，query 传参（全量）。 */
 export async function getChatMessages(
   sessionId: string,
 ): Promise<ChatMessage[]> {
-  const { data } = await api.post<ChatMessage[]>("/ai/completions/messages", {
-    params: { sessionId },
+  const { data } = await api.get<ChatMessage[]>("/ai/completions/messages", {
+    sessionId,
   });
   return data ?? [];
 }

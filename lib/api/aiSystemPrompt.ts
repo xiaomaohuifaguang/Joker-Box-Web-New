@@ -8,7 +8,7 @@ import type {
   Page,
 } from "@/types";
 
-// AI 系统提示词管理接口（/ai/systemPrompt/*）。info/delete 走 query 传参 id，其余 POST + body；
+// AI 系统提示词管理接口（/ai/systemPrompt/*）。info 走 GET query，delete 走 POST query，其余 POST + body；
 // 业务错误由 client 抛 ApiError。
 
 // 分页查询：POST /ai/systemPrompt/queryPage，body PageParam（search 可空）。
@@ -22,13 +22,13 @@ export async function querySystemPromptPage(
   return data;
 }
 
-// 详情：POST /ai/systemPrompt/info，**query 传参** id（编辑回填用，含 prompt）。
+// 详情：GET /ai/systemPrompt/info?id=，query 传参（编辑回填用，含 prompt）。
 export async function getSystemPromptInfo(
   id: number,
 ): Promise<AiSystemPromptDetail> {
-  const { data } = await api.post<AiSystemPromptDetail>(
+  const { data } = await api.get<AiSystemPromptDetail>(
     "/ai/systemPrompt/info",
-    { params: { id } },
+    { id },
   );
   return data;
 }

@@ -34,7 +34,9 @@ export interface ChatFileInfo {
 
 /** 会话（/ai/completions/sessions 返回）。 */
 export interface ChatSession {
+  id?: number;
   sessionId: string;
+  userId?: string;
   title: string;
   /** yyyy-MM-dd HH:mm:ss */
   createTime: string;
@@ -43,6 +45,7 @@ export interface ChatSession {
 
 /** 消息（/ai/completions/messages 与 /chat 返回/增量帧）。 */
 export interface ChatMessage {
+  id?: number;
   messageId: string;
   sessionId: string;
   /** 后端大写（USER/ASSISTANT/...）；增量帧可能为 null。 */
@@ -50,6 +53,8 @@ export interface ChatMessage {
   content: string;
   /** 思考内容（增量帧为追加片段）。 */
   reasonContent: string | null;
+  /** 消耗的 Token 总数 */
+  tokenCount?: number;
   /** yyyy-MM-dd HH:mm:ss；增量帧为 null。 */
   createTime: string | null;
   /** 附件（用户消息的图片；增量帧无此字段）。 */
@@ -58,8 +63,8 @@ export interface ChatMessage {
 
 /** /ai/completions/chat body。 */
 export interface ChatRequestParam {
-  /** 模型 id（必填） */
-  modelId: string;
+  /** 模型 id（选填；不传回退至默认 CHAT 模型） */
+  modelId?: string;
   /** 会话 id（选填；缺省后端自动建会话） */
   sessionId?: string;
   /** 用户输入内容 */
