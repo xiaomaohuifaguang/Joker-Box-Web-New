@@ -9,6 +9,16 @@ import { useUser } from "@/hooks/useUser";
 import { Container } from "@/components/Container";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { RichContent } from "./RichContent";
 import { CommentSection } from "./CommentSection";
 import type { GanDaShiPost } from "@/types";
@@ -23,6 +33,8 @@ export function PostDetail({
 }) {
   const [post, setPost] = useState<GanDaShiPost | null>(null);
   const [loading, setLoading] = useState(true);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const { user } = useUser();
 
   // postId 变化时回到加载态（render 期内条件 setState；effect 内不 sync setState）。
@@ -50,15 +62,18 @@ export function PostDetail({
     };
   }, [postId]);
 
-  async function handleDelete() {
+  async function confirmDelete() {
     if (!post) return;
-    if (!window.confirm("确认删除这篇帖子？")) return;
+    setDeleting(true);
     try {
       await removePost(post.id);
       toast.success("已删除");
+      setDeleteOpen(false);
       onBack();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "删除失败");
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -99,7 +114,7 @@ export function PostDetail({
                   variant="ghost"
                   size="icon"
                   className="ml-auto h-7 w-7 text-muted-foreground hover:text-destructive"
-                  onClick={handleDelete}
+                  onClick={() => setDeleteOpen(true)}
                   aria-label="删帖"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -113,6 +128,34 @@ export function PostDetail({
       ) : (
         <p className="text-sm text-muted-foreground">帖子不存在或已删除。</p>
       )}
+
+      <AlertDialog
+        open={deleteOpen}
+        onOpenChange={(o) => {
+          if (!deleting) setDeleteOpen(o);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除这篇帖子？</AlertDialogTitle>
+            <AlertDialogDescription>
+              将删除「{post?.title}」，此操作不可撤销。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {deleting ? "删除中…" : "删除"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Container>
   );
 }
