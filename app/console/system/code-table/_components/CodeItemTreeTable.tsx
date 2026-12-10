@@ -62,17 +62,18 @@ function flattenVisible(
   return acc;
 }
 
-// 不可变替换某父级的子数组（parentId === "" 为根）。
+// 不可变替换某父级的子数组。根判定：parentId 为空或不是任何真实节点 id（兼容 null / "" / "0" 等根标记）。
 function mapChildren(
   nodes: CodeItem[],
   parentId: string,
+  allIds: Set<string>,
   updater: (children: CodeItem[]) => CodeItem[],
 ): CodeItem[] {
-  if (parentId === "") return updater(nodes);
+  if (!parentId || !allIds.has(parentId)) return updater(nodes);
   return nodes.map((n) => {
     if (n.id === parentId) return { ...n, children: updater(n.children ?? []) };
     if (n.children?.length)
-      return { ...n, children: mapChildren(n.children, parentId, updater) };
+      return { ...n, children: mapChildren(n.children, parentId, allIds, updater) };
     return n;
   });
 }
@@ -104,8 +105,9 @@ function computeMove(
   const active = found.node;
   if (found.subtreeIds.has(over.id)) return null; // 防环
 
-  const oldParentId = active.parentId;
-  const newParentId = over.parentId;
+  const allIds = collectAllIds(tree);
+  const oldParentId = active.parentId && allIds.has(active.parentId) ? active.parentId : "";
+  const newParentId = over.parentId && allIds.has(over.parentId) ? over.parentId : "";
 
   const removeActive = (nodes: CodeItem[]): CodeItem[] =>
     nodes
@@ -135,7 +137,7 @@ function computeMove(
   let nextTree = insertActive(removeActive(tree));
 
   for (const pid of new Set([oldParentId, newParentId])) {
-    nextTree = mapChildren(nextTree, pid, (children) =>
+    nextTree = mapChildren(nextTree, pid, allIds, (children) =>
       children.map((c, i) => ({ ...c, sort: i + 1 })),
     );
   }
@@ -152,8 +154,12 @@ function computeMove(
   const walk = (nodes: CodeItem[]) => {
     for (const n of nodes) {
       const old = oldMap.get(n.id);
-      if (old && (old.sort !== n.sort || old.parentId !== n.parentId))
+      if (
+        old &&
+        (old.sort !== n.sort || (old.parentId ?? "") !== (n.parentId ?? ""))
+      ) {
         changed.push({ ...n });
+      }
       if (n.children?.length) walk(n.children);
     }
   };

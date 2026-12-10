@@ -36,7 +36,7 @@ export async function updateCodeTable(codeTable: CodeTable): Promise<void> {
       name: codeTable.name,
       tree: codeTable.tree,
       status: codeTable.status,
-      remark: codeTable.remark,
+      remark: codeTable.remark ?? "",
     },
   });
 }
@@ -75,12 +75,12 @@ export async function updateCodeItem(codeItem: CodeItem): Promise<void> {
     body: {
       id: codeItem.id,
       tableId: codeItem.tableId,
-      parentId: codeItem.parentId,
+      parentId: codeItem.parentId ?? "",
       label: codeItem.label,
       value: codeItem.value,
       sort: codeItem.sort,
       status: codeItem.status,
-      remark: codeItem.remark,
+      remark: codeItem.remark ?? "",
     },
   });
 }
