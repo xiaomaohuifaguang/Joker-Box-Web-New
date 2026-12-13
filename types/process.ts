@@ -14,18 +14,56 @@ export interface ProcessDefinition {
   processName?: string;
   /** 流程描述 */
   processDescription?: string;
-  /** 当前版本 */
+  /** 当前版本（DRAFT / 1 / 2 ...） */
   version?: string;
   /** 状态：0 草稿 / 1 已发布 / -1 已停用 */
   status?: string;
+  /** 创建人用户 ID */
+  createBy?: string;
+  /** 创建人昵称 */
+  createByName?: string;
+  /** 是否可删除（仅从未发布过的草稿可删除） */
+  deletable?: boolean;
+  /** BPMN XML 内容（详情返回） */
+  xmlStr?: string;
   /** 画布数据（仅详情返回；React Flow 图 JSON {nodes, edges}） */
   rawData?: ProcessRawData;
   /** 全局表单绑定（与 processName 同级） */
   globalFormBinding?: ProcessDefinitionForm;
+  /** 节点表单绑定列表（详情返回，派生只读视图） */
+  nodeFormBindings?: ProcessDefinitionForm[];
+  /** 节点字段权限列表（详情返回，派生只读视图） */
+  nodeFieldPermissions?: ProcessNodeFieldPermissionVO[];
+  /** 网关条件配置列表（详情返回，派生只读视图） */
+  gatewayConditions?: ProcessGatewayConditionVO[];
   /** 创建时间（yyyy-MM-dd HH:mm:ss） */
   createTime?: string;
   /** 更新时间（yyyy-MM-dd HH:mm:ss） */
   updateTime?: string;
+}
+
+// 流程定义历史发布版本摘要（GET /processDefinition/versions 元素）。
+export interface ProcessDefinitionVersion {
+  /** 快照记录 ID */
+  id?: string;
+  /** 流程定义 ID */
+  processDefinitionId?: number;
+  /** 版本号（1 / 2 / 3 ...） */
+  version?: string;
+  /** 创建人用户 ID */
+  createBy?: string;
+  /** 创建人昵称 */
+  createByName?: string;
+  /** 发布时间（yyyy-MM-dd HH:mm:ss） */
+  createTime?: string;
+}
+
+// 流程定义回滚请求体（POST /processDefinition/rollback）。
+export interface ProcessDefinitionRollbackPayload {
+  /** 流程定义 ID */
+  id: number;
+  /** 回滚目标版本号（如 1 / 2） */
+  version: string;
 }
 
 // 分页查询参数（POST /processDefinition/queryPage body）。
@@ -40,12 +78,20 @@ export interface ProcessDefinitionPageParam {
   processCategory?: string;
 }
 
-// 流程表单绑定（globalFormBinding）：流程级绑定的动态表单 + 版本。
+// 流程表单绑定（globalFormBinding / nodeFormBindings）：入参仅用 formId/formVersion，详情 VO 另带只读元数据。
 export interface ProcessDefinitionForm {
+  /** 绑定记录 ID（仅详情返回） */
+  id?: string;
   /** 表单ID */
   formId?: string;
   /** 绑定的表单版本号 */
   formVersion?: string;
+  /** 绑定类型：GLOBAL-全局默认 / NODE-节点绑定（仅详情返回） */
+  bindType?: string;
+  /** BPMN 节点 ID（GLOBAL 时为空，仅详情返回） */
+  nodeId?: string;
+  /** 节点是否继承主表单字段：0-否 / 1-是（仅详情返回） */
+  inheritMainForm?: string;
 }
 
 // 节点字段权限（node.data.fieldPermissions 元素）。仅收录非默认权限，默认 VISIBLE 不入库。
@@ -54,6 +100,26 @@ export interface ProcessNodeFieldPermission {
   fieldKey: string;
   /** 权限：READONLY 只读 / HIDDEN 隐藏 / REQUIRED 必填（默认 VISIBLE 可见，不收录） */
   permission: "READONLY" | "HIDDEN" | "REQUIRED";
+}
+
+// 节点字段权限派生视图（GET /processDefinition/info nodeFieldPermissions 元素）。
+export interface ProcessNodeFieldPermissionVO {
+  id?: string;
+  nodeId?: string;
+  fieldKey?: string;
+  permission?: ProcessFieldPermission;
+}
+
+// 网关条件配置派生视图（GET /processDefinition/info gatewayConditions 元素）。
+export interface ProcessGatewayConditionVO {
+  id?: string;
+  sequenceFlowId?: string;
+  sourceNodeId?: string;
+  targetNodeId?: string;
+  conditionType?: "NATIVE" | "CUSTOM" | string;
+  isDefault?: boolean;
+  nativeExpression?: string;
+  ruleTree?: ProcessGatewayConditionNode[];
 }
 
 // ---- 网关出边自定义条件（conditionType=CUSTOM 时 edge.data.ruleTree）----
@@ -97,21 +163,21 @@ export interface ProcessRawData {
   [key: string]: unknown;
 }
 
-// 新建草稿请求体（POST /processDefinition/add）。响应只看 code。
+// 新建草稿请求体（POST /processDefinition/add）。返回 ProcessDefinitionDetailVO。
 export interface ProcessDefinitionAddPayload {
-  /** 流程分类 */
-  processCategory?: string;
-  /** 流程定义名称 */
-  processName?: string;
+  /** 流程分类编码（必填，如 default / oa） */
+  processCategory: string;
+  /** 流程定义名称（必填） */
+  processName: string;
   /** 流程描述 */
   processDescription?: string;
-  /** 画布数据 */
-  rawData?: ProcessRawData;
+  /** 画布数据（必填） */
+  rawData: ProcessRawData;
   /** 全局表单绑定 */
   globalFormBinding?: ProcessDefinitionForm;
 }
 
-// 保存修改请求体（POST /processDefinition/save）。比 add 多 id。响应只看 code。
+// 保存修改请求体（POST /processDefinition/save）。比 add 多 id。返回 ProcessDefinitionDetailVO。
 export interface ProcessDefinitionSavePayload extends ProcessDefinitionAddPayload {
   /** 流程id */
   id: number;
@@ -129,8 +195,12 @@ export interface DeployedProcessDefinition {
   version?: string;
 }
 
-// 流程处理记录（RoundRecordVO.handleInfos 元素）。
+// 流程处理记录（RoundRecordVO.handleInfos / processHandleInfoList 元素）。
 export interface ProcessHandleInfo {
+  /** 记录 ID */
+  id?: number;
+  /** 流程实例业务 ID */
+  processInstanceId?: number;
   /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfter 转办 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
   handleType?: string;
   /** 处理人id */
@@ -149,6 +219,8 @@ export interface ProcessHandleInfo {
   taskName?: string;
   /** 节点id（与 rawData 节点 id 同源；taskName 空时可兜底查节点 label） */
   taskDefinitionKey?: string;
+  /** 扩展 JSON 信息 */
+  extra?: string;
 }
 
 // 节点轮次处理记录（nodeRoundRecordInfoList 的 value 元素）。
@@ -193,9 +265,10 @@ export const PROCESS_HANDLE_TYPES: Record<
   to_do: { label: "待办", variant: "info" },
 };
 
-// 流程实例（/processInstance/queryPage 元素）。processStatus：0 草稿 / 10 已完成 / 11 已终止 / 其他 审批中。
+// 流程实例（/processInstance/queryPage 元素、/processInstance/info 详情、/start 与 /saveDraft 返回）。
+// processStatus：0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
 export interface ProcessInstance {
-  /** 流程实例id */
+  /** 流程实例业务 id */
   id?: number;
   /** 流程定义id */
   processDefinitionId?: number;
@@ -203,18 +276,22 @@ export interface ProcessInstance {
   processDefinitionName?: string;
   /** 流程定义版本 */
   processDefinitionVersion?: string;
+  /** Flowable 流程实例 ID */
+  processInstanceId?: string;
   /** 流程追踪信息（仅 info 详情返回；草稿/未启动无） */
   processTrack?: ProcessTrack;
   /** 流程标题 */
   title?: string;
   /** 流程编号 */
   code?: string;
-  /** 流程状态：0 草稿 / 10 已完成 / 11 已终止 / 其他 审批中 */
+  /** 流程状态：0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起 */
   processStatus?: string;
   /** 当前任务id（审批中心列表返回，与 processDefinitionName 同级；详情 info 需回传） */
   taskId?: string;
   /** 当前任务名称（与 taskId 同级；待办/待认领列表 + 处理/认领详情返回） */
   taskName?: string;
+  /** 申请人用户 ID */
+  createBy?: string;
   /** 发起人昵称 */
   createByName?: string;
   /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass 通过 / back 驳回 / reject 拒绝 */
@@ -240,7 +317,7 @@ export type ApprovalInstanceType = "2" | "3" | "4";
 // 分页查询参数（POST /processInstance/queryPage body）。
 export interface ProcessInstancePageParam {
   /** 查询类型 */
-  type: ProcessInstanceType | ApprovalInstanceType;
+  type?: ProcessInstanceType | ApprovalInstanceType;
   /** 页大小 */
   size: number;
   /** 当前页码 */
@@ -249,42 +326,92 @@ export interface ProcessInstancePageParam {
   search?: string;
   /** 流程分类（可空；前台按路由 [type] 传，通用页不传=全部） */
   processCategory?: string;
+  /** 流程定义 ID（可选） */
+  processDefinitionId?: number;
+  /** 流程状态筛选（0/1/10/11/20，可选） */
+  processStatus?: string;
+  /** 创建时间起始（yyyy-MM-dd HH:mm:ss，可选） */
+  startTime?: string;
+  /** 创建时间结束（yyyy-MM-dd HH:mm:ss，可选） */
+  endTime?: string;
 }
 
-// 发起 / 存草稿 / 认领 / 审批动作请求体（POST /processInstance/start | /saveDraft | /claim | /pass | /reject）。
-// 响应只看 code。各接口按需取字段：
-//   start/saveDraft: processDefinitionId (+ processInstanceId 编辑既有草稿) + title? + globalFormData? + nodeCandidateUsersChoose?(含 7/8/9 时)
-//   claim:           processInstanceId + taskId
-//   pass:            processInstanceId + taskId + remark? + globalFormData? + nodeCandidateUsersChoose?(含 7/8/9 时)
-//   reject:          processInstanceId + taskId + remark?
-//   back:            processInstanceId + taskId + remark? + targetNodeId(仅 backType=choose 必填)
-export interface ProcessHandleParam {
-  /** 流程定义id（发起/保存草稿时必填；认领/审批不传） */
+// 发起流程请求体（POST /processInstance/start -> ProcessStartDTO）。
+// 新建直接发起时不传 id，草稿转发起时传 id。
+export interface ProcessStartPayload {
+  /** 草稿流程实例 ID（草稿转发起时传入，直接发起不传） */
+  id?: number;
+  /** 流程定义 ID（直接发起时必填） */
   processDefinitionId?: number;
-  /** 自建流程实例id（编辑/提交既有草稿、认领、审批时携带；新建省略） */
-  processInstanceId?: number;
-  /** 任务id（认领/审批时必传；发起/草稿省略） */
-  taskId?: string;
-  /** 流程标题（可空，后端兜底；仅发起/草稿） */
+  /** 流程标题（可空，后端兜底） */
   title?: string;
-  /** 备注/审批意见（认领/审批时携带；发起/草稿省略） */
-  remark?: string;
-  /** 目标节点id（驳回时携带；仅 backType=choose 必填） */
-  targetNodeId?: string;
-  /** 表单数据（键=fieldId；无表单省略） */
+  /** 全局主表单填报数据（fieldId -> value） */
   globalFormData?: Record<string, unknown>;
-  /** 下一用户任务已选候选人（key=nodeId，value=勾选的人员 id 集合；仅含 7/8/9 节点，7 单选集合大小为 1） */
+  /** 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表；仅含 7/8/9 节点） */
   nodeCandidateUsersChoose?: Record<string, number[]>;
 }
 
-// 实例状态徽标映射。键外（非 0/10/11）视为审批中。
+// 保存或更新流程草稿请求体（POST /processInstance/saveDraft -> ProcessDraftSaveDTO）。
+// 新建草稿时不传 id，更新已有草稿时传 id。
+export interface ProcessDraftSavePayload {
+  /** 草稿流程实例 ID（更新已有草稿时传入，新建草稿不传） */
+  id?: number;
+  /** 流程定义 ID（新建草稿时必填） */
+  processDefinitionId?: number;
+  /** 流程标题（可空） */
+  title?: string;
+  /** 全局主表单填报数据（fieldId -> value） */
+  globalFormData?: Record<string, unknown>;
+}
+
+// 审批通过请求体（POST /processInstance/pass -> ProcessTaskPassDTO）。
+export interface ProcessTaskPassPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 审批意见/备注 */
+  remark?: string;
+  /** 全局主表单填报数据（fieldId -> value） */
+  globalFormData?: Record<string, unknown>;
+  /** 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表） */
+  nodeCandidateUsersChoose?: Record<string, number[]>;
+}
+
+// 拒绝任务请求体（POST /processInstance/reject -> ProcessTaskRejectDTO）。
+export interface ProcessTaskRejectPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 审批意见/备注 */
+  remark?: string;
+}
+
+// 认领任务请求体（POST /processInstance/claim -> ProcessTaskClaimDTO）。
+export interface ProcessTaskClaimPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 操作备注 */
+  remark?: string;
+}
+
+// 驳回任务请求体（POST /processInstance/back -> ProcessTaskBackDTO）。
+export interface ProcessTaskBackPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 审批意见/备注 */
+  remark?: string;
+  /** 驳回目标节点 ID（仅 backType=choose 时必填） */
+  targetNodeId?: string;
+}
+
+// 实例状态徽标映射。0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
 export const PROCESS_INSTANCE_STATUS: Record<
   string,
-  { label: string; variant: "success" | "secondary" | "outline" | "info" }
+  { label: string; variant: "success" | "secondary" | "outline" | "info" | "warning" }
 > = {
   "0": { label: "草稿", variant: "secondary" },
+  "1": { label: "审批中", variant: "info" },
   "10": { label: "已完成", variant: "success" },
   "11": { label: "已终止", variant: "outline" },
+  "20": { label: "已挂起", variant: "warning" },
 };
 
 // 审批中（默认/回退）徽标。
@@ -311,10 +438,16 @@ export interface BackTargetNode {
   nodeName?: string;
 }
 
-// 驳回配置（info 返回，与 buttonActions 同级）。
+// 驳回配置（info / backConfig 返回）。
 export interface BackConfig {
+  /** 是否允许驳回 */
+  allowBack?: boolean;
   /** 驳回方式：prev 上一节点 / specific 指定节点（后端定） / choose 由用户选目标节点 */
   backType?: "prev" | "specific" | "choose";
+  /** 固定驳回目标节点 ID */
+  backNodeId?: string;
+  /** 回退后分配策略：auto / last_handler / reassign */
+  backAssigneePolicy?: string;
   /** 可驳回的目标节点（仅 backType=choose 时有值，需用户手动选择） */
   availableBackTargets?: BackTargetNode[];
 }
@@ -337,14 +470,32 @@ export const APPROVAL_INSTANCE_TABS: {
   { value: "4", label: "已办" },
 ];
 
-// 发起流程时的定义信息（/processDefinition/startInfo 响应）。后续会扩展表单信息等。
+// 发起流程时的定义信息（GET /processDefinition/startInfo 响应）。
 export interface ProcessStartInfo {
   /** 流程定义id */
   id?: number;
+  /** Flowable 流程定义 Key */
+  processKey?: string;
+  /** 流程分类编码 */
+  processCategory?: string;
   /** 流程定义名称 */
   processName?: string;
+  /** 流程描述 */
+  processDescription?: string;
   /** 当前版本 */
   version?: string;
+  /** 状态：0 草稿 / 1 已发布 / -1 已停用 */
+  status?: string;
+  /** 创建人用户 ID */
+  createBy?: string;
+  /** 创建人昵称 */
+  createByName?: string;
+  /** 创建时间 */
+  createTime?: string;
+  /** 更新时间 */
+  updateTime?: string;
+  /** 是否可删除 */
+  deletable?: boolean;
   /** 发起表单（流程未绑定/节点继承时缺省） */
   startForm?: TaskFormVO;
   /** 可能的下一个用户任务（startInfo 返回，与 processName 同级；含 7/8/9 时需处理人预选定人） */
@@ -375,16 +526,20 @@ export type ProcessForm = Omit<DynamicForm, "fields" | "groups"> & {
 
 // startInfo.startForm / processInstance.info.taskForm 包装。
 export interface TaskFormVO {
-  /** 全局表单（可能不存在：流程未绑定/节点继承） */
+  /** 节点独立表单（预留扩展口，当前未启用节点独立表单时恒为 null） */
+  nodeForm?: ProcessForm;
+  /** 全局主表单（含字段定义、节点字段权限、当前填报值、分组与联动规则；当前统一落位在此字段） */
   globalForm?: ProcessForm;
 }
 
 // ===== 下一用户任务候选人选择（审批类型 7/8/9 上一节点选择）=====
 
-// 可选候选人（NextUserTaskInfo.candidateUsers 元素；后端仅返回 id + nickname）。
+// 可选候选人（NextUserTaskInfo.candidateUsers 元素）。
 export interface NextTaskCandidate {
   /** 用户id */
   id?: number;
+  /** 用户名 */
+  username?: string;
   /** 用户昵称 */
   nickname?: string;
 }

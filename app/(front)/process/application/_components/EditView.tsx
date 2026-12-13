@@ -26,7 +26,7 @@ import {
 } from "./NextTaskCandidatePicker";
 import type { TaskFormVO, NextUserTaskInfo } from "@/types";
 
-// 编辑草稿视图：按 id 回填标题，改后存草稿/发起（body 带 processInstanceId 提交既有草稿）。
+// 编辑草稿视图：按 id 回填标题，改后存草稿/发起（body 带 id 提交既有草稿）。
 export function EditView({
   instanceId,
   onBack,
@@ -108,15 +108,20 @@ export function EditView({
       : undefined;
     setSubmitting(kind);
     try {
-      const payload = {
+      const base = {
+        id: instanceId,
         processDefinitionId: definitionId,
-        processInstanceId: instanceId,
         title: title.trim() || undefined,
         ...(globalFormData ? { globalFormData } : {}),
-        ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
       };
-      if (kind === "start") await startProcessInstance(payload);
-      else await saveProcessDraft(payload);
+      if (kind === "start") {
+        await startProcessInstance({
+          ...base,
+          ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+        });
+      } else {
+        await saveProcessDraft(base);
+      }
       toast.success(kind === "start" ? "已发起" : "已存草稿");
       onDone(kind);
     } catch (err) {

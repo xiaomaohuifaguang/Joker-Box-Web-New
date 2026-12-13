@@ -156,23 +156,25 @@ export function HandleView({
       }
     }
     setSubmitting(true);
-    const payload = {
-      processInstanceId: instanceId,
-      taskId,
-      remark: remark.trim() || undefined,
-      ...(globalFormData ? { globalFormData } : {}),
-      ...(confirmAction === "pass" && Object.keys(choose).length > 0
-        ? { nodeCandidateUsersChoose: choose }
-        : {}),
-      ...(confirmAction === "back" && backConfig?.backType === "choose"
-        ? { targetNodeId }
-        : {}),
-    };
+    const trimmedRemark = remark.trim() || undefined;
     const actionLabel = labelOf(confirmAction);
     try {
-      if (confirmAction === "pass") await passProcessTask(payload);
-      else if (confirmAction === "reject") await rejectProcessTask(payload);
-      else await backProcessTask(payload);
+      if (confirmAction === "pass") {
+        await passProcessTask({
+          taskId,
+          remark: trimmedRemark,
+          ...(globalFormData ? { globalFormData } : {}),
+          ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+        });
+      } else if (confirmAction === "reject") {
+        await rejectProcessTask({ taskId, remark: trimmedRemark });
+      } else {
+        await backProcessTask({
+          taskId,
+          remark: trimmedRemark,
+          ...(backConfig?.backType === "choose" ? { targetNodeId } : {}),
+        });
+      }
       toast.success(`已${actionLabel}`);
       setConfirmAction(null);
       onDone();
