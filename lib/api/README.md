@@ -14,7 +14,7 @@
 ## 传参风格（易踩）
 
 - 已重构模块的读接口（详情/树/选择器/列表）统一走 `GET query`，写接口多为 `POST body`；部分尚未重构模块仍为 `POST`。
-- 部分是 **POST 却用 query 传参**（如 `/org/remove`、`/menu/remove`、`/file/upload` 的 `parentId`、dynamicForm 的 `deploy`/`stop`/`publishedForms` 传 `formId`）——写新接口时对齐后端，别默认全走 body。
+- 部分是 **POST 却用 query 传参**（如 `/org/remove`、`/menu/remove`、`/file/upload` 的 `parentId`、dynamicForm 的 `remove` 传 `id` / `deploy`、`stop` 传 `formId`）——写新接口时对齐后端，别默认全走 body。
 - `file.ts` 例外：**upload 走 multipart（`parentId` 走 query）、download 走 GET blob+token**，都是 `apiFetch` + `getToken()` + `buildQuery()`，不经 `api.*`；下载用 `saveBlob` 保存。
 - `aiChat.ts` 流式例外：`chatStream`（SSE）经 `lib/sse.ts` 的 `streamSSE`（内部也是 `apiFetch`）读 `body.getReader()` 解 `data:` 帧（`api.*` 不支持流）；非流式 `chatOnce`/models/sessions/messages 仍走 `api.*`。另外 `fileUpload`（multipart）/`fileDownload`（blob+token）同 `file.ts` 模式走 `apiFetch`/`saveBlob`。
 

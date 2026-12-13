@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Ban, Eye, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Ban, Eye, Link2, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { deployDynamicForm, removeDynamicForm, stopDynamicForm } from "@/lib/api/dynamicForm";
 import { ApiError } from "@/lib/api";
 import { useDynamicFormPage } from "@/hooks/useDynamicFormPage";
@@ -38,8 +38,28 @@ const STATUS: Record<string, { label: string; variant: "success" | "secondary" |
   "-1": { label: "停用", variant: "outline" },
 };
 
+// 复制文本到剪贴板（优先 Clipboard API，非 HTTPS 内网环境回退 execCommand）。
+async function copyText(text: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(text);
+    return;
+  }
+  const textarea = document.createElement("textarea");
+  textarea.value = text;
+  textarea.style.position = "fixed";
+  textarea.style.opacity = "0";
+  document.body.appendChild(textarea);
+  textarea.select();
+  try {
+    const ok = document.execCommand("copy");
+    if (!ok) throw new Error("copy failed");
+  } finally {
+    document.body.removeChild(textarea);
+  }
+}
+
 // 表单模板列表：标题 + 搜索 + 表格 + 分页。布局对齐其它后台页（h1 + flex h-full flex-col gap-4）。
-// 操作列按状态开放：草稿=编辑/删除/发布；已发布=查看/停用；停用=编辑/发布。
+// 操作列按状态开放：草稿=编辑/删除/发布；已发布=查看/复制填表链接/停用；停用=编辑/发布。
 export function FormListPanel({
   onDesign,
   onView,
@@ -99,6 +119,20 @@ export function FormListPanel({
       setRefreshKey((k) => k + 1);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "停用失败");
+    }
+  }
+
+  async function copyFillLink(f: DynamicForm) {
+    if (!f.id) return;
+    const query = f.version
+      ? `formId=${encodeURIComponent(f.id)}&version=${encodeURIComponent(f.version)}`
+      : `formId=${encodeURIComponent(f.id)}`;
+    const url = `${window.location.origin}/dynamicForm?${query}`;
+    try {
+      await copyText(url);
+      toast.success("已复制填表链接");
+    } catch {
+      toast.error("复制失败");
     }
   }
 
@@ -214,7 +248,7 @@ export function FormListPanel({
                           </Button>
                         </>
                       )}
-                      {/* 已发布：查看 / 停用 */}
+                      {/* 已发布：查看 / 复制填表链接 / 停用 */}
                       {f.status === "1" && (
                         <>
                           <Button
@@ -223,6 +257,7 @@ export function FormListPanel({
                             className="h-8 w-8"
                             onClick={() => onView(f)}
                             aria-label="查看"
+                            title="查看"
                           >
                             <Eye className="h-4 w-4" />
                           </Button>
@@ -230,8 +265,19 @@ export function FormListPanel({
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8"
+                            onClick={() => void copyFillLink(f)}
+                            aria-label="复制填表链接"
+                            title="复制填表链接"
+                          >
+                            <Link2 className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
                             onClick={() => setStopping(f)}
                             aria-label="停用"
+                            title="停用"
                           >
                             <Ban className="h-4 w-4" />
                           </Button>

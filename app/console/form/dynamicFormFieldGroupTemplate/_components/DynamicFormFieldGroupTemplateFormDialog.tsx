@@ -99,9 +99,9 @@ export function DynamicFormFieldGroupTemplateFormDialog({
   }
 
   useEffect(() => {
-    if (!open || editing == null || editingId == null) return;
+    if (!open || editingId == null) return;
     let cancelled = false;
-    getDynamicFormFieldGroupTemplateInfo(editing)
+    getDynamicFormFieldGroupTemplateInfo(editingId)
       .then((d) => {
         if (cancelled) return;
         setForm(d);
@@ -152,18 +152,18 @@ export function DynamicFormFieldGroupTemplateFormDialog({
       return;
     }
     setBusy(true);
-    const payload: DynamicFormFieldGroupTemplate = {
-      ...form,
+    const common = {
       title: form.title.trim(),
+      description: form.description?.trim() || undefined,
       fieldsTemplate: JSON.stringify(designer.state.fields),
       linkageRules: JSON.stringify(designer.state.linkageRules),
     };
     try {
       if (editing) {
-        await updateDynamicFormFieldGroupTemplate(payload);
+        await updateDynamicFormFieldGroupTemplate({ id: editing.id, ...common });
         toast.success("已保存");
       } else {
-        await addDynamicFormFieldGroupTemplate(payload);
+        await addDynamicFormFieldGroupTemplate(common);
         toast.success("已新增");
       }
       onOpenChange(false);

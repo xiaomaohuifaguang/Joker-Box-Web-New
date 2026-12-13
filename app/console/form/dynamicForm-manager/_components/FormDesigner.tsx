@@ -243,10 +243,9 @@ export function FormDesigner({
         await updateDynamicForm(toPayload(s, id));
         toast.success("已保存");
       } else {
-        await addDynamicForm(toPayload(s));
+        const newId = await addDynamicForm(toPayload(s));
         toast.success("已创建");
-        // add 不返回 id（响应只看 code）——回列表让用户重进，或外层重查。
-        onSaved("");
+        onSaved(newId);
       }
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "保存失败");

@@ -87,7 +87,7 @@ export default function DynamicFormFieldTemplatePage() {
     async function confirmDelete() {
         if (!deleting) return;
         try {
-            await removeDynamicFormFieldTemplate(deleting);
+            await removeDynamicFormFieldTemplate(deleting.id);
             toast.success("已删除");
             setDeleting(null);
             handleMutated();

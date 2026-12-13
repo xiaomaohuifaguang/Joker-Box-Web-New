@@ -1,45 +1,70 @@
 import { api } from "@/lib/api";
 import type {
-    DynamicFormFieldTemplate,
-    DynamicFormFieldTemplatePageParam,
-    Page
+  DynamicFormFieldTemplate,
+  DynamicFormFieldTemplateCreatePayload,
+  DynamicFormFieldTemplatePageParam,
+  DynamicFormFieldTemplateUpdatePayload,
+  Page,
 } from "@/types";
 
-/** cat_dynamic_form_field_template分页查询 */
+// 字段模板管理接口（/dynamicFormFieldTemplate/*）。
+// info 走 GET query(?id=)，remove 走 POST query(?id=)，其余 POST + JSON body。
+
+/** 分页查询字段模板：POST /dynamicFormFieldTemplate/queryPage。 */
 export async function queryDynamicFormFieldTemplatePage(
-    params: DynamicFormFieldTemplatePageParam,
+  params: DynamicFormFieldTemplatePageParam,
 ): Promise<Page<DynamicFormFieldTemplate>> {
-    const { data } = await api.post<Page<DynamicFormFieldTemplate>>("/dynamicFormFieldTemplate/queryPage", {
-        body: params,
-    });
-    return data;
+  const { data } = await api.post<Page<DynamicFormFieldTemplate>>(
+    "/dynamicFormFieldTemplate/queryPage",
+    { body: params },
+  );
+  return data;
 }
 
-/** cat_dynamic_form_field_template新增 */
-export async function addDynamicFormFieldTemplate(
-    dynamicFormFieldTemplate: DynamicFormFieldTemplate
-): Promise<void> {
-    await api.post<unknown>("/dynamicFormFieldTemplate/add", { body: dynamicFormFieldTemplate });
-}
-
-/** cat_dynamic_form_field_template删除 */
-export async function removeDynamicFormFieldTemplate(
-    dynamicFormFieldTemplate: DynamicFormFieldTemplate
-): Promise<void> {
-    await api.post<unknown>("/dynamicFormFieldTemplate/remove", { body: dynamicFormFieldTemplate });
-}
-
-/** cat_dynamic_form_field_template修改 */
-export async function updateDynamicFormFieldTemplate(
-    dynamicFormFieldTemplate: DynamicFormFieldTemplate
-): Promise<void> {
-    await api.post<unknown>("/dynamicFormFieldTemplate/update", { body: dynamicFormFieldTemplate });
-}
-
- /** cat_dynamic_form_field_template获取详情 */
+/** 字段模板详情：GET /dynamicFormFieldTemplate/info?id=。 */
 export async function getDynamicFormFieldTemplateInfo(
-    dynamicFormFieldTemplate: DynamicFormFieldTemplate
+  id: number,
 ): Promise<DynamicFormFieldTemplate> {
-    const { data } = await api.post<DynamicFormFieldTemplate>("/dynamicFormFieldTemplate/info", { body: dynamicFormFieldTemplate });
-    return data;
+  const { data } = await api.get<DynamicFormFieldTemplate>(
+    "/dynamicFormFieldTemplate/info",
+    { id },
+  );
+  return data;
+}
+
+/** 新增字段模板：POST /dynamicFormFieldTemplate/add，返回新模板 ID。 */
+export async function addDynamicFormFieldTemplate(
+  payload: DynamicFormFieldTemplateCreatePayload,
+): Promise<number> {
+  const { data } = await api.post<number>("/dynamicFormFieldTemplate/add", {
+    body: {
+      title: payload.title,
+      description: payload.description,
+      fieldTemplate: payload.fieldTemplate,
+    },
+  });
+  return data;
+}
+
+/** 修改字段模板：POST /dynamicFormFieldTemplate/update。 */
+export async function updateDynamicFormFieldTemplate(
+  payload: DynamicFormFieldTemplateUpdatePayload,
+): Promise<void> {
+  await api.post<unknown>("/dynamicFormFieldTemplate/update", {
+    body: {
+      id: payload.id,
+      title: payload.title,
+      description: payload.description,
+      fieldTemplate: payload.fieldTemplate,
+    },
+  });
+}
+
+/** 删除字段模板：POST /dynamicFormFieldTemplate/remove?id=。 */
+export async function removeDynamicFormFieldTemplate(
+  id: number,
+): Promise<void> {
+  await api.post<unknown>("/dynamicFormFieldTemplate/remove", {
+    params: { id },
+  });
 }
