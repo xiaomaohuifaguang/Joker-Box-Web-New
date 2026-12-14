@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
-import { addWebsite, saveWebsite } from "@/lib/api/websiteManage";
+import { addWebsite, updateWebsite } from "@/lib/api/websiteManage";
 import { ApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,7 +28,7 @@ type FormState = {
 const EMPTY: FormState = { groupName: "默认", url: "", title: "", description: "" };
 
 // 新增 / 编辑收藏网站。editing 非 null 时为编辑。
-// 新增走 /website/add（无 id）；编辑走 /website/save（含 id）。groupName 自由文本（默认"默认"）。
+// 新增走 /website/add（无 id）；编辑走 /website/update（含 id）。groupName 自由文本（默认"默认"）。
 export function WebsiteFormDialog({
   open,
   onOpenChange,
@@ -70,10 +70,10 @@ export function WebsiteFormDialog({
       setForm(
         editing
           ? {
-              groupName: editing.groupName,
-              url: editing.url,
-              title: editing.title,
-              description: editing.description,
+              groupName: editing.groupName ?? "",
+              url: editing.url ?? "",
+              title: editing.title ?? "",
+              description: editing.description ?? "",
             }
           : EMPTY,
       );
@@ -102,7 +102,7 @@ export function WebsiteFormDialog({
         description: form.description,
       };
       if (editing) {
-        await saveWebsite({ id: editing.id, ...payload });
+        await updateWebsite({ id: editing.id, ...payload });
         toast.success("已保存");
       } else {
         await addWebsite(payload);
