@@ -100,14 +100,19 @@ export function StartView({
       : undefined;
     setSubmitting(kind);
     try {
-      const payload = {
+      const base = {
         processDefinitionId: definitionId,
         title: title.trim() || undefined,
         ...(globalFormData ? { globalFormData } : {}),
-        ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
       };
-      if (kind === "start") await startProcessInstance(payload);
-      else await saveProcessDraft(payload);
+      if (kind === "start") {
+        await startProcessInstance({
+          ...base,
+          ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+        });
+      } else {
+        await saveProcessDraft(base);
+      }
       toast.success(kind === "start" ? "已发起" : "已存草稿");
       onDone(kind);
     } catch (err) {

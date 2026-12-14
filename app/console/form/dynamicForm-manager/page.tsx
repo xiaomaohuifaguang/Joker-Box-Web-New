@@ -51,12 +51,28 @@ function Inner() {
     setView(v);
   }, []);
 
+  const replaceDesignId = useCallback(
+    (newId: string) => {
+      if (!newId) {
+        go({ name: "list" });
+        return;
+      }
+      window.history.replaceState(
+        null,
+        "",
+        `/console/form/dynamicForm-manager?design=${encodeURIComponent(newId)}`,
+      );
+      setView({ name: "design", id: newId });
+    },
+    [go],
+  );
+
   if (view.name === "design") {
     return (
       <FormDesigner
         id={view.id}
         onBack={() => go({ name: "list" })}
-        onSaved={() => go({ name: "list" })}
+        onSaved={replaceDesignId}
       />
     );
   }

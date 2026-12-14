@@ -43,6 +43,8 @@ export interface GanDaShiComment {
   replayName: string;
   /** 评论内容（富文本 HTML） */
   comment: string;
+  /** 评论人用户 id */
+  createBy?: string;
   createByName: string;
   createTime: string;
   /** 回复数量 */
@@ -53,6 +55,7 @@ export interface GanDaShiComment {
 export interface GanDaShiCommentPageParam {
   postId: string;
   parentId?: string;
+  search?: string;
   current: number;
   size: number;
 }

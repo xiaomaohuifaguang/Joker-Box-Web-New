@@ -69,8 +69,10 @@ export function AiModelFormDialog({
   const [infoError, setInfoError] = useState(false);
   // 重试计数：+1 触发 effect 重新拉详情。
   const [reloadKey, setReloadKey] = useState(0);
-  // 编辑时详情返回的原始 apiKey：提交时比对，仅当被修改才传 apiKey（未改不带该字段）。
-  const [originalApiKey, setOriginalApiKey] = useState("");
+  // 编辑态由详情带回的脱敏密钥信息与所属渠道 ID（后端不再返回明文 apiKey；留空即保留原密钥）。
+  const [apiKeyMasked, setApiKeyMasked] = useState("");
+  const [hasApiKey, setHasApiKey] = useState(false);
+  const [channelId, setChannelId] = useState<number | undefined>(undefined);
 
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: string | null }>({
@@ -85,12 +87,16 @@ export function AiModelFormDialog({
         setDetailLoading(true);
         setInfoError(false);
         setForm(EMPTY);
-        setOriginalApiKey("");
+        setApiKeyMasked("");
+        setHasApiKey(false);
+        setChannelId(undefined);
       } else {
         setDetailLoading(false);
         setInfoError(false);
         setForm(EMPTY);
-        setOriginalApiKey("");
+        setApiKeyMasked("");
+        setHasApiKey(false);
+        setChannelId(undefined);
       }
     }
   }
@@ -101,8 +107,9 @@ export function AiModelFormDialog({
     getAiModelInfo(editingId)
       .then((d) => {
         if (cancelled) return;
-        const apiKey = d.apiKey ?? "";
-        setOriginalApiKey(apiKey);
+        setApiKeyMasked(d.apiKeyMasked ?? "");
+        setHasApiKey(!!d.hasApiKey);
+        setChannelId(d.channelId);
         setForm({
           name: d.name,
           model: d.model,
@@ -112,7 +119,8 @@ export function AiModelFormDialog({
           baseUrl: d.baseUrl ?? "",
           completionsPath: d.completionsPath ?? "",
           embeddingsPath: d.embeddingsPath ?? "",
-          apiKey,
+          // 后端不再返明文 apiKey：输入框置空，仅当用户输入新密钥才覆盖。
+          apiKey: "",
           description: d.description ?? "",
         });
       })
@@ -171,11 +179,12 @@ export function AiModelFormDialog({
       };
       if (editing) {
         const trimmedKey = form.apiKey.trim();
-        // apiKey 仅当被修改才传；未改（与详情原值一致）则不带该字段（故不并入下方 body）。
+        // apiKey 留空时不传（后端保留原加密密钥）；channelId 原样回传避免渠道模型脱绑。
         await updateAiModel({
           id: editing.id,
           name: payload.name,
           model: payload.model,
+          ...(channelId != null ? { channelId } : {}),
           type: payload.type,
           ...(payload.dimension !== undefined
             ? { dimension: payload.dimension }
@@ -185,7 +194,7 @@ export function AiModelFormDialog({
           completionsPath: payload.completionsPath,
           embeddingsPath: payload.embeddingsPath,
           description: payload.description,
-          ...(trimmedKey !== originalApiKey ? { apiKey: trimmedKey } : {}),
+          ...(trimmedKey ? { apiKey: trimmedKey } : {}),
         });
         toast.success("已保存");
       } else {
@@ -323,7 +332,11 @@ export function AiModelFormDialog({
               <Input
                 value={form.apiKey}
                 onChange={(e) => set("apiKey", e.target.value)}
-                placeholder="sk-..."
+                placeholder={
+                  editing && hasApiKey
+                    ? `已配置（${apiKeyMasked || "••••••"}），留空表示保持不变`
+                    : "sk-..."
+                }
                 className="font-mono text-sm"
                 autoComplete="off"
               />

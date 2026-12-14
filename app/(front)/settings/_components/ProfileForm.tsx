@@ -62,26 +62,25 @@ function ProfileFormInner({ user }: { user: User }) {
     defaultValues: {
       nickname: user.nickname ?? "",
       sex: (user.sex as Sex) || "未知",
-      phone: user.phone ? String(user.phone) : "",
+      phone: user.phone ?? "",
     },
   });
 
   async function onSubmit(values: ProfileValues) {
     setLoading(true);
     try {
-      const phone = values.phone === "" ? null : Number(values.phone);
+      const phone = values.phone === "" ? null : values.phone;
       await updateUserInfo({
-        userId: user.userId,
         nickname: values.nickname,
         sex: values.sex,
         phone,
       });
-      // 合并本地缓存触发 user_change，Header/头像菜单的昵称即时更新（phone 清除时等下次 UserBootstrap 重拉）
+      // 合并本地缓存触发 user_change，Header/头像菜单的昵称即时更新
       setUser({
         ...user,
         nickname: values.nickname,
         sex: values.sex,
-        ...(phone != null ? { phone } : {}),
+        phone: phone ?? "",
       });
       toast.success("资料已保存");
     } catch (err) {

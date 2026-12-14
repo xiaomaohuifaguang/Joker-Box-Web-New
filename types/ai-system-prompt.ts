@@ -1,12 +1,16 @@
 // AI 系统提示词管理相关类型（对应 /ai/systemPrompt/* 接口）。
 // 列表项 AiSystemPrompt 无 prompt；编辑需走 /ai/systemPrompt/info 拉 AiSystemPromptDetail 回填。
 
-/** 系统提示词列表项（/ai/systemPrompt/queryPage records 元素，不含 prompt）。 */
+/** 系统提示词列表项（/ai/systemPrompt/queryPage records 元素）。 */
 export interface AiSystemPrompt {
   /** id */
   id: number;
   /** 描述 */
   description: string;
+  /** 提示词内容 */
+  prompt?: string;
+  /** 创建人用户 ID */
+  createBy?: string;
   /** 创建时间（yyyy-MM-dd HH:mm:ss） */
   createTime: string;
   /** 更新时间（yyyy-MM-dd HH:mm:ss） */

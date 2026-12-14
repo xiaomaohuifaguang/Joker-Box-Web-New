@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { Eye, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSystemPromptPage } from "@/hooks/useSystemPromptPage";
 import { removeSysPrompt } from "@/lib/api/systemPrompt";
@@ -10,7 +10,9 @@ import { ApiError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Switch } from "@/components/ui/switch";
 import {
   Table,
   TableBody,
@@ -41,16 +43,18 @@ function isActive(deadTime: string | undefined, now: string): boolean {
   return !!deadTime && deadTime >= now;
 }
 
-// 系统提示（全局公告）管理：扁平列表 + 分页 + 搜索（匹配 prompt）。无编辑——公告只发不改，
-// 只能删除重发；行内「查看」开详情弹窗（走 info 拉完整内容）。删除 AlertDialog 二次确认。
+// 系统提示（全局公告）管理：扁平列表 + 分页 + 搜索（匹配 prompt）+ 仅看生效中筛选。
+// 支持新增/编辑/查看详情/删除（AlertDialog 二次确认）。
 export default function SystemPromptPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [activeOnly, setActiveOnly] = useState(false);
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<SystemPrompt | null>(null);
   const [detail, setDetail] = useState<SystemPrompt | null>(null);
   const [deleting, setDeleting] = useState<SystemPrompt | null>(null);
 
@@ -64,6 +68,7 @@ export default function SystemPromptPage() {
 
   const { page, loading } = useSystemPromptPage({
     search,
+    activeOnly,
     current,
     size,
     refreshKey,
@@ -72,6 +77,15 @@ export default function SystemPromptPage() {
   const records = page?.records ?? [];
   const total = page?.total ?? 0;
   const now = format(new Date(), "yyyy-MM-dd HH:mm:ss");
+
+  function openAdd() {
+    setEditing(null);
+    setFormOpen(true);
+  }
+  function openEdit(record: SystemPrompt) {
+    setEditing(record);
+    setFormOpen(true);
+  }
 
   function handleMutated() {
     setRefreshKey((k) => k + 1);
@@ -92,6 +106,7 @@ export default function SystemPromptPage() {
   function reset() {
     setSearchInput("");
     setSearch("");
+    setActiveOnly(false);
     setCurrent(1);
   }
 
@@ -99,14 +114,14 @@ export default function SystemPromptPage() {
     <div className="flex h-full flex-col gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-page-title font-semibold">系统提示</h1>
-        <Button onClick={() => setFormOpen(true)} size="sm" className="ml-auto">
+        <Button onClick={openAdd} size="sm" className="ml-auto">
           <Plus className="h-4 w-4" />
           新增系统提示
         </Button>
       </div>
 
       {/* 筛选 */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <div className="relative">
           <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
@@ -115,6 +130,22 @@ export default function SystemPromptPage() {
             placeholder="搜索提示消息"
             className="h-9 w-56 pl-8"
           />
+        </div>
+        <div className="flex items-center gap-2">
+          <Switch
+            id="sys-prompt-active-only"
+            checked={activeOnly}
+            onCheckedChange={(checked) => {
+              setActiveOnly(checked === true);
+              setCurrent(1);
+            }}
+          />
+          <Label
+            htmlFor="sys-prompt-active-only"
+            className="cursor-pointer text-sm font-normal text-muted-foreground"
+          >
+            仅看生效中
+          </Label>
         </div>
         <Button
           variant="ghost"
@@ -147,7 +178,7 @@ export default function SystemPromptPage() {
               <TableHead className="hidden md:table-cell">
                 截止时间
               </TableHead>
-              <TableHead className="w-24 text-right">
+              <TableHead className="w-32 text-right">
                 操作
               </TableHead>
             </TableRow>
@@ -203,8 +234,19 @@ export default function SystemPromptPage() {
                         className="h-8 w-8"
                         onClick={() => setDetail(record)}
                         aria-label="查看"
+                        title="查看"
                       >
                         <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => openEdit(record)}
+                        aria-label="编辑"
+                        title="编辑"
+                      >
+                        <Pencil className="h-4 w-4" />
                       </Button>
                       <Button
                         variant="ghost"
@@ -212,6 +254,7 @@ export default function SystemPromptPage() {
                         className="h-8 w-8 text-muted-foreground hover:text-destructive"
                         onClick={() => setDeleting(record)}
                         aria-label="删除"
+                        title="删除"
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -239,6 +282,7 @@ export default function SystemPromptPage() {
       <SystemPromptFormDialog
         open={formOpen}
         onOpenChange={setFormOpen}
+        editing={editing}
         onSuccess={handleMutated}
       />
 

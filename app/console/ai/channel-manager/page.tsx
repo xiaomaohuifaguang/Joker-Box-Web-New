@@ -27,13 +27,6 @@ import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
 
-// 列表不展示完整密钥（查看详情或编辑时才显示）。
-function maskSecret(value?: string | null): string {
-  if (!value) return "-";
-  if (value.length <= 10) return "••••••";
-  return `${value.slice(0, 6)}••••••${value.slice(-4)}`;
-}
-
 export default function AiChannelPage() {
 
     const [searchInput, setSearchInput] = useState("");
@@ -81,7 +74,7 @@ export default function AiChannelPage() {
     async function confirmDelete() {
         if (!deleting) return;
         try {
-            await removeAiChannel(deleting);
+            await removeAiChannel(deleting.id);
             toast.success("已删除");
             setDeleting(null);
             handleMutated();
@@ -183,7 +176,7 @@ export default function AiChannelPage() {
                                     {record.isCustom ? "自定义渠道" : record.providerName ?? "-"}
                                 </TableCell>
                                 <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                                    {maskSecret(record.apiKey)}
+                                    {record.apiKeyMasked || "-"}
                                 </TableCell>
                             <TableCell className="text-right">
                                 <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
@@ -248,7 +241,7 @@ export default function AiChannelPage() {
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>
-                        确认删除「」？
+                        确认删除「{deleting?.name}」？
                     </AlertDialogTitle>
                     <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
                 </AlertDialogHeader>

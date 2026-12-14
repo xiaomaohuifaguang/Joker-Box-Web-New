@@ -13,10 +13,8 @@ export async function queryMailPage(
   return data;
 }
 
-// 邮件详情：POST /mailInfo/info，body { id }。返回含 content(HTML) + variable(JSON)。
+// 邮件详情：GET /mailInfo/info?id=，query 传参。返回含 content(HTML) + variable(JSON)。
 export async function getMailInfo(id: number): Promise<MailInfo> {
-  const { data } = await api.post<MailInfo>("/mailInfo/info", {
-    body: { id },
-  });
+  const { data } = await api.get<MailInfo>("/mailInfo/info", { id });
   return data;
 }

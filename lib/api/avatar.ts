@@ -1,4 +1,4 @@
-import { ApiError, handleUnauthorized } from "@/lib/api";
+import { ApiError, buildQuery, handleUnauthorized } from "@/lib/api";
 import { apiFetch } from "@/lib/api/fetch";
 import { getToken } from "@/lib/auth";
 import { env } from "@/lib/env";
@@ -19,15 +19,16 @@ export function onAvatarChange(cb: () => void): () => void {
   return () => window.removeEventListener(AVATAR_EVENT, cb);
 }
 
-// 用户头像：GET /auth/avatar/{userId}（path 参数），响应是图片文件流。
-// blob 场景不走 api.post（照 downloadDynamicFormFile 的 fetch 模式），但不触发浏览器下载，
+// 用户头像：GET /auth/avatar?userId=（query 参数），响应是图片文件流。
+// blob 场景不走 api.get（照 downloadDynamicFormFile 的 fetch 模式），但不触发浏览器下载，
 // 而是返回 URL.createObjectURL(blob) 供 <img>/AvatarImage 使用。
 // 任何失败（非 2xx / 错误 JSON 体）都 throw —— 调用方捕获后退回昵称取字。
-export async function getAvatarUrl(userId: string): Promise<string> {
+export async function getAvatarUrl(userId: number | string): Promise<string> {
   const headers: Record<string, string> = {};
   const token = getToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await apiFetch(`${BASE_URL}/auth/avatar/${userId}`, { headers });
+  const url = BASE_URL + "/auth/avatar" + buildQuery({ userId });
+  const res = await apiFetch(url, { headers });
   const contentType = res.headers.get("content-type") ?? "";
   // 非 2xx，或返回的是 JSON（错误体而非图片流）→ 视为失败
   if (!res.ok || contentType.includes("application/json")) {

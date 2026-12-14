@@ -74,6 +74,16 @@ function collectSubtreeIds(node: CodeItem, acc = new Set<string>()): Set<string>
   return acc;
 }
 
+// 计算同级末尾排序值：空同级从 1 起，否则取同级最大 sort + 1（防手动改大 sort 或删除中间项后冲突）。
+function nextSort(nodes: CodeItem[], parentId: string): number {
+  const siblings = parentId
+    ? (findCodeItem(nodes, parentId)?.children ?? [])
+    : nodes;
+  if (siblings.length === 0) return 1;
+  const maxSort = Math.max(...siblings.map((n) => n.sort ?? 0));
+  return Math.max(maxSort, 0) + 1;
+}
+
 // 新增 / 编辑码表项。editing 非 null 时为编辑。
 // isTree=true 时显示父级选择（排除自身及子孙防环）；扁平码表无父级。
 // 新增走 /code-item/add（无 id）；编辑走 /code-item/update（含 id）。拖拽排序/改挂在表格外用 /code-item/update。
@@ -112,12 +122,16 @@ export function CodeItemFormDialog({
           ? {
               label: editing.label,
               value: editing.value,
-              parentId: editing.parentId,
+              parentId: editing.parentId ?? "",
               sort: editing.sort,
               status: editing.status,
-              remark: editing.remark,
+              remark: editing.remark ?? "",
             }
-          : { ...EMPTY, parentId: defaultParentId },
+          : {
+              ...EMPTY,
+              parentId: defaultParentId,
+              sort: nextSort(nodes, defaultParentId),
+            },
       );
     }
   }
@@ -197,9 +211,15 @@ export function CodeItemFormDialog({
               <Label className="text-sm text-muted-foreground">父级</Label>
               <Select
                 value={form.parentId || "__root"}
-                onValueChange={(v) =>
-                  set("parentId", v === "__root" ? "" : v)
-                }
+                onValueChange={(v) => {
+                  const pid = v === "__root" ? "" : v;
+                  // 新增模式下切换父级：sort 自动重算为新同级末尾（编辑模式保留原值）
+                  setForm((f) => ({
+                    ...f,
+                    parentId: pid,
+                    ...(editing ? {} : { sort: nextSort(nodes, pid) }),
+                  }));
+                }}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="（顶级）" />

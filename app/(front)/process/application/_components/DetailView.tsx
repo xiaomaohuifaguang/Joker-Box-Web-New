@@ -71,7 +71,7 @@ export function DetailView({
     if (taskId == null || claiming) return;
     setClaiming(true);
     try {
-      await claimProcessTask({ processInstanceId: instanceId, taskId });
+      await claimProcessTask({ taskId });
       toast.success("认领成功");
       onClaimed?.();
     } catch (err) {

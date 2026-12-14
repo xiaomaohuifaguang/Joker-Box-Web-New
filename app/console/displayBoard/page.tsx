@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { RefreshCw, UserPlus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDisplayBoardStats } from "@/hooks/useDisplayBoardStats";
@@ -15,8 +16,10 @@ function pad(n: number): string {
 // 数据展板：统计展示页（常规后台页，跟随主题）。
 // 数据源 /statisticalCenter/* 三路接口（见 useDisplayBoardStats），仅手动刷新。
 export default function DisplayBoardPage() {
+  const [days, setDays] = useState(7);
+  const [limit, setLimit] = useState(10);
   const { people, registerTrend, apiReqTop, updatedAt, loading, refresh } =
-    useDisplayBoardStats();
+    useDisplayBoardStats({ days, limit });
 
   return (
     <div className="flex h-full flex-col gap-4">
@@ -63,12 +66,16 @@ export default function DisplayBoardPage() {
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <RegisterTrendChart
           data={registerTrend.data}
+          days={days}
+          onDaysChange={setDays}
           loading={registerTrend.loading}
           error={registerTrend.error}
           onRetry={refresh}
         />
         <ApiTopChart
           data={apiReqTop.data}
+          limit={limit}
+          onLimitChange={setLimit}
           loading={apiReqTop.loading}
           error={apiReqTop.error}
           onRetry={refresh}

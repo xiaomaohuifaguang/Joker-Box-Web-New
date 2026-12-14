@@ -66,10 +66,14 @@ export function AiProviderFormDialog({
     useEffect(() => {
         if (!open || editingId == null) return;
         let cancelled = false;
-        getAiProviderInfo({ id: editingId })
+        getAiProviderInfo(editingId)
             .then((d) => {
                 if (cancelled) return;
-                setForm(d);
+                setForm({
+                    id: d.id,
+                    name: d.name ?? "",
+                    baseUrl: d.baseUrl ?? "",
+                });
             })
             .catch((err) => {
                 if (!cancelled) {
@@ -93,14 +97,23 @@ export function AiProviderFormDialog({
     }
 
     async function submit() {
-
+        const name = (form.name ?? "").trim();
+        const baseUrl = (form.baseUrl ?? "").trim();
+        if (!name) {
+            toast.error("请输入供应商名称");
+            return;
+        }
+        if (!baseUrl) {
+            toast.error("请输入 Base URL");
+            return;
+        }
         setBusy(true);
         try {
             if (editing) {
-                await updateAiProvider(form);
+                await updateAiProvider({ id: form.id, name, baseUrl });
                 toast.success("已保存");
             } else {
-                await addAiProvider({ name: form.name, baseUrl: form.baseUrl });
+                await addAiProvider({ name, baseUrl });
                 toast.success("已新增");
             }
             onOpenChange(false);
@@ -131,7 +144,7 @@ export function AiProviderFormDialog({
                 ) : infoError ? (
                     // 详情加载失败：不展示空表单，避免保存时覆盖已有提示词。
                     <div className="flex flex-col items-center gap-3 py-6">
-                        <p className="text-sm text-muted-foreground">加载提示词详情失败</p>
+                        <p className="text-sm text-muted-foreground">加载供应商详情失败</p>
                         <Button
                             variant="outline"
                             onClick={() => {

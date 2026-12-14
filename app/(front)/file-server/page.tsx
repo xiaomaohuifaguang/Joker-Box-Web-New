@@ -394,7 +394,7 @@ function FileServer() {
             <AlertDialogTitle>确认删除？</AlertDialogTitle>
             <AlertDialogDescription>
               将删除「{deleteItem?.filename}」
-              {deleteItem?.type === "folder" ? "及其内容" : ""}，此操作不可撤销。
+              {deleteItem?.type === "folder" ? "（仅支持删除空文件夹）" : ""}，此操作不可撤销。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

@@ -32,7 +32,7 @@ export function LogoutConfirmDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction onClick={logout}>退出登录</AlertDialogAction>
+          <AlertDialogAction onClick={() => void logout()}>退出登录</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

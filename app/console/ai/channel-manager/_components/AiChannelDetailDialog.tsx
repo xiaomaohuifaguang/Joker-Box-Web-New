@@ -46,7 +46,7 @@ export function AiChannelDetailDialog({
   useEffect(() => {
     if (!open || detailId == null) return;
     let cancelled = false;
-    getAiChannelInfo({ id: detailId })
+    getAiChannelInfo(detailId)
       .then((data) => {
         if (!cancelled) setInfo(data);
       })
@@ -118,7 +118,7 @@ export function AiChannelDetailDialog({
             </div>
             <div>
               <dt className="mb-1 text-muted-foreground">API Key</dt>
-              <dd className="break-all">{info.apiKey || "-"}</dd>
+              <dd className="break-all font-mono text-xs">{info.apiKeyMasked || "-"}</dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="mb-1 text-muted-foreground">自定义 BaseUrl</dt>

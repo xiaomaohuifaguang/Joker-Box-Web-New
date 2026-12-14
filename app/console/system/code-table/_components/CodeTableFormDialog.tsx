@@ -60,7 +60,7 @@ export function CodeTableFormDialog({
               name: editing.name,
               tree: editing.tree,
               status: editing.status,
-              remark: editing.remark,
+              remark: editing.remark ?? "",
             }
           : EMPTY,
       );

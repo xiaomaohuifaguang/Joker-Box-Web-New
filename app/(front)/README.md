@@ -8,13 +8,13 @@ Route group（`(front)` 不进 URL）。`layout.tsx`(Server) 只是薄壳，实�
 
 - `page.tsx`：首页，暂为空白（`return null`，内容待定）；路由保留（Header/侧栏「首页」、登出跳转都指向 `/`）。
 - `website/`：收藏网站。`<RequirePermission>`（菜单配白名单则未登录可见）。`/website/group` 分组，前端搜索（标题/简介/地址/组名），卡片首字母标识（文字用 foreground，brand 只做底色/边框：`text-brand` 叠淡底在部分浅色主题对比度不足）。粘性分组导航（桌面竖列 / 移动吸顶横向 chip），点分组平滑跳转 + scroll-spy 高亮当前（IntersectionObserver 顶部条带，两种布局通用，尊重 reduced-motion）。白名单公开。
-- `file-server/`：码头（云盘）。`<RequirePermission>`。双视图（卡片/列表）+ 排序（名称/大小/时间，文件夹置顶）+ 拖拽上传（浮层）+ 右键菜单（项: 打开/下载/重命名/删除；空白区: 上传/新建）+ 面包屑。传参约定：`/file/*` 的 list/createFolder/delete/rename 走 query；upload 走 multipart（自定义 fetch，不走 `lib/api`）；download 走 GET blob+token（触发浏览器下载）。`_components/`(FileCard, FileRow, FileMenuItems, NameDialog)。
+- `file-server/`：码头（云盘）。`<RequirePermission>`。双视图（卡片/列表）+ 排序（名称/大小/时间，文件夹置顶）+ 拖拽上传（浮层）+ 右键菜单（项: 打开/下载/重命名/删除；空白区: 上传/新建）+ 面包屑。传参约定：`/file/list` 走 GET query，createFolder/delete/rename 走 POST query；upload 走 multipart（`parentId` 走 query，自定义 fetch，不走 `lib/api`）；download 走 GET blob+token（触发浏览器下载）。`_components/`(FileCard, FileRow, FileMenuItems, NameDialog)。
 - `dynamicForm/`：动态表单填写页。`/dynamicForm?formId=&version=`，`<RequireAuth>`。复用后台设计器的 `DynamicFormRenderer`（渲染/联动/远程选项/校验）按 `info(formId,version)` 渲染已发布版本，`/dynamicForm/submit`（body formId/version/data）提交，成功态 + 再填一次（重拉）。hook `hooks/useDynamicFormFill`。
 - `ganDaShi/`：干大事论坛。`<RequirePermission>`。TipTap 富文本（详见同级 README）。`_components/`(ForumInner, PostList, PostDetail, NewPost, CommentSection, CommentThread, RichTextEditor, RichContent, ResizableImage)。
 - `tools/`：`jsonFormat`(统一可拖拽分栏 JSON 工作台：格式化/缩进切换/压缩/键排序/去转义与转义/非严格修复/错误定位/文件导入与 `saveBlob` 下载 + 可搜索 JSONPath 结构树，`_components/` 拆分)、`cron`(5 段联动编辑器+快捷构建+分组预设+语法速查+`cronstrue` 中文描述+`cron-parser` 未来 5/10/20 次时间轴与实时倒计时，`_components/` 拆分)、`signInCard`(占位)。均 `<RequirePermission>`。
 - `process/`：流程前台（申请中心 `application/` + 审批中心 `approval/`），`<RequirePermission>`。视图编排/接口/表单接入/候选人选择约定详见同级 README。
 - `code-maker/`：占位（`<RequirePermission>`）。
-- `settings/`：个人设置。`/settings` 构建期 `permanentRedirect` 到 `/settings/profile`。`<RequireAuth>`（仅登录，不查 authPaths）包在 layout 级，左竖导航（移动横滚，`SettingsNav` 的 `SETTINGS_NAV` 数组，加设置页 = 建子路由 + 加一项）。`profile/`（头像上传点选预览 + 昵称/性别/手机号，空手机提交 null 清除）、`security/`（改密码 query 传参，密码规则 7-19 位限定字符集）。头像上传 multipart 走 `lib/api/avatar.ts` 的 `uploadAvatar`，成功后广播 `avatar_change` 事件，所有 `UserAvatar` 实例订阅重拉（Header/后台 sidebar/设置页同步刷新）。
+- `settings/`：个人设置。`/settings` 构建期 `permanentRedirect` 到 `/settings/profile`。`<RequireAuth>`（仅登录，不查 authPaths）包在 layout 级，左竖导航（移动横滚，`SettingsNav` 的 `SETTINGS_NAV` 数组，加设置页 = 建子路由 + 加一项）。`profile/`（头像上传点选预览 + 昵称/性别/手机号，空手机提交 null 清除，不再传 userId）、`security/`（改密码 JSON body 传参，密码规则 8-20 位可见字符）。头像上传 multipart 走 `lib/api/avatar.ts` 的 `uploadAvatar`，成功后广播 `avatar_change` 事件，所有 `UserAvatar` 实例订阅重拉（Header/后台 sidebar/设置页同步刷新）。
 - `_components/`：FrontShell（双模式外壳，layout 与 NotFoundPage 共用）、Header（NavigationMenu + mobile Sheet）、FrontSidebar（side 模式侧栏，`AppSidebar` 薄封装）、Footer、UserMenu（顶栏头像入口，内容在 `components/user-menu/`）。
 
 导航是 backend-driven（`useMenuTree` menuType=-2），图标读 `menu.icon`。守卫规则见 `components/README.md`。

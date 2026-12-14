@@ -167,32 +167,42 @@ function buildRawData(nodes: ProcessFlowNode[], edges: Edge[]): ProcessRawData {
 // 编辑/新增（readOnly=false）：「查看数据」+「模拟运行」+「保存」。查看（readOnly=true）：仅「查看数据」。
 export function ProcessDesigner({
   id,
+  version,
   readOnly = false,
   onBack,
   onSaved,
 }: {
   id: number | null;
+  version?: string;
   readOnly?: boolean;
   onBack: () => void;
-  onSaved?: () => void;
+  onSaved?: (newId: number) => void;
 }) {
   return (
     <ReactFlowProvider>
-      <DesignerInner id={id} readOnly={readOnly} onBack={onBack} onSaved={onSaved} />
+      <DesignerInner
+        id={id}
+        version={version}
+        readOnly={readOnly}
+        onBack={onBack}
+        onSaved={onSaved}
+      />
     </ReactFlowProvider>
   );
 }
 
 function DesignerInner({
   id,
+  version,
   readOnly,
   onBack,
   onSaved,
 }: {
   id: number | null;
+  version?: string;
   readOnly: boolean;
   onBack: () => void;
-  onSaved?: () => void;
+  onSaved?: (newId: number) => void;
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ProcessFlowNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
@@ -247,7 +257,7 @@ function DesignerInner({
   useEffect(() => {
     if (id == null) return;
     let cancelled = false;
-    getProcessDefinitionInfo(id)
+    getProcessDefinitionInfo(id, version)
       .then((info) => {
         if (cancelled) return;
         setName(info.processName ?? "");
@@ -273,7 +283,7 @@ function DesignerInner({
     return () => {
       cancelled = true;
     };
-  }, [id, setNodes, setEdges]);
+  }, [id, version, setNodes, setEdges]);
 
   // 构造 add/save 接口的完整请求体（保存 + 查看数据共用——查看数据看的就是接口真正发送的 body）。
   // 编辑态（id!=null）额外带 id，与 saveProcessDefinition 的入参一致；新建态无 id，与 addProcessDefinition 一致。
@@ -281,7 +291,7 @@ function DesignerInner({
     return {
       ...(id != null ? { id } : {}),
       processName: name.trim(),
-      processCategory: category.trim() || undefined,
+      processCategory: category.trim() || DEFAULT_PROCESS_TYPE,
       processDescription: description.trim() || undefined,
       rawData: buildRawData(nodes, edges),
       // 全局表单绑定：与 processName 同级（payload 顶层，不在 rawData 里）。
@@ -289,7 +299,7 @@ function DesignerInner({
     };
   }
 
-  // 保存：id==null 新建（add）/ id!=null 修改（save）。剥离运行时字段后提交。
+  // 保存：id==null 新建（add，成功后留设计器并切 URL 为 ?design=newId）/ id!=null 修改（save，留在当前页）。
   async function save() {
     if (!name.trim()) {
       toast.error("请先在「流程配置」填写流程名称");
@@ -300,13 +310,13 @@ function DesignerInner({
     try {
       const payload = buildPayload();
       if (id == null) {
-        await addProcessDefinition(payload);
-        toast.success("已保存草稿");
+        const created = await addProcessDefinition(payload);
+        toast.success("已创建");
+        if (created?.id != null) onSaved?.(created.id);
       } else {
-        await saveProcessDefinition({ id: id!, ...payload });
+        await saveProcessDefinition({ ...payload, id });
         toast.success("已保存");
       }
-      onSaved?.();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "保存失败");
     } finally {
@@ -857,7 +867,7 @@ function DesignerInner({
           {readOnly ? "查看流程" : id == null ? "新增流程" : "编辑流程"}
         </h1>
         <span className="font-mono text-xs text-muted-foreground">
-          {id == null ? "v1.0.0" : `#${id}`}
+          {id == null ? "DRAFT" : version ? `#${id} · v${version}` : `#${id}`}
         </span>
         <div className="ml-auto flex items-center gap-2">
           {editing && (

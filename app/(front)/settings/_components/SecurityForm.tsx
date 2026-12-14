@@ -26,9 +26,9 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 
-// 后端密码规则：7-19 位，仅限字母数字及常用特殊字符
-const PASSWORD_RE = /^[A-Za-z0-9!@#$%^&*(),.?\/\-+*|\\=<>;:"]{7,19}$/;
-const PASSWORD_RULE_TEXT = "7-19 位，仅限字母、数字及常用特殊字符";
+// 后端密码规则：8-20 位可见 ASCII 字符（不含空白）
+const PASSWORD_RE = /^[\x21-\x7E]{8,20}$/;
+const PASSWORD_RULE_TEXT = "8-20 位可见字符（不含空格）";
 
 const schema = z
   .object({

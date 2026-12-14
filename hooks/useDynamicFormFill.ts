@@ -19,23 +19,24 @@ export function useDynamicFormFill(formId: string | null, version: string | null
   const loadSeq = useRef(0);
 
   // start：同步重置状态（refill 在事件回调里调，合法）。effect 不走这里——见下。
+  // version 可省略（后端对已发布表单默认取最新线上版本）。
   const start = useCallback(() => {
-    if (!formId || !version) {
+    if (!formId) {
       setStatus("error");
-      setLoadError("缺少参数 formId 或 version");
+      setLoadError("缺少参数 formId");
       setForm(null);
       return false;
     }
     setStatus("loading");
     setLoadError(null);
     return true;
-  }, [formId, version]);
+  }, [formId]);
 
   // fetch：异步拉 info，setState 全在 await 之后（react-hooks/set-state-in-effect 允许异步回调里 setState）。
   const fetchInfo = useCallback(async () => {
     const seq = ++loadSeq.current;
     try {
-      const info = await getDynamicFormInfo(formId as string, version as string);
+      const info = await getDynamicFormInfo(formId as string, version || undefined);
       if (seq !== loadSeq.current) return;
       setForm(info);
       setValues({});
@@ -81,7 +82,7 @@ export function useDynamicFormFill(formId: string | null, version: string | null
       validate: () => Record<string, string>,
       collect: () => Record<string, unknown>,
     ) => {
-      if (!formId || !version) return;
+      if (!formId) return;
       const nextErrors = validate();
       setErrors(nextErrors);
       const count = Object.keys(nextErrors).length;
@@ -91,14 +92,18 @@ export function useDynamicFormFill(formId: string | null, version: string | null
       }
       setStatus("submitting");
       try {
-        await submitDynamicForm({ formId, version, data: collect() });
+        await submitDynamicForm({
+          formId,
+          version: version || form?.version || undefined,
+          data: collect(),
+        });
         setStatus("submitted");
       } catch (e) {
         setStatus("filling");
         toast.error(e instanceof Error ? e.message : "提交失败");
       }
     },
-    [formId, version],
+    [formId, version, form],
   );
 
   // 再填一次：重拉 info 保证一致性（load 内已清 values/errors + 状态回 filling）。

@@ -8,13 +8,23 @@ import { ApiError } from "@/lib/api";
 import { useUser } from "@/hooks/useUser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { RichContent } from "./RichContent";
 import { RichTextEditor, type RichTextEditorHandle } from "./RichTextEditor";
 import type { GanDaShiComment } from "@/types";
 
 // 单条根评论 + 其下子评论（展开加载）+ 回复表单。
 // 回复逻辑：parentId 始终为根评论 id；replayId 为被回复的子评论 id（回复根时为空）。
-// 删评论：评论无 createBy，前端仅 admin 显示删除按钮（后端再限制）。
+// 删评论：作者本人或 admin 显示删除按钮（后端再校验）。
 export function CommentThread({
   comment: root,
   postId,
@@ -34,6 +44,8 @@ export function CommentThread({
     name: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
 
   // 核心拉取：setState 仅在 .then/.finally 回调内（不 sync setLoading）。
@@ -115,19 +127,30 @@ export function CommentThread({
     }
   }
 
-  async function handleDelete(id: number) {
-    if (!window.confirm("确认删除这条评论？")) return;
+  async function confirmDelete() {
+    if (deletingId === null) return;
+    setDeleteBusy(true);
     try {
-      await removeComment(id);
+      await removeComment(deletingId);
       toast.success("已删除");
+      setDeletingId(null);
       if (expanded) refreshReplies();
       onChanged();
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "删除失败");
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
-  const canDelete = !!user?.admin;
+  const canDeleteComment = (c: GanDaShiComment) =>
+    !!(
+      user &&
+      (user.admin ||
+        (c.createBy != null &&
+          c.createBy !== "" &&
+          String(c.createBy) === String(user.userId)))
+    );
 
   return (
     <div className="flex flex-col gap-2">
@@ -138,12 +161,12 @@ export function CommentThread({
             {root.createByName || "匿名"}
           </span>
           <span className="tabular-nums">{root.createTime}</span>
-          {canDelete && (
+          {canDeleteComment(root) && (
             <Button
               variant="ghost"
               size="icon"
               className="ml-auto h-6 w-6 text-muted-foreground hover:text-destructive"
-              onClick={() => handleDelete(root.id)}
+              onClick={() => setDeletingId(root.id)}
               aria-label="删除"
             >
               <Trash2 className="h-3 w-3" />
@@ -185,12 +208,12 @@ export function CommentThread({
                   </span>
                   {r.replayName && <span>回复 @{r.replayName}</span>}
                   <span className="tabular-nums">{r.createTime}</span>
-                  {canDelete && (
+                  {canDeleteComment(r) && (
                     <Button
                       variant="ghost"
                       size="icon"
                       className="ml-auto h-6 w-6 text-muted-foreground hover:text-destructive"
-                      onClick={() => handleDelete(r.id)}
+                      onClick={() => setDeletingId(r.id)}
                       aria-label="删除"
                     >
                       <Trash2 className="h-3 w-3" />
@@ -237,6 +260,32 @@ export function CommentThread({
           </div>
         </div>
       )}
+      {/* 删除确认 */}
+      <AlertDialog
+        open={deletingId !== null}
+        onOpenChange={(o) => {
+          if (!o && !deleteBusy) setDeletingId(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认删除这条评论？</AlertDialogTitle>
+            <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleteBusy}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleteBusy}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {deleteBusy ? "删除中…" : "删除"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

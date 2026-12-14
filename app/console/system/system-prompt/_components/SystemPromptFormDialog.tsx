@@ -4,8 +4,9 @@ import { useState } from "react";
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
-import { addSysPrompt } from "@/lib/api/systemPrompt";
+import { addSysPrompt, updateSysPrompt } from "@/lib/api/systemPrompt";
 import { ApiError } from "@/lib/api";
+import type { SystemPrompt } from "@/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
@@ -28,28 +29,42 @@ import { Textarea } from "@/components/ui/textarea";
 
 const EMPTY = { prompt: "", deadTime: "" };
 
-// 新增系统提示（全局公告）。prompt + deadTime 均必填，无编辑（接口未提供 update）。
-// deadTime 内部存 "yyyy-MM-dd HH:mm"（Calendar 选日期 + time Input 选时分），提交时补 ":00" 秒。
+// 新增 / 编辑系统提示（全局公告）。editing 非 null 时为编辑。
+// prompt + deadTime 均必填；deadTime 内部存 "yyyy-MM-dd HH:mm"（Calendar 选日期 + time Input 选时分），提交时补 ":00" 秒。
 export function SystemPromptFormDialog({
   open,
   onOpenChange,
+  editing,
   onSuccess,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  editing: SystemPrompt | null;
   onSuccess: () => void;
 }) {
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
-  // 每次打开重置为空表单（render 期内条件 setState，避免 effect 内同步 setState）。
-  const [prevOpen, setPrevOpen] = useState(false);
-  if (prevOpen !== open) {
-    setPrevOpen(open);
+  // 每次打开/切换编辑行时重置表单（render 期内条件 setState，避免 effect 内同步 setState）。
+  const editingId = editing?.id ?? null;
+  const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
+    open: false,
+    id: null,
+  });
+  if (prev.open !== open || prev.id !== editingId) {
+    setPrev({ open, id: editingId });
     if (open) {
-      setForm(EMPTY);
       setPickerOpen(false);
+      setForm(
+        editing
+          ? {
+              prompt: editing.prompt ?? "",
+              // "yyyy-MM-dd HH:mm:ss" 截到分钟匹配日期+时间选择器。
+              deadTime: (editing.deadTime ?? "").slice(0, 16),
+            }
+          : EMPTY,
+      );
     }
   }
 
@@ -66,13 +81,21 @@ export function SystemPromptFormDialog({
       toast.error("请选择截止时间");
       return;
     }
+    const deadTime =
+      form.deadTime.length === 16 ? `${form.deadTime}:00` : form.deadTime;
     setBusy(true);
     try {
-      await addSysPrompt({
+      const payload = {
         prompt: form.prompt.trim(),
-        deadTime: `${form.deadTime}:00`,
-      });
-      toast.success("已新增");
+        deadTime,
+      };
+      if (editing) {
+        await updateSysPrompt({ id: editing.id, ...payload });
+        toast.success("已保存");
+      } else {
+        await addSysPrompt(payload);
+        toast.success("已新增");
+      }
       onOpenChange(false);
       onSuccess();
     } catch (err) {
@@ -86,9 +109,11 @@ export function SystemPromptFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>新增系统提示</DialogTitle>
+          <DialogTitle>{editing ? "编辑系统提示" : "新增系统提示"}</DialogTitle>
           <DialogDescription>
-            发布一条全局公告，到达截止时间后失效。
+            {editing
+              ? "修改全局公告的内容或截止生效时间。"
+              : "发布一条全局公告，到达截止时间后失效。"}
           </DialogDescription>
         </DialogHeader>
 

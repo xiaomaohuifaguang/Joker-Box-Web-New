@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { getAvatarUrl, onAvatarChange } from "@/lib/api/avatar";
 
 // 共享用户头像：前台 UserMenu / 后台 ConsoleSidebar 都用。
-// 有 userId 时异步拉 /auth/avatar/{userId}（图片流）→ AvatarImage；
+// 有 userId 时异步拉 /auth/avatar?userId=（图片流）→ AvatarImage；
 // 任何失败（无 userId / 接口报错 / 空流）都保持 AvatarFallback 昵称取字。
 // 样式（尺寸/圆角）由调用方传 className，前后台各自定。
 export function UserAvatar({
@@ -14,7 +14,7 @@ export function UserAvatar({
   className,
   fallbackClassName,
 }: {
-  userId?: string;
+  userId?: number | string;
   initials: string;
   className?: string;
   fallbackClassName?: string;
@@ -31,7 +31,7 @@ export function UserAvatar({
   }
 
   useEffect(() => {
-    if (!userId) return;
+    if (userId == null || userId === "") return;
     let cancelled = false;
     let objectUrl: string | null = null;
     getAvatarUrl(userId)

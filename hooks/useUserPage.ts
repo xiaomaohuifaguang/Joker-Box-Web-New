@@ -30,8 +30,8 @@ export function useUserPage(params: {
     let cancelled = false;
     queryUserPage({
       search: search || undefined,
-      roleId: roleId || undefined,
-      orgId: orgId || undefined,
+      roleId: roleId ? Number(roleId) : undefined,
+      orgId: orgId ? Number(orgId) : undefined,
       current,
       size,
     })

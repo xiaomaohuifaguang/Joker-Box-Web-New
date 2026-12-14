@@ -5,7 +5,7 @@
 - **列表**（`PostList`）：搜索+分页+帖子卡（标题/digest/作者/时间/浏览量）。
 - **详情**（`PostDetail`）：content 用 `RichContent`（`prose`+`DOMPurify` 渲染）+ 嵌套评论（`CommentSection`/`CommentThread`：根评论分页 + 展开 `replayCount` 条回复 + 回复表单）。
 - **发帖**（`NewPost`）：TipTap 编辑器（`RichTextEditor`）→ content(HTML)+text(纯文字)。
-- 删帖（作者/admin，`createBy`）；删评论（admin，评论无 createBy）。`usePostPage`/`useComments`。
+- 删帖、删评论（作者/admin，`createBy`）。`usePostPage`/`useComments`。
 
 ## TipTap 富文本
 TipTap（headless+主题 token，starter-kit+link+placeholder+image，`compact` 评论用）+ `@tailwindcss/typography`(prose) + `DOMPurify`(`typeof window` 守卫避 SSR)。图片 base64 内联，canvas 压缩 maxW=1200 JPEG 0.85，>1MB 拒绝，工具栏+粘贴/拖拽自动插入。

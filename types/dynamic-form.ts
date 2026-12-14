@@ -82,6 +82,8 @@ export interface DynamicFormField {
   patternTips?: string;
   span?: number; // 1-24，默认 24
   sort?: number;
+  groupId?: string; // 所属分组 ID（后端 VO 返回）
+  permission?: string; // 运行时字段权限（供流程节点注入）
   value?: unknown; // 实例详情（/dynamicForm/instance/info）回填的当前实例值；设计/填表态不返回
   // 组件额外配置。已知键：showAllOptions（联动 VALUE/条件值列全部选项，含 visible=false）、
   // withTime（DATERANGE 含时间）、checkStrictly（级联任选层级）。
@@ -114,8 +116,11 @@ export interface DynamicForm {
   linkageRules?: DynamicFormLinkageRule[]; // 联动规则
   fields?: DynamicFormField[]; // 未分组字段
   groups?: DynamicFormFieldGroup[];
+  createBy?: string;
+  createByName?: string;
   createTime?: string;
   updateTime?: string;
+  formInstanceId?: string; // 实例详情回填时有值
 }
 
 // 保存 payload（add 无 id，update 有 id）。
@@ -142,8 +147,10 @@ export interface DynamicFormInstance {
   formId?: string; // 表单 id
   formName?: string; // 表单名称
   version?: string; // 版本
+  createBy?: string; // 提交人 ID
   createTime?: string;
   updateTime?: string;
+  formData?: Record<string, unknown>; // 填报数据快照
 }
 
 // 实例分页查询参数。
@@ -191,6 +198,8 @@ export type DynamicFormLinkageCondition =
 // 条件节点。任意嵌套：AND/OR 节点的 children 可含 CONDITION 或子 AND/OR 组（不读 id/parentId，后端自动算 id）。
 export interface DynamicFormLinkageNode {
   id?: string; // 后端返回（编辑回显原样带回）
+  ruleId?: string; // 所属规则 ID（后端 VO 返回）
+  parentId?: string; // 父节点 ID（后端 VO 返回）
   nodeType: "AND" | "OR" | "CONDITION";
   triggerFieldId?: string; // 仅 CONDITION
   triggerCondition?: DynamicFormLinkageCondition; // 仅 CONDITION

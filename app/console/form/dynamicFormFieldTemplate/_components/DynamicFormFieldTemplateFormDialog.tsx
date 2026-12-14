@@ -76,9 +76,9 @@ export function DynamicFormFieldTemplateFormDialog({
   }
 
   useEffect(() => {
-    if (!open || editing == null || editingId == null) return;
+    if (!open || editingId == null) return;
     let cancelled = false;
-    getDynamicFormFieldTemplateInfo(editing)
+    getDynamicFormFieldTemplateInfo(editingId)
       .then((d) => {
         if (cancelled) return;
         setForm(d);
@@ -103,7 +103,6 @@ export function DynamicFormFieldTemplateFormDialog({
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, editingId, reloadKey]);
 
   function patchField(patch: Partial<DynamicFormField>) {
@@ -128,17 +127,17 @@ export function DynamicFormFieldTemplateFormDialog({
       return;
     }
     setBusy(true);
-    const payload: DynamicFormFieldTemplate = {
-      ...form,
+    const common = {
       title: form.title.trim(),
+      description: form.description?.trim() || undefined,
       fieldTemplate: JSON.stringify(field),
     };
     try {
       if (editing) {
-        await updateDynamicFormFieldTemplate(payload);
+        await updateDynamicFormFieldTemplate({ id: editing.id, ...common });
         toast.success("已保存");
       } else {
-        await addDynamicFormFieldTemplate(payload);
+        await addDynamicFormFieldTemplate(common);
         toast.success("已新增");
       }
       onOpenChange(false);

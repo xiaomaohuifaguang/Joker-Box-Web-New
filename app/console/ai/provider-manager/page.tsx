@@ -72,7 +72,7 @@ export default function AiProviderPage() {
     async function confirmDelete() {
         if (!deleting) return;
         try {
-            await removeAiProvider(deleting);
+            await removeAiProvider(deleting.id);
             toast.success("已删除");
             setDeleting(null);
             handleMutated();
@@ -220,7 +220,7 @@ export default function AiProviderPage() {
                 <AlertDialogContent>
                     <AlertDialogHeader>
                         <AlertDialogTitle>
-                            确认删除「」？
+                            确认删除「{deleting?.name}」？
                         </AlertDialogTitle>
                         <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
                     </AlertDialogHeader>

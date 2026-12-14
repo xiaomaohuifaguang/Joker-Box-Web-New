@@ -13,6 +13,8 @@ export interface FileItem {
   parentId: string;
   /** 文件大小（字节） */
   size: number;
+  /** 创建人 id */
+  userId?: number;
   /** yyyy-MM-dd HH:mm:ss */
   createTime: string;
   /** yyyy-MM-dd HH:mm:ss */

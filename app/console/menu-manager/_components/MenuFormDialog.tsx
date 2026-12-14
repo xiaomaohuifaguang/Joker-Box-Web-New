@@ -134,7 +134,7 @@ export function MenuFormDialog({
           ? {
               name: editing.name,
               path: editing.path,
-              parentId: editing.parentId,
+              parentId: editing.parentId < 0 ? menuType : editing.parentId,
               icon: editing.icon,
               sort: editing.sort,
               whiteList: editing.whiteList,
@@ -286,7 +286,7 @@ export function MenuFormDialog({
                 <SelectValue placeholder="选择父级" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="-1">（顶级）</SelectItem>
+                <SelectItem value={String(menuType)}>（顶级）</SelectItem>
                 {parentOptions.map((o) => (
                   <SelectItem key={o.id} value={String(o.id)}>
                     {o.label}

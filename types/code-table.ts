@@ -16,6 +16,12 @@ export interface CodeTable {
   status: string;
   /** 备注 */
   remark: string;
+  /** 创建人 */
+  createBy?: string;
+  /** 创建时间 yyyy-MM-dd HH:mm:ss */
+  createTime?: string;
+  /** 更新时间 yyyy-MM-dd HH:mm:ss */
+  updateTime?: string;
 }
 
 /** /code-table/page body。 */
@@ -47,13 +53,19 @@ export interface CodeItem {
   status: string;
   /** 备注 */
   remark: string;
+  /** 创建人 */
+  createBy?: string;
+  /** 创建时间 yyyy-MM-dd HH:mm:ss */
+  createTime?: string;
+  /** 更新时间 yyyy-MM-dd HH:mm:ss */
+  updateTime?: string;
   /** 子项（客户端组树用，接口不返回） */
   children?: CodeItem[];
 }
 
-/** /code-item/list body。tableId 指定码表；其余为可选筛选。 */
+/** /code-item/list body。tableId 指定码表（必填）；其余为可选筛选。 */
 export interface CodeItemQueryParam {
-  tableId?: string;
+  tableId: string;
   parentId?: string;
   label?: string;
   value?: string;

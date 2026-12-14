@@ -20,6 +20,8 @@ export interface MailInfo {
 /** /mailInfo/queryPage body。 */
 export interface MailPageParam {
   search?: string;
+  toMail?: string;
+  subject?: string;
   current: number;
   size: number;
 }

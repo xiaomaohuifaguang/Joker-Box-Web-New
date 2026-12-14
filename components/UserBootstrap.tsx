@@ -30,7 +30,7 @@ export function UserBootstrap() {
       fetchedRef.current = true;
       fetchUserInfo().catch(() => {});
     }
-    const uid = user?.userId;
+    const uid = user?.userId != null ? String(user.userId) : null;
     if (uid && mergedRef.current !== uid) {
       mergedRef.current = uid;
       mergeAnonInto(uid);

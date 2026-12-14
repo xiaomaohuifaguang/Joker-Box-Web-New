@@ -7,7 +7,7 @@ import { getMenuTreeAll } from "@/lib/api/menuManage";
 import { ApiError } from "@/lib/api";
 import { buildApiPathSaveTree } from "@/lib/apiPathTree";
 import { MENU_TYPE, apiPathKey } from "@/types";
-import type { MenuApiPathServer, MenuNode, RoleRecord } from "@/types";
+import type { MenuApiPathServer, MenuNode, RoleRecord, SelectOption } from "@/types";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -47,7 +47,7 @@ export function RoleFormDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: RoleRecord | null;
-  roles: RoleRecord[];
+  roles: SelectOption[];
   onSuccess: () => void;
 }) {
   const isEdit = !!editing;
@@ -206,8 +206,8 @@ export function RoleFormDialog({
                   <SelectContent>
                     <SelectItem value="__none">（不复制）</SelectItem>
                     {roles.map((r) => (
-                      <SelectItem key={r.id} value={String(r.id)}>
-                        {r.name}
+                      <SelectItem key={r.key} value={r.key}>
+                        {r.value}
                       </SelectItem>
                     ))}
                   </SelectContent>

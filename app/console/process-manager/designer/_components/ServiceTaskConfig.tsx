@@ -57,11 +57,14 @@ export function ServiceTaskConfig({
             <SelectValue placeholder={loading ? "加载中…" : "选择委托表达式"} />
           </SelectTrigger>
           <SelectContent position="popper">
-            {options.map((o) => (
-              <SelectItem key={o.key} value={o.key}>
-                {o.value}
-              </SelectItem>
-            ))}
+            {options.map((o) => {
+              const key = String(o.key ?? "");
+              return (
+                <SelectItem key={key} value={key}>
+                  {o.value}
+                </SelectItem>
+              );
+            })}
           </SelectContent>
         </Select>
       </div>

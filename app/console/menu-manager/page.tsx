@@ -41,7 +41,8 @@ export default function MenuManagerPage() {
 
   function openAddTop() {
     setEditing(null);
-    setDefaultParentId(-1);
+    // 后台顶级根为 -1、前台顶级根为 -2，与 menuType 一致
+    setDefaultParentId(menuType);
     // sort 从 1 排：同级数量 + 1 即追加到末尾的值
     setDefaultSort((tree?.length ?? 0) + 1);
     setFormOpen(true);

@@ -59,6 +59,8 @@ function AiChatPanel({ raised }: { raised: boolean }) {
             channels={chat.channels}
             modelId={chat.modelId}
             onModelChange={chat.setModelId}
+            loadingModels={chat.loadingModels}
+            onRefreshModels={chat.refreshModels}
             stream={chat.stream}
             onStreamChange={chat.setStream}
             onNewSession={() => {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Ban, Eye, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Ban, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import {
   deployProcessDefinition,
@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { ProcessDefinition } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
+import { ProcessVersionsDialog } from "./ProcessVersionsDialog";
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "outline" }> = {
   "0": { label: "草稿", variant: "secondary" },
@@ -50,13 +51,13 @@ function categoryLabel(c?: string): string {
 }
 
 // 流程定义列表：标题 + 搜索 + 表格 + 分页。布局对齐其它后台页（h1 + flex h-full flex-col gap-4）。
-// 操作列预留（接口待后端提供）：草稿=查看/编辑/删除；已发布=查看/停用；已停用=查看/编辑/发布。
+// 操作列：查看（全状态）；版本历史/回滚（已发布过）；编辑（草稿/已停用）；删除（仅草稿且 deletable!==false）；停用（已发布）；发布（草稿/已停用）。
 export function ProcessListPanel({
   onDesign,
   onView,
 }: {
   onDesign: (id: number | null) => void;
-  onView: (id: number) => void;
+  onView: (id: number, version?: string) => void;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -68,6 +69,7 @@ export function ProcessListPanel({
   const [deleting, setDeleting] = useState<ProcessDefinition | null>(null);
   const [publishing, setPublishing] = useState<ProcessDefinition | null>(null);
   const [stopping, setStopping] = useState<ProcessDefinition | null>(null);
+  const [versionsFor, setVersionsFor] = useState<ProcessDefinition | null>(null);
   const { page, loading } = useProcessDefinitionPage({ search, processCategory: category, current, size, refreshKey });
 
   // 搜索防抖。
@@ -182,7 +184,7 @@ export function ProcessListPanel({
               <TableHead>版本</TableHead>
               <TableHead>状态</TableHead>
               <TableHead className="hidden lg:table-cell">更新时间</TableHead>
-              <TableHead className="w-32 text-right">操作</TableHead>
+              <TableHead className="w-40 text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -234,9 +236,23 @@ export function ProcessListPanel({
                           className="h-8 w-8"
                           onClick={() => p.id != null && onView(p.id)}
                           aria-label="查看"
+                          title="查看"
                         >
                           <Eye className="h-4 w-4" />
                         </Button>
+                        {/* 版本历史/回滚：已发布过（非纯新建草稿） */}
+                        {(status !== "0" || p.deletable === false) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => setVersionsFor(p)}
+                            aria-label="版本历史"
+                            title="版本历史"
+                          >
+                            <History className="h-4 w-4" />
+                          </Button>
+                        )}
                         {/* 编辑：草稿 / 已停用 */}
                         {(status === "0" || status === "-1") && (
                           <Button
@@ -245,18 +261,20 @@ export function ProcessListPanel({
                             className="h-8 w-8"
                             onClick={() => p.id != null && onDesign(p.id)}
                             aria-label="编辑"
+                            title="编辑"
                           >
                             <Pencil className="h-4 w-4" />
                           </Button>
                         )}
-                        {/* 删除：仅草稿 */}
-                        {status === "0" && (
+                        {/* 删除：仅从未发布过的草稿（按 deletable 判定，缺省兼容旧数据） */}
+                        {status === "0" && p.deletable !== false && (
                           <Button
                             variant="ghost"
                             size="icon"
                             className="h-8 w-8 text-muted-foreground hover:text-destructive"
                             onClick={() => setDeleting(p)}
                             aria-label="删除"
+                            title="删除"
                           >
                             <Trash2 className="h-4 w-4" />
                           </Button>
@@ -269,6 +287,7 @@ export function ProcessListPanel({
                             className="h-8 w-8"
                             onClick={() => setStopping(p)}
                             aria-label="停用"
+                            title="停用"
                           >
                             <Ban className="h-4 w-4" />
                           </Button>
@@ -281,6 +300,7 @@ export function ProcessListPanel({
                             className="h-8 w-8"
                             onClick={() => setPublishing(p)}
                             aria-label="发布"
+                            title="发布"
                           >
                             <Send className="h-4 w-4" />
                           </Button>
@@ -345,6 +365,14 @@ export function ProcessListPanel({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      <ProcessVersionsDialog
+        process={versionsFor}
+        onOpenChange={(open) => {
+          if (!open) setVersionsFor(null);
+        }}
+        onViewVersion={(id, version) => onView(id, version)}
+        onRolledBack={() => setRefreshKey((k) => k + 1)}
+      />
     </div>
   );
 }

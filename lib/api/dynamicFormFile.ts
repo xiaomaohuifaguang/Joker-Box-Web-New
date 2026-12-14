@@ -8,7 +8,7 @@ const BASE_URL = env.apiBase;
 const SUCCESS_CODE = 200;
 
 // 动态表单文件接口（/file/*DynamicForm）。与码头云盘的 /file/upload|download 分开，
-// 走独立的动态表单目录。上传走 multipart（自定义 fetch，不用 api.post 的 JSON）；下载走 POST blob。
+// 走独立的动态表单目录。上传走 multipart（自定义 fetch，不用 api.post 的 JSON）；下载走 GET blob。
 
 // 上传：POST /file/uploadDynamicForm，multipart（uploadFile）。响应 data = FileInfo。
 export async function uploadDynamicFormFile(file: File): Promise<FileInfo> {

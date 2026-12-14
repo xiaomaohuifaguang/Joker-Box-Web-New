@@ -27,9 +27,18 @@ export async function addCodeTable(codeTable: Omit<CodeTable, "id">): Promise<vo
   await api.post<unknown>("/code-table/add", { body: codeTable });
 }
 
-// 更新码表：POST /code-table/update，body 传 CodeTable（含 id）。
+// 更新码表：POST /code-table/update，body 传 CodeTableUpdateDTO（仅挑出 DTO 字段）。
 export async function updateCodeTable(codeTable: CodeTable): Promise<void> {
-  await api.post<unknown>("/code-table/update", { body: codeTable });
+  await api.post<unknown>("/code-table/update", {
+    body: {
+      id: codeTable.id,
+      code: codeTable.code,
+      name: codeTable.name,
+      tree: codeTable.tree,
+      status: codeTable.status,
+      remark: codeTable.remark ?? "",
+    },
+  });
 }
 
 // 删除码表：POST /code-table/delete?id=，query 传参。
@@ -37,11 +46,9 @@ export async function deleteCodeTable(id: string): Promise<void> {
   await api.post<unknown>("/code-table/delete", { params: { id } });
 }
 
-// 码表详情：POST /code-table/detail?id=，query 传参。
+// 码表详情：GET /code-table/detail?id=，query 传参。
 export async function getCodeTableDetail(id: string): Promise<CodeTable> {
-  const { data } = await api.post<CodeTable>("/code-table/detail", {
-    params: { id },
-  });
+  const { data } = await api.get<CodeTable>("/code-table/detail", { id });
   return data;
 }
 
@@ -62,9 +69,20 @@ export async function addCodeItem(codeItem: Omit<CodeItem, "id">): Promise<void>
   await api.post<unknown>("/code-item/add", { body: codeItem });
 }
 
-// 更新码表项：POST /code-item/update，body 传 CodeItem（含 id）。拖拽排序/改挂用。
+// 更新码表项：POST /code-item/update，body 传 CodeItemUpdateDTO（剥离 children 等非 DTO 字段）。拖拽排序/改挂用。
 export async function updateCodeItem(codeItem: CodeItem): Promise<void> {
-  await api.post<unknown>("/code-item/update", { body: codeItem });
+  await api.post<unknown>("/code-item/update", {
+    body: {
+      id: codeItem.id,
+      tableId: codeItem.tableId,
+      parentId: codeItem.parentId ?? "",
+      label: codeItem.label,
+      value: codeItem.value,
+      sort: codeItem.sort,
+      status: codeItem.status,
+      remark: codeItem.remark ?? "",
+    },
+  });
 }
 
 // 删除码表项：POST /code-item/delete?id=，query 传参。

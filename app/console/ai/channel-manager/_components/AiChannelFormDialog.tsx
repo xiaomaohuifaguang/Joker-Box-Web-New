@@ -36,12 +36,17 @@ import type { AiChannel, AiChannelInput, AiChannelModel } from "@/types";
 import { AiProviderSelect } from "./AiProviderSelect";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
-const EMPTY: AiChannel = {
+// 表单状态：apiKey 为前端明文输入（编辑加载时置空，仅填写新值时覆盖后端已加密密钥）。
+type FormState = AiChannel & { apiKey: string };
+
+const EMPTY: FormState = {
   id: 0,
   name: "",
   providerId: undefined,
   baseUrl: "",
   apiKey: "",
+  apiKeyMasked: undefined,
+  hasApiKey: false,
   models: [],
 };
 
@@ -56,7 +61,7 @@ export function AiChannelFormDialog({
   editing: AiChannel | null;
   onSuccess: () => void;
 }) {
-  const [form, setForm] = useState<AiChannel>(EMPTY);
+  const [form, setForm] = useState<FormState>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [modelsLoading, setModelsLoading] = useState(false);
@@ -84,13 +89,16 @@ export function AiChannelFormDialog({
   useEffect(() => {
     if (!open || editingId == null) return;
     let cancelled = false;
-    getAiChannelInfo({ id: editingId })
+    getAiChannelInfo(editingId)
       .then((data) => {
         if (!cancelled) {
           setForm({
             ...data,
+            // 后端不再返回明文 apiKey：输入框置空，留空即保留原加密密钥。
+            apiKey: "",
             models: (data.models ?? []).map((item) => ({
-              ...item,
+              name: item.name,
+              model: item.model,
               vision: item.vision ?? false,
             })),
           });
@@ -113,7 +121,7 @@ export function AiChannelFormDialog({
   const isCustom = form.providerId == null;
   const models = form.models ?? [];
 
-  function set<K extends keyof AiChannel>(key: K, value: AiChannel[K]) {
+  function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     const connectionChanged = key === "apiKey" || key === "baseUrl";
     setForm((current) => ({
       ...current,
@@ -164,8 +172,10 @@ export function AiChannelFormDialog({
 
     setTesting(true);
     try {
+      const apiKey = form.apiKey.trim();
       const passed = await testAiChannel({
-        apiKey: form.apiKey,
+        channelId: editing?.id,
+        apiKey: apiKey || undefined,
         providerId: isCustom ? undefined : form.providerId,
         baseUrl: isCustom ? baseUrl : undefined,
       });
@@ -191,8 +201,10 @@ export function AiChannelFormDialog({
 
     setModelsLoading(true);
     try {
+      const apiKey = form.apiKey.trim();
       const list = await getAiChannelModels({
-        apiKey: form.apiKey,
+        channelId: editing?.id,
+        apiKey: apiKey || undefined,
         providerId: isCustom ? undefined : form.providerId,
         baseUrl: isCustom ? baseUrl : undefined,
       });
@@ -231,19 +243,30 @@ export function AiChannelFormDialog({
   }
 
   async function submit() {
+    const name = (form.name ?? "").trim();
+    if (!name) {
+      toast.error("请输入渠道名称");
+      return;
+    }
     const baseUrl = form.baseUrl?.trim();
     if (isCustom && !baseUrl) {
       toast.error("自定义渠道需填写 BaseUrl");
       return;
     }
 
-    // 详情只读字段不回传；已有供应商使用其 BaseUrl，不传自定义 baseUrl。
+    const trimmedKey = form.apiKey.trim();
+    // 详情只读字段不回传；已有供应商使用其 BaseUrl，不传自定义 baseUrl；
+    // 编辑时 apiKey 留空则省略（保留后端原加密密钥）；models 仅提交 DTO 3 个字段。
     const payload: AiChannelInput = {
-      name: form.name,
+      name,
       providerId: isCustom ? undefined : form.providerId,
       baseUrl: isCustom ? baseUrl : undefined,
-      apiKey: form.apiKey,
-      models,
+      ...(trimmedKey ? { apiKey: trimmedKey } : {}),
+      models: models.map((item) => ({
+        name: item.name,
+        model: item.model,
+        vision: item.vision ?? false,
+      })),
     };
 
     setBusy(true);
@@ -360,10 +383,15 @@ export function AiChannelFormDialog({
               <Label className="text-xs font-medium text-muted-foreground">API KEY</Label>
               <div className="flex items-center gap-2">
                 <Input
-                  value={form.apiKey ?? ""}
+                  value={form.apiKey}
                   onChange={(event) => set("apiKey", event.target.value)}
-                  placeholder="API KEY"
+                  placeholder={
+                    editing && form.hasApiKey
+                      ? `已配置（${form.apiKeyMasked || "••••••"}），留空表示保持不变`
+                      : "API KEY"
+                  }
                   disabled={modelsLoading}
+                  autoComplete="off"
                 />
                 <Button
                   variant="outline"

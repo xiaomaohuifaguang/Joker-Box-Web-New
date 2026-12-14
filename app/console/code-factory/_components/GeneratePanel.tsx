@@ -1,137 +1,188 @@
+"use client";
+
 import { useState } from "react";
-import { Download, FileCode2, FileText } from "lucide-react";
-import { toast } from "sonner";
+import { ChevronDown, SlidersHorizontal, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
-import { ApiError } from "@/lib/api";
-import { downloadSampleCodeZip } from "@/lib/api/codeFactory";
+import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
-import type { SampleCode } from "@/types";
-import { SAMPLE_FILES, type SampleCodeKey } from "./files";
+import { TableSelector } from "./TableSelector";
 
-interface GeneratePanelProps {
+export interface CodeGenFormState {
   tableName: string;
-  onTableNameChange: (value: string) => void;
-  onGenerate: () => void;
-  loading: boolean;
-  result: SampleCode | null;
-  /** 生成时锁定的表名（下载压缩包用） */
-  generatedName: string | null;
-  activeKey: SampleCodeKey;
-  onSelect: (key: SampleCodeKey) => void;
+  serviceModule: string;
+  basePackage: string;
+  domainName: string;
+  includeTests: boolean;
+  includeFrontend: boolean;
 }
 
-const GROUP_LABELS = { backend: "后端", frontend: "前端", doc: "说明" } as const;
+interface GeneratePanelProps {
+  form: CodeGenFormState;
+  onFormChange: (patch: Partial<CodeGenFormState>) => void;
+  onGenerate: () => void;
+  loading: boolean;
+}
 
-// 左侧生成面板：表名输入 + 生成按钮；生成成功后列出文件清单（点击与右侧 tab 联动）。
+// 独立生成器配置面板（位于工作区上方，可由顶栏一键隐藏以释放目录树与预览空间）。
 export function GeneratePanel({
-  tableName,
-  onTableNameChange,
+  form,
+  onFormChange,
   onGenerate,
   loading,
-  result,
-  generatedName,
-  activeKey,
-  onSelect,
 }: GeneratePanelProps) {
-  const [downloading, setDownloading] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
 
-  async function handleDownload() {
-    if (!generatedName || downloading) return;
-    setDownloading(true);
-    try {
-      await downloadSampleCodeZip(generatedName);
-      toast.success("压缩包已下载");
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "下载失败");
-    } finally {
-      setDownloading(false);
-    }
-  }
+  const hasCustomOptions = Boolean(
+    form.serviceModule.trim() ||
+      form.basePackage.trim() ||
+      form.domainName.trim() ||
+      !form.includeTests ||
+      !form.includeFrontend,
+  );
 
   return (
-    <Card className="shrink-0 lg:w-80">
-      <CardHeader>
-        <CardTitle>代码生成器</CardTitle>
-        <CardDescription>
-          输入数据库表名，一键生成前后端示例代码。
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <form
-          className="flex gap-2"
-          onSubmit={(e) => {
-            e.preventDefault();
-            onGenerate();
-          }}
-        >
-          <Input
-            value={tableName}
-            onChange={(e) => onTableNameChange(e.target.value)}
-            placeholder="如 sys_user"
+    <form
+      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onGenerate();
+      }}
+    >
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
+        <div className="min-w-0 flex-1">
+          <TableSelector
+            value={form.tableName}
+            onChange={(tableName) => onFormChange({ tableName })}
             disabled={loading}
-            className="font-mono"
           />
-          <Button type="submit" disabled={loading || !tableName.trim()}>
-            {loading && <Spinner />}
-            生成
-          </Button>
-        </form>
-
-        {result && (
-          <div className="flex flex-col gap-3">
-            <Button
-              variant="outline"
-              onClick={handleDownload}
-              disabled={downloading}
-              className="w-full"
-            >
-              {downloading ? <Spinner /> : <Download />}
-              下载压缩包（ZIP）
-            </Button>
-            {(Object.keys(GROUP_LABELS) as Array<keyof typeof GROUP_LABELS>).map(
-              (group) => (
-                <div key={group}>
-                  <div className="mb-1 px-2 text-xs text-muted-foreground">
-                    {GROUP_LABELS[group]}
-                  </div>
-                  <div className="flex flex-col gap-0.5">
-                    {SAMPLE_FILES.filter((f) => f.group === group).map((f) => (
-                      <button
-                        key={f.key}
-                        type="button"
-                        onClick={() => onSelect(f.key)}
-                        className={cn(
-                          "flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                          f.key === activeKey && "bg-accent font-medium",
-                        )}
-                      >
-                        {f.markdown ? (
-                          <FileText className="size-4 shrink-0 text-muted-foreground" />
-                        ) : (
-                          <FileCode2 className="size-4 shrink-0 text-muted-foreground" />
-                        )}
-                        <span className="text-sm">{f.label}</span>
-                        <span className="ml-auto truncate font-mono text-xs text-muted-foreground">
-                          {f.filename}
-                        </span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ),
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5 text-xs"
+            onClick={() => setOptionsOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="size-3.5" />
+            生成选项
+            {hasCustomOptions && (
+              <span className="size-1.5 rounded-full bg-primary" />
             )}
+            <ChevronDown
+              className={cn(
+                "size-3.5 transition-transform",
+                optionsOpen && "rotate-180",
+              )}
+            />
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            className="h-9 gap-1.5 px-4"
+            disabled={loading || !form.tableName.trim()}
+          >
+            {loading ? <Spinner /> : <Sparkles className="size-3.5" />}
+            生成代码
+          </Button>
+        </div>
+      </div>
+
+      <Collapsible open={optionsOpen} onOpenChange={setOptionsOpen}>
+        <CollapsibleTrigger className="sr-only">切换生成选项</CollapsibleTrigger>
+        <CollapsibleContent className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="codegen-module" className="text-xs">
+                服务模块
+              </Label>
+              <Input
+                id="codegen-module"
+                value={form.serviceModule}
+                onChange={(e) =>
+                  onFormChange({ serviceModule: e.target.value })
+                }
+                placeholder="cat-service-simple"
+                disabled={loading}
+                className="h-8 font-mono text-xs"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="codegen-base-pkg" className="text-xs">
+                根包名
+              </Label>
+              <Input
+                id="codegen-base-pkg"
+                value={form.basePackage}
+                onChange={(e) =>
+                  onFormChange({ basePackage: e.target.value })
+                }
+                placeholder="com.cat.simple"
+                disabled={loading}
+                className="h-8 font-mono text-xs"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="codegen-domain" className="text-xs">
+                业务域子包名
+              </Label>
+              <Input
+                id="codegen-domain"
+                value={form.domainName}
+                onChange={(e) => onFormChange({ domainName: e.target.value })}
+                placeholder="留空按表名自动推导"
+                disabled={loading}
+                className="h-8 font-mono text-xs"
+              />
+            </div>
           </div>
-        )}
-      </CardContent>
-    </Card>
+
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t pt-2.5">
+            <div className="flex items-center gap-2">
+              <Switch
+                id="codegen-tests"
+                size="sm"
+                checked={form.includeTests}
+                onCheckedChange={(checked) =>
+                  onFormChange({ includeTests: checked })
+                }
+                disabled={loading}
+              />
+              <Label
+                htmlFor="codegen-tests"
+                className="cursor-pointer text-xs font-normal"
+              >
+                生成单元测试骨架
+              </Label>
+            </div>
+            <div className="flex items-center gap-2">
+              <Switch
+                id="codegen-frontend"
+                size="sm"
+                checked={form.includeFrontend}
+                onCheckedChange={(checked) =>
+                  onFormChange({ includeFrontend: checked })
+                }
+                disabled={loading}
+              />
+              <Label
+                htmlFor="codegen-frontend"
+                className="cursor-pointer text-xs font-normal"
+              >
+                包含前端模板
+              </Label>
+            </div>
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </form>
   );
 }
