@@ -2,19 +2,19 @@
 
 import { useEffect, useSyncExternalStore, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import Link from "next/link";
+import { AlertCircle } from "lucide-react";
 import { ApiError } from "@/lib/api";
 import { login } from "@/lib/api/auth";
 import { isLoggedIn, onAuthChange, setToken } from "@/lib/auth";
 import { useMounted } from "@/hooks/useMounted";
 import { useCredentials } from "@/hooks/useCredentials";
 import { clearCredentials, getCredentials, saveCredentials } from "@/lib/credentials";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { AuthBrandPanel } from "@/components/AuthBrandPanel";
-import { LogoMark } from "@/components/LogoMark";
+import { AuthShell } from "@/components/auth/AuthShell";
+import { PasswordInput } from "@/components/auth/PasswordInput";
+import { AuthSubmitButton } from "@/components/auth/AuthSubmitButton";
 
 // 统一登录页：已登录则跳走；提交账密拿 token；「记住密码」base64 存 localStorage。
 // 输入框非受控（defaultValue 从记住的凭证回填），关浏览器 autofill（密码框 new-password）。
@@ -38,7 +38,11 @@ export default function LoginPage() {
   const creds = useCredentials();
 
   const [error, setError] = useState<string | null>(null);
+  const [errorCount, setErrorCount] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [succeeded, setSucceeded] = useState(false);
+  const [passwordFocused, setPasswordFocused] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
 
   // 首帧不判定；挂载后若已登录则跳走（避免登录表单一闪而过）
   useEffect(() => {
@@ -64,9 +68,11 @@ export default function LoginPage() {
         const saved = getCredentials();
         if (saved && saved.username === username) clearCredentials();
       }
+      setSucceeded(true);
       setToken(token);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "登录失败");
+      setErrorCount((c) => c + 1);
     } finally {
       setLoading(false);
     }
@@ -75,58 +81,71 @@ export default function LoginPage() {
   if (!mounted) return null;
   if (authenticated) return null;
 
+  const cardFaceDown = passwordFocused && !passwordVisible;
+
   return (
-    <main className="grid min-h-screen md:grid-cols-2">
-      <AuthBrandPanel />
+    <AuthShell
+      mode="login"
+      title="欢迎回来"
+      subtitle="输入账号信息以进入工作区"
+      cardFaceDown={cardFaceDown}
+      errorCount={errorCount}
+      success={succeeded}
+    >
+      <form onSubmit={handleSubmit} autoComplete="off" className="flex flex-col gap-4.5">
+        {error && (
+          <div
+            key={errorCount}
+            role="alert"
+            className="auth-error-banner flex items-start gap-2.5 rounded-md border border-destructive/30 bg-destructive/8 px-3.5 py-2.5 text-sm text-destructive"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
 
-      {/* 表单（右侧 / 移动全宽） */}
-      <section className="flex items-center justify-center px-6 py-12">
-        <div className="w-full max-w-sm">
-          <LogoMark className="h-10 w-8" />
-          <h1 className="mt-6 text-3xl font-semibold">欢迎回来</h1>
-          <p className="mt-2 text-sm text-muted-foreground">登录后继续使用你的工具和文件</p>
-
-          <form onSubmit={handleSubmit} autoComplete="off" className="mt-8 flex flex-col gap-5">
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="username">用户名</Label>
-              <Input
-                id="username"
-                name="username"
-                autoComplete="off"
-                defaultValue={creds?.username ?? ""}
-                className="h-11"
-              />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="password">密码</Label>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="new-password"
-                defaultValue={creds?.password ?? ""}
-                className="h-11"
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <Checkbox id="remember" name="remember" defaultChecked={!!creds} />
-              <Label htmlFor="remember" className="text-sm text-muted-foreground">
-                记住密码
-              </Label>
-            </div>
-            <Button type="submit" disabled={loading} className="h-11 w-full text-base">
-              {loading ? "登录中…" : "登录"}
-            </Button>
-            <p className="text-center text-sm text-muted-foreground">
-              没有账号？
-              <Link href="/register" className="font-medium text-brand hover:underline">
-                注册
-              </Link>
-            </p>
-          </form>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="username">用户名</Label>
+          <Input
+            id="username"
+            name="username"
+            autoComplete="off"
+            placeholder="请输入用户名"
+            defaultValue={creds?.username ?? ""}
+            className="h-10.5 bg-background/60 transition-colors focus-visible:bg-surface"
+          />
         </div>
-      </section>
-    </main>
+
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="password">密码</Label>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="new-password"
+            placeholder="请输入密码"
+            defaultValue={creds?.password ?? ""}
+            visible={passwordVisible}
+            onVisibleChange={setPasswordVisible}
+            onFocus={() => setPasswordFocused(true)}
+            onBlur={() => setPasswordFocused(false)}
+            className="h-10.5 bg-background/60 transition-colors focus-visible:bg-surface"
+          />
+        </div>
+
+        <div className="flex items-center gap-2 pt-0.5">
+          <Checkbox id="remember" name="remember" defaultChecked={!!creds} />
+          <Label
+            htmlFor="remember"
+            className="cursor-pointer text-sm font-normal text-muted-foreground"
+          >
+            记住密码
+          </Label>
+        </div>
+
+        <AuthSubmitButton loading={loading} loadingText="登录中…" className="mt-1">
+          登录
+        </AuthSubmitButton>
+      </form>
+    </AuthShell>
   );
 }

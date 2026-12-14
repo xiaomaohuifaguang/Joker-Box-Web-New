@@ -28,7 +28,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 ## 业务共享件（多管理页共用）
 - `DataPagination`：列表分页条（总数 + 每页条数 + 页码，手机收成当前/总页）。新列表直接用，不要再手写分页。
 - `TableEmptyRow`：表格空状态行，有下一步时传 `description`/`action`。
-- `AuthBrandPanel`：登录/注册页左栏。
+- `auth/`：登录/注册全屏牌桌壳与动态手牌（`AuthShell` 全屏绒面牌桌+台灯光晕+收藏级主牌表单+折边追光、`JokerWingCard` 两翼 3D 百搭护牌与密码收拢扣牌、`PasswordInput` 显隐密码、`AuthSubmitButton` 追光按钮；样式在 `app/styles/features/auth-stage.css`）。
 - `menuIcons.tsx`：Menu 图标注册表（`MENU_ICON_GROUPS` 14 类 ~149 个）+ `MenuIcon` switch 渲染（菜单管理选择 + 前台/后台导航渲染共用；硬编码 switch 规避 react-hooks static-components）。
 - `ApiPathBindingTree`：api 绑定树（服务/分组/apiPath 三级 checkbox，`roleBind` 回显、`whiteList` 禁用）；菜单/角色管理共用。
 - `TriCheckbox`：三态勾选框（all/some/none）；`ApiPathBindingTree` + `MenuCheckboxTree` 共用。
