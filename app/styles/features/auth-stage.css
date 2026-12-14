@@ -1,0 +1,411 @@
+/* 方案 A：全屏牌桌 · 牌面即入口（Full-Bleed Felt Table + 收藏级主牌表单 + 两翼动态手牌扇面）。
+   颜色 100% 走主题 token，兼容全部 11 套预设 × 明暗模式。 */
+
+/* ===== 全屏牌桌容器与指针物理变量 ===== */
+.auth-table {
+  --lamp-x: 50%;
+  --lamp-y: 46%;
+  --lamp-o: 0;
+  --nx: 0;
+  --ny: 0;
+  --wm-x: 0px;
+  --wm-y: 0px;
+  --card-rx: 0deg;
+  --card-ry: 0deg;
+  --card-mx: 50%;
+  --card-my: 50%;
+  --card-rim-o: 0.25;
+  --wing-shift-x: 0px;
+  --wing-shift-y: 0px;
+  --wing-rx: 0deg;
+  --wing-ry: 0deg;
+  --foil-x: 50%;
+  --foil-y: 50%;
+  --foil-o: 0.22;
+  --shadow-x-off: 0px;
+  --shadow-y-off: 20px;
+}
+
+/* 柔和桌缘暗角 */
+.auth-table-vignette {
+  background: radial-gradient(
+    ellipse 76% 72% at 50% 48%,
+    transparent 34%,
+    color-mix(in oklab, var(--foreground) 8%, transparent) 100%
+  );
+}
+
+.dark .auth-table-vignette {
+  background: radial-gradient(
+    ellipse 76% 72% at 50% 48%,
+    transparent 26%,
+    oklch(6% 0.015 160 / 0.46) 100%
+  );
+}
+
+/* 鼠标台灯光晕：仅提亮指针附近的绒面菱格织纹本身，拒绝发虚霓虹光球 */
+.auth-table-lamp {
+  opacity: calc(0.28 + var(--lamp-o) * 0.72);
+  transition: opacity 280ms ease;
+  background-image:
+    repeating-linear-gradient(
+      60deg,
+      transparent 0 23px,
+      color-mix(in oklab, var(--brand) 26%, transparent) 23px 24px
+    ),
+    repeating-linear-gradient(
+      -60deg,
+      transparent 0 23px,
+      color-mix(in oklab, var(--brand) 26%, transparent) 23px 24px
+    ),
+    radial-gradient(
+      300px circle at var(--lamp-x) var(--lamp-y),
+      color-mix(in oklab, var(--brand) 8%, transparent),
+      transparent 72%
+    );
+  -webkit-mask-image: radial-gradient(
+    340px circle at var(--lamp-x) var(--lamp-y),
+    #000 0%,
+    rgba(0, 0, 0, 0.48) 46%,
+    transparent 78%
+  );
+  mask-image: radial-gradient(
+    340px circle at var(--lamp-x) var(--lamp-y),
+    #000 0%,
+    rgba(0, 0, 0, 0.48) 46%,
+    transparent 78%
+  );
+}
+
+/* 底层超大字标压纹（极淡 + 随指针极缓反向视差） */
+.auth-table-watermark {
+  transform: translate3d(var(--wm-x), var(--wm-y), 0);
+  will-change: transform;
+}
+
+/* ===== 单次编排入场 ===== */
+@keyframes auth-deck-enter {
+  0% {
+    opacity: 0;
+    transform: perspective(1200px) translateY(-20px) rotateX(8deg) scale(0.965);
+  }
+  68% {
+    opacity: 1;
+    transform: perspective(1200px) translateY(2px) rotateX(-0.6deg) scale(1.004);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1200px) translateY(0) rotateX(0deg) scale(1);
+  }
+}
+
+@keyframes auth-card-tap {
+  0%,
+  100% {
+    transform: translateX(0) rotateZ(0deg);
+  }
+  20% {
+    transform: translateX(-6px) rotateZ(-0.9deg);
+  }
+  45% {
+    transform: translateX(5px) rotateZ(0.8deg);
+  }
+  70% {
+    transform: translateX(-3px) rotateZ(-0.4deg);
+  }
+}
+
+@keyframes auth-error-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  22% {
+    transform: translateX(-5px);
+  }
+  48% {
+    transform: translateX(4px);
+  }
+  74% {
+    transform: translateX(-2px);
+  }
+}
+
+.auth-deck-enter {
+  animation: auth-deck-enter 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-card-tap {
+  animation: auth-card-tap 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-error-banner {
+  animation: auth-error-shake 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ===== 中央舞台与扇面手牌容器 ===== */
+.auth-deck-stage {
+  perspective: 1400px;
+}
+
+/* 投射在绒面上的厚重牌叠阴影（随指针反方向微移） */
+.auth-deck-shadow {
+  transform: translate3d(var(--shadow-x-off), var(--shadow-y-off), 0) scale(0.95);
+  background: oklch(var(--shadow-color, 20% 0.02 160) / 0.22);
+  filter: blur(28px);
+}
+
+.dark .auth-deck-shadow {
+  background: oklch(4% 0.015 160 / 0.58);
+}
+
+/* ===== 中央实体收藏级主牌（表单即牌面） ===== */
+.auth-main-card {
+  position: relative;
+  transform: rotateX(var(--card-rx)) rotateY(var(--card-ry));
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 220ms ease,
+    box-shadow 260ms ease;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--background) 65%, transparent),
+    0 2px 4px oklch(var(--shadow-color, 20% 0.02 160) / 0.1),
+    0 22px 46px -22px oklch(var(--shadow-color, 20% 0.02 160) / 0.34);
+}
+
+/* 输入框聚焦时主牌稳稳锁平，保证打字文字锐利不眩晕 */
+.auth-main-card:focus-within {
+  transform: rotateX(0deg) rotateY(0deg);
+}
+
+.auth-main-card[data-success="true"] {
+  transform: translateY(-8px) scale(1.015);
+}
+
+/* 1.5px 锋利金属折边追光（mask 镂空，只在边框游走，绝不模糊溢出） */
+.auth-card-rim-glow {
+  padding: 1.5px;
+  opacity: var(--card-rim-o);
+  transition: opacity 260ms ease;
+  background: radial-gradient(
+    240px circle at var(--card-mx) var(--card-my),
+    color-mix(in oklab, var(--brand) 92%, white 18%) 0%,
+    color-mix(in oklab, var(--brand) 38%, transparent) 38%,
+    transparent 72%
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* 报错瞬间牌边泛起 --brand-2 警示微光 */
+.auth-card-error-ring {
+  border-color: color-mix(in oklab, var(--brand-2) 72%, var(--border)) !important;
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--brand-2) 38%, transparent),
+    0 22px 46px -22px oklch(var(--shadow-color, 20% 0.02 160) / 0.34);
+}
+
+/* ===== 两翼动态百搭护牌（扇面展开 <-> 密码聚焦收拢扣牌） ===== */
+.auth-wing-slot {
+  position: absolute;
+  top: 50%;
+  transition: transform 580ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease;
+  will-change: transform;
+}
+
+/* 常态：优雅扇开 */
+.auth-wing-left-inner {
+  left: -124px;
+  z-index: 6;
+  transform: translate3d(
+      calc(var(--wing-shift-x) * -0.7),
+      calc(-50% + 10px + var(--wing-shift-y) * -0.5),
+      0
+    )
+    rotateZ(-11deg);
+}
+
+.auth-wing-right-inner {
+  right: -124px;
+  z-index: 6;
+  transform: translate3d(
+      calc(var(--wing-shift-x) * 0.7),
+      calc(-50% + 10px + var(--wing-shift-y) * 0.5),
+      0
+    )
+    rotateZ(11deg);
+}
+
+.auth-wing-left-outer {
+  left: -162px;
+  z-index: 4;
+  transform: translate3d(
+      calc(var(--wing-shift-x) * -1.15),
+      calc(-50% + 26px + var(--wing-shift-y) * -0.8),
+      0
+    )
+    rotateZ(-20deg)
+    scale(0.95);
+}
+
+.auth-wing-right-outer {
+  right: -162px;
+  z-index: 4;
+  transform: translate3d(
+      calc(var(--wing-shift-x) * 1.15),
+      calc(-50% + 26px + var(--wing-shift-y) * 0.8),
+      0
+    )
+    rotateZ(20deg)
+    scale(0.95);
+}
+
+/* 密码输入态（「收牌扣牌」）：两翼手牌优雅向主牌后方收拢，同时内翼翻面成牌背 */
+[data-tucked="true"] .auth-wing-left-inner {
+  transform: translate3d(44px, calc(-50% + 14px), 0) rotateZ(-5.5deg) scale(0.96);
+}
+
+[data-tucked="true"] .auth-wing-right-inner {
+  transform: translate3d(-44px, calc(-50% + 14px), 0) rotateZ(5.5deg) scale(0.96);
+}
+
+[data-tucked="true"] .auth-wing-left-outer {
+  transform: translate3d(96px, calc(-50% + 20px), 0) rotateZ(-9deg) scale(0.91);
+  opacity: 0.72;
+}
+
+[data-tucked="true"] .auth-wing-right-outer {
+  transform: translate3d(-96px, calc(-50% + 20px), 0) rotateZ(9deg) scale(0.91);
+  opacity: 0.72;
+}
+
+/* 登录 / 注册成功（「ALL IN 摊牌」）：手牌畅快外展 */
+[data-success="true"] .auth-wing-left-inner {
+  transform: translate3d(-26px, calc(-50% - 4px), 0) rotateZ(-15deg) scale(1.03);
+}
+
+[data-success="true"] .auth-wing-right-inner {
+  transform: translate3d(26px, calc(-50% - 4px), 0) rotateZ(15deg) scale(1.03);
+}
+
+[data-success="true"] .auth-wing-left-outer {
+  transform: translate3d(-42px, calc(-50% + 12px), 0) rotateZ(-25deg) scale(0.98);
+}
+
+[data-success="true"] .auth-wing-right-outer {
+  transform: translate3d(42px, calc(-50% + 12px), 0) rotateZ(25deg) scale(0.98);
+}
+
+/* 单张护牌 3D 倾角 + 翻面（正面 <-> 牌背） */
+.auth-wing-tilt {
+  transform-style: preserve-3d;
+  transform: rotateX(var(--wing-rx)) rotateY(var(--wing-ry));
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-wing-slot:hover .auth-wing-tilt {
+  transform: translateY(-6px) rotateX(var(--wing-rx)) rotateY(var(--wing-ry));
+}
+
+.auth-wing-flipper {
+  transform-style: preserve-3d;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-wing-flipper[data-facedown="true"] {
+  transform: rotateY(180deg);
+}
+
+.auth-wing-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklab, var(--background) 55%, transparent),
+    0 12px 26px -12px oklch(var(--shadow-color, 20% 0.02 160) / 0.32);
+}
+
+.auth-wing-back {
+  transform: rotateY(180deg);
+}
+
+/* 护牌各向异性烫金掠光 */
+.auth-card-foil {
+  opacity: var(--foil-o);
+  background:
+    radial-gradient(
+      200px circle at var(--foil-x) var(--foil-y),
+      color-mix(in oklab, var(--brand) 28%, white 18%) 0%,
+      color-mix(in oklab, var(--brand) 8%, transparent) 44%,
+      transparent 74%
+    ),
+    linear-gradient(
+      118deg,
+      transparent 24%,
+      color-mix(in oklab, var(--brand) 16%, transparent) 46%,
+      color-mix(in oklab, var(--background) 42%, transparent) 50%,
+      color-mix(in oklab, var(--brand) 14%, transparent) 54%,
+      transparent 76%
+    );
+  background-size: 100% 100%, 240% 240%;
+  background-position: 0 0, var(--foil-x) var(--foil-y);
+  mix-blend-mode: soft-light;
+  transition: opacity 260ms ease;
+}
+
+.dark .auth-card-foil {
+  mix-blend-mode: screen;
+  opacity: calc(var(--foil-o) * 0.78);
+}
+
+/* ===== 提交按钮：指针水平追光金属光泽 ===== */
+.auth-submit-btn {
+  --btn-x: 50%;
+  --btn-o: 0;
+  position: relative;
+  overflow: hidden;
+}
+
+.auth-submit-sheen {
+  opacity: var(--btn-o);
+  transition: opacity 200ms ease;
+  background: radial-gradient(
+    140px circle at var(--btn-x) 50%,
+    color-mix(in oklab, var(--background) 34%, transparent),
+    transparent 70%
+  );
+}
+
+/* ===== 可访问性：减弱动态效果 ===== */
+@media (prefers-reduced-motion: reduce) {
+  .auth-deck-enter,
+  .auth-card-tap,
+  .auth-error-banner {
+    animation: none !important;
+  }
+
+  .auth-table-watermark,
+  .auth-main-card,
+  .auth-wing-tilt,
+  .auth-deck-shadow {
+    transform: none !important;
+  }
+
+  .auth-deck-shadow {
+    transform: translateY(18px) scale(0.95) !important;
+  }
+
+  .auth-wing-slot,
+  .auth-wing-flipper,
+  .auth-table-lamp,
+  .auth-card-rim-glow,
+  .auth-card-foil,
+  .auth-submit-sheen {
+    transition-duration: 0.01ms !important;
+  }
+}
