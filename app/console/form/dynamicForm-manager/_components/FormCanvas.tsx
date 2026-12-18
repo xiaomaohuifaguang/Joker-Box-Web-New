@@ -20,7 +20,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { DynamicFormField } from "@/types";
-import { FIELD_REGISTRY } from "./fields/registry";
+import { getFieldTypeLabel } from "./fields/registry";
 import { UNGROUPED_ID, groupKey, type DesignerApi } from "./designer-state";
 import { GroupSection } from "./GroupSection";
 
@@ -239,7 +239,7 @@ function SortableFieldCard({
       </button>
       <span className="min-w-0 flex-1 truncate">
         {field.title}
-        <span className="ml-1.5 text-xs text-muted-foreground">{FIELD_REGISTRY[field.type].label}</span>
+        <span className="ml-1.5 text-xs text-muted-foreground">{getFieldTypeLabel(field)}</span>
         {field.required === "1" && <span className="ml-1 text-destructive">*</span>}
       </span>
       <button

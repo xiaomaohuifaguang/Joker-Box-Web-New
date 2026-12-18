@@ -14,7 +14,7 @@ export interface Role {
   updateTime?: string;
 }
 
-// 动态人员选择器返回的用户（/user/selectorUserWithInfo、/user/selectorInitByIds）。
+// 动态人员选择器返回的用户（/user/selectorUserWithInfo、/user/selectorInitByIds、/user/selectorByScope）。
 export interface SelectorUser {
   /** 用户id */
   id: number;
@@ -22,6 +22,22 @@ export interface SelectorUser {
   username: string;
   /** 昵称 */
   nickname: string;
+  /** 所属机构 ID 列表 */
+  orgIds?: number[];
+  /** 所属机构完整路径名称列表 */
+  orgNames?: string[];
+  /** 是否已删除（兜底回显标记） */
+  deleted?: boolean;
+}
+
+// 按部门/角色/关键字范围筛选人员入参（POST /user/selectorByScope）。
+export interface UserScopeSelectorParam {
+  orgIds?: number[];
+  includeSubOrg?: boolean;
+  roleIds?: number[];
+  currentUserOrgOnly?: boolean;
+  search?: string;
+  limit?: number;
 }
 
 export interface UserOrg {

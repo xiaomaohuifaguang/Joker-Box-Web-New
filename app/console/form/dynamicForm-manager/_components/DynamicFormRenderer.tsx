@@ -1,22 +1,26 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
+import { useOrgTreeIndex } from "@/lib/org-tree";
 import type {
   DynamicFormField,
   DynamicFormFieldGroup,
   DynamicFormLinkageRule,
 } from "@/types";
 import { FIELD_REGISTRY } from "./fields/registry";
+import type { CustomFieldScene } from "./fields/custom/types";
 import { groupKey } from "./designer-state";
 import {
   computeFieldState,
   evalRule,
   findValueRule,
+  rulesUseOrgTree,
   type EffectiveFieldState,
+  type LinkageEvalContext,
 } from "./linkage";
 import { validateFieldState } from "./validate";
 import { useRemoteOptions, type RemoteStatus } from "./useRemoteOptions";
@@ -29,6 +33,7 @@ export interface DynamicFormRendererProps {
   errors: Record<string, string>;
   onChange: (fieldId: string, v: unknown) => void;
   disabled?: boolean; // 整表只读（实例详情预览）：强制禁用所有控件。默认 false
+  scene?: CustomFieldScene; // 渲染场景（默认 disabled ? "detail" : "fill"）
 }
 
 export interface DynamicFormRendererHandle {
@@ -45,15 +50,30 @@ export const DynamicFormRenderer = forwardRef<
   DynamicFormRendererHandle,
   DynamicFormRendererProps
 >(function DynamicFormRenderer(
-  { fields, groups, linkageRules, values, errors, onChange, disabled },
+  { fields, groups, linkageRules, values, errors, onChange, disabled, scene },
   ref,
 ) {
-  const allFields = [...fields, ...groups.flatMap((g) => g.fields)];
+  const effectiveScene: CustomFieldScene = scene ?? (disabled ? "detail" : "fill");
+  const allFields = useMemo(
+    () => [...fields, ...groups.flatMap((g) => g.fields)],
+    [fields, groups],
+  );
+  const fieldMap = useMemo(
+    () => new Map(allFields.map((f) => [f.fieldId, f])),
+    [allFields],
+  );
+  // 若联动规则含 UNDER_ORG / NOT_UNDER_ORG，按需加载组织树缓存供本地同步求值。
+  const needOrgTree = useMemo(() => rulesUseOrgTree(linkageRules), [linkageRules]);
+  const { index: orgIndex } = useOrgTreeIndex(needOrgTree);
+  const evalCtx: LinkageEvalContext = useMemo(
+    () => ({ fields: fieldMap, orgParentMap: orgIndex.parentMap }),
+    [fieldMap, orgIndex.parentMap],
+  );
 
   function valueOf(f: DynamicFormField) {
     return f.fieldId in values ? values[f.fieldId] : f.defaultValue;
   }
-  // 当前值（含 defaultValue 回退），供联动求值与远程选项依赖替换。
+  // 当前值（含 defaultValue 回退），供联动求值、远程选项依赖替换与自定义组件上下文。
   function currentValues(): Record<string, unknown> {
     const v: Record<string, unknown> = {};
     for (const f of allFields) v[f.fieldId] = valueOf(f);
@@ -70,7 +90,7 @@ export const DynamicFormRenderer = forwardRef<
       const fieldWithRemote: DynamicFormField = isApi
         ? { ...f, options: optionsOf(f) ?? [] }
         : f;
-      const st = computeFieldState(fieldWithRemote, linkageRules, vals);
+      const st = computeFieldState(fieldWithRemote, linkageRules, vals, evalCtx);
       // 数据源异常的 API 字段当禁用：required 置 0、options 空、disabled。
       const st2: EffectiveFieldState =
         status === "error"
@@ -91,7 +111,7 @@ export const DynamicFormRenderer = forwardRef<
     for (const rule of linkageRules) {
       if (!findValueRule(rule)) continue;
       const key = rule.id ?? `${rule.targetFieldId}:${rule.name}`;
-      const hit = evalRule(rule, v);
+      const hit = evalRule(rule, v, evalCtx);
       const prev = valueRulePrev.current.get(key) ?? false;
       if (hit && !prev && valueChainCount.current < 10) {
         onChange(rule.targetFieldId, rule.actionValue);
@@ -110,7 +130,7 @@ export const DynamicFormRenderer = forwardRef<
       valueChainWarned.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values]);
+  }, [values, evalCtx]);
 
   useImperativeHandle(ref, () => ({
     // 逐字段校验：隐/禁跳过（数据源异常已并入 disabled）。返回 fieldId->错误（空=通过）。
@@ -136,7 +156,7 @@ export const DynamicFormRenderer = forwardRef<
       }
       return data;
     },
-    // 收集提交数据（保留空键）：隐/禁仍不进，但可见可编辑字段即使为空也带键（undefined/null->""）。
+    // 收集提交数据（保留空键）：隐/禁仍不进，但可见可编辑字段即使为空也带键（CUSTOM 发规范空结构，其余 undefined/null->""）。
     // 供「键存在即更新」的后端（如流程 globalFormData）用：清空字段需显式发键覆盖旧值。
     collectAllData() {
       const data: Record<string, unknown> = {};
@@ -144,7 +164,12 @@ export const DynamicFormRenderer = forwardRef<
         const st = effState.get(f.fieldId);
         if (!st || !st.visible || st.disabled) continue;
         const v = valueOf(f);
-        data[f.fieldId] = v === undefined || v === null ? "" : v;
+        if (f.type === "CUSTOM" && (v === undefined || v === null || v === "")) {
+          data[f.fieldId] =
+            f.customType === "ORG_USER_SELECTOR" ? { orgIds: [], userIds: [] } : [];
+        } else {
+          data[f.fieldId] = v === undefined || v === null ? "" : v;
+        }
       }
       return data;
     },
@@ -165,11 +190,13 @@ export const DynamicFormRenderer = forwardRef<
         <RendererGroup
           fields={fields}
           valueOf={valueOf}
+          formData={vals}
           errors={errors}
           onChange={onChange}
           effState={effState}
           statusOf={statusOf}
           forceDisabled={disabled}
+          scene={effectiveScene}
         />
       )}
       {groups.map((g) => (
@@ -179,11 +206,13 @@ export const DynamicFormRenderer = forwardRef<
           collapsed={g.collapsed === "1"}
           fields={g.fields}
           valueOf={valueOf}
+          formData={vals}
           errors={errors}
           onChange={onChange}
           effState={effState}
           statusOf={statusOf}
           forceDisabled={disabled}
+          scene={effectiveScene}
         />
       ))}
     </div>
@@ -195,27 +224,28 @@ function RendererGroup({
   collapsed: initCollapsed,
   fields,
   valueOf,
+  formData,
   errors,
   onChange,
   effState,
   statusOf,
   forceDisabled,
+  scene,
 }: {
   title?: string;
   collapsed?: boolean;
   fields: DynamicFormField[];
   valueOf: (f: DynamicFormField) => unknown;
+  formData: Record<string, unknown>;
   errors: Record<string, string>;
   onChange: (fieldId: string, v: unknown) => void;
   effState: Map<string, EffectiveFieldState>;
   statusOf: (fieldId: string) => RemoteStatus;
   forceDisabled?: boolean;
+  scene: CustomFieldScene;
 }) {
   const [collapsed, setCollapsed] = useState(!!initCollapsed);
-  // 组内有效可见字段（effState 每渲染重算，联动把字段从隐变显时组会跟着重新出现）。
-  // 组内无字段或字段全部隐藏 -> 整组（含标题/边框）不渲染。
   const visibleFields = fields.filter((f) => effState.get(f.fieldId)?.visible);
-  // 组内有校验错误时强制展开（否则看不到折叠组里的报错）。
   const hasError = fields.some((f) => errors[f.fieldId]);
   const isOpen = !collapsed || hasError;
   if (visibleFields.length === 0) return null;
@@ -233,7 +263,6 @@ function RendererGroup({
         </button>
       )}
       {isOpen && (
-        // 24 栅格列间隙固定 rem，不随主题 --space-unit 缩放（Minimal 下两 span=12 才能同行）。
         <div className={cn("grid grid-cols-[repeat(24,minmax(0,1fr))] gap-x-[0.75rem] gap-y-4", title && "p-3")}>
           {visibleFields.map((f) => {
             const st = effState.get(f.fieldId);
@@ -258,9 +287,11 @@ function RendererGroup({
                     : f.props,
                 }}
                 value={valueOf(f)}
+                formData={formData}
                 error={errors[f.fieldId]}
                 onChange={(v) => onChange(f.fieldId, v)}
                 disabled={forceDisabled || st.disabled}
+                scene={scene}
               />
             );
           })}
@@ -273,19 +304,23 @@ function RendererGroup({
 function RendererField({
   field,
   value,
+  formData,
   error,
   onChange,
   disabled,
+  scene,
 }: {
   field: DynamicFormField;
   value: unknown;
+  formData: Record<string, unknown>;
   error?: string;
   onChange: (v: unknown) => void;
   disabled?: boolean;
+  scene: CustomFieldScene;
 }) {
   const meta = FIELD_REGISTRY[field.type];
   const span = field.span ?? 24;
-  const Control = meta.Control;
+  const Control = meta?.Control;
   return (
     <div className="flex flex-col gap-1.5" style={{ gridColumn: `span ${span} / span ${span}` }}>
       <Label className={cn("text-sm", error && "text-destructive")}>
@@ -293,7 +328,19 @@ function RendererField({
         {field.required === "1" && <span className="ml-0.5 text-destructive">*</span>}
       </Label>
       <div className={cn(error && "[&_input]:border-destructive [&_button]:border-destructive")}>
-        <Control field={field} value={value} onChange={onChange} disabled={disabled} />
+        {Control ? (
+          <Control
+            field={field}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+            displayValue={field.displayValue}
+            formData={formData}
+            scene={scene}
+          />
+        ) : (
+          <p className="text-xs text-muted-foreground">不支持的字段类型：{field.type}</p>
+        )}
       </div>
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>

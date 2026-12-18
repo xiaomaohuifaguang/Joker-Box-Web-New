@@ -42,7 +42,8 @@ import type {
   DynamicFormTableColumn,
 } from "@/types";
 import { cn, randomId } from "@/lib/utils";
-import { FIELD_REGISTRY } from "./fields/registry";
+import { FIELD_REGISTRY, getFieldTypeLabel } from "./fields/registry";
+import { renderCustomFieldConfigPanel } from "./fields/custom/registry";
 import { ruleReferencesField } from "./designer-state";
 import {
   CascaderInline,
@@ -72,19 +73,26 @@ export function FieldConfigPanel({
     );
   }
   const meta = FIELD_REGISTRY[field.type];
+  const isCustom = field.type === "CUSTOM";
   const num = (v: string) => (v === "" ? undefined : Number(v));
   const isCascader = field.type === "CASCADER" || field.type === "MULTICASCADER";
   const isUpload = field.type === "UPLOAD";
   const isTable = field.type === "TABLE";
   const isDateRange = field.type === "DATERANGE";
+  const showPlaceholder =
+    meta?.hasPlaceholder ||
+    (isCustom &&
+      (field.customType === "ORG_SELECTOR" || field.customType === "USER_SELECTOR"));
   // checkStrictly 存 props.checkStrictly（true=可任选层级，默认 false=仅叶子）。
   const checkStrictly = field.props?.checkStrictly === true;
 
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
       <div className="text-sm font-medium">
-        {meta.label}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">{field.type}</span>
+        {getFieldTypeLabel(field)}
+        <span className="ml-2 text-xs font-normal text-muted-foreground">
+          {isCustom && field.customType ? `${field.type} · ${field.customType}` : field.type}
+        </span>
       </div>
       <Separator />
 
@@ -113,7 +121,7 @@ export function FieldConfigPanel({
         </div>
       </Field>
 
-      {meta.hasPlaceholder && (
+      {showPlaceholder && (
         <Field label="占位提示">
           <Input
             value={field.placeholder ?? ""}
@@ -133,10 +141,14 @@ export function FieldConfigPanel({
         />
       </Field>
 
-      {/* 默认值：复用该字段类型的真实控件编辑（选项类需先配选项才能选默认值）。 */}
-      <Field label="默认值">
-        <DefaultValueEditor field={field} onChange={(defaultValue) => onChange({ defaultValue })} />
-      </Field>
+      {/* 自定义组件：使用专用属性面板（含默认值模式与静态默认值编辑器）。 */}
+      {isCustom ? (
+        renderCustomFieldConfigPanel({ field, onChange })
+      ) : (
+        <Field label="默认值">
+          <DefaultValueEditor field={field} onChange={(defaultValue) => onChange({ defaultValue })} />
+        </Field>
+      )}
 
       {meta.hasOptions && (
         <Field label={isCascader ? "选项（可嵌套子级）" : "选项"}>

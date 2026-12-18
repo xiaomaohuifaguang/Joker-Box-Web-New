@@ -1,16 +1,18 @@
 import { api } from "@/lib/api";
 import type {
+  CustomFieldActionPayload,
   DynamicForm,
   DynamicFormInstance,
   DynamicFormInstancePageParam,
   DynamicFormPageParam,
   DynamicFormPublishedVersion,
   DynamicFormSavePayload,
+  FieldTypeDescriptor,
   Page,
 } from "@/types";
 
 // 动态表单接口（/dynamicForm/*）。
-// info / publishedForms / instance/info 走 GET query；remove / deploy / stop 走 POST query；其余 POST + JSON body。
+// info / publishedForms / instance/info / fieldTypes 走 GET query；remove / deploy / stop 走 POST query；其余 POST + JSON body。
 
 // 分页：POST /dynamicForm/queryPage。
 export async function queryDynamicFormPage(
@@ -23,15 +25,34 @@ export async function queryDynamicFormPage(
   return data;
 }
 
-// 详情：GET /dynamicForm/info?id=&version=（编辑回显 / 发布态只读查看；version 省略时已发布取线上版、草稿/停用取 DRAFT）。
+// 详情：GET /dynamicForm/info?id=&version=&resolveDefault=
+// （编辑回显 / 发布态只读查看；version 省略时已发布取线上版、草稿/停用取 DRAFT；
+//  resolveDefault=true 时后端解析动态默认值并水合默认展示信息，填报态使用）。
 export async function getDynamicFormInfo(
   id: string,
   version?: string,
+  resolveDefault?: boolean,
 ): Promise<DynamicForm> {
-  const { data } = await api.get<DynamicForm>(
-    "/dynamicForm/info",
-    version ? { id, version } : { id },
-  );
+  const params: Record<string, string | number | undefined> = { id };
+  if (version) params.version = version;
+  if (resolveDefault) params.resolveDefault = "true";
+  const { data } = await api.get<DynamicForm>("/dynamicForm/info", params);
+  return data;
+}
+
+// 字段类型元数据：GET /dynamicForm/fieldTypes（含 19 种基础字段与全部已注册 CUSTOM 组件）。
+export async function getDynamicFormFieldTypes(): Promise<FieldTypeDescriptor[]> {
+  const { data } = await api.get<FieldTypeDescriptor[]>("/dynamicForm/fieldTypes");
+  return data ?? [];
+}
+
+// 自定义组件字段通用后端动作：POST /dynamicForm/custom/action。
+export async function invokeCustomFieldAction<T = unknown>(
+  payload: CustomFieldActionPayload,
+): Promise<T> {
+  const { data } = await api.post<T>("/dynamicForm/custom/action", {
+    body: payload,
+  });
   return data;
 }
 

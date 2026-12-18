@@ -1,6 +1,6 @@
 // 动态表单（/dynamicForm/*）类型定义。第一版：基础字段 + 未分组/分组，不含发布/版本/联动/远程数据源。
 
-// 字段类型（19 种）。
+// 字段类型（19 种基础 + CUSTOM 自定义，共 20 项）。
 export type DynamicFormFieldType =
   | "INPUT"
   | "TEXTAREA"
@@ -20,7 +20,139 @@ export type DynamicFormFieldType =
   | "CASCADER"
   | "MULTICASCADER"
   | "TABLE"
-  | "DATERANGE";
+  | "DATERANGE"
+  | "CUSTOM";
+
+// 内置自定义组件二级编码（允许扩展任意 string）。
+export type BuiltinCustomFieldType =
+  | "ORG_SELECTOR"
+  | "USER_SELECTOR"
+  | "ORG_USER_SELECTOR";
+
+// 可比较维度值类型（17 项，对应 GET /dynamicForm/fieldTypes）。
+export type FieldValueType =
+  | "STRING"
+  | "NUMBER"
+  | "BOOLEAN"
+  | "DATE"
+  | "DATETIME"
+  | "TIME"
+  | "DATE_RANGE"
+  | "OPTION_SINGLE"
+  | "OPTION_MULTI"
+  | "CASCADER_PATH"
+  | "CASCADER_MULTI_PATH"
+  | "FILE_LIST"
+  | "TABLE_ROWS"
+  | "ORG_ID_LIST"
+  | "USER_ID_LIST"
+  | "OBJECT"
+  | "CUSTOM_ANY";
+
+// 字段可比较维度描述。
+export interface ComparableDimension {
+  /** 子维度键（空串表示整体） */
+  subKey: string;
+  /** 维度标签 */
+  label: string;
+  /** 维度值类型 */
+  valueType: FieldValueType;
+  /** 支持的运算符列表 */
+  operators: DynamicFormLinkageCondition[];
+}
+
+// 动态表单字段类型元数据（GET /dynamicForm/fieldTypes 元素）。
+export interface FieldTypeDescriptor {
+  type: DynamicFormFieldType;
+  customType?: string | null;
+  category: "BASIC" | "CUSTOM";
+  label: string;
+  defaultProps?: Record<string, unknown>;
+  supportedLinkageActions: DynamicFormLinkageActionType[];
+  comparableDimensions: ComparableDimension[];
+}
+
+// 自定义组件通用后端动作入参（POST /dynamicForm/custom/action）。
+export interface CustomFieldActionPayload {
+  customType: string;
+  action: string;
+  params?: Record<string, unknown>;
+  formId?: string;
+  fieldId?: string;
+  formData?: Record<string, unknown>;
+}
+
+// 公共机构展示项（OrgDisplayVO / displayValue）。
+export interface OrgDisplayItem {
+  id: number;
+  name: string;
+  parentId?: number | null;
+  fullPath: string;
+  deleted?: boolean;
+}
+
+// 公共人员展示项（UserSelectorVO / displayValue）。
+export interface UserDisplayItem {
+  id: number;
+  username: string;
+  nickname: string;
+  orgIds?: number[];
+  orgNames?: string[];
+  deleted?: boolean;
+}
+
+// ORG_USER_SELECTOR 存储值结构。
+export interface OrgUserValue {
+  orgIds: number[];
+  userIds: number[];
+}
+
+// ORG_USER_SELECTOR 展示值结构。
+export interface OrgUserDisplayValue {
+  orgs: OrgDisplayItem[];
+  users: UserDisplayItem[];
+}
+
+// ORG_SELECTOR 业务配置 props。
+export interface OrgSelectorProps {
+  multiple?: boolean;
+  minCount?: number | null;
+  maxCount?: number | null;
+  checkStrictly?: boolean;
+  rootOrgId?: number | "CURRENT_USER_ORG";
+  excludeVirtualRoot?: boolean;
+  showFullPath?: boolean;
+  defaultValueMode?: "NONE" | "STATIC" | "CURRENT_USER_ORG";
+}
+
+// USER_SELECTOR 业务配置 props。
+export interface UserSelectorProps {
+  multiple?: boolean;
+  minCount?: number | null;
+  maxCount?: number | null;
+  scopeType?: "ALL" | "ORG" | "ROLE" | "CURRENT_USER_ORG";
+  scopeIds?: number[];
+  includeSubOrg?: boolean;
+  defaultValueMode?: "NONE" | "STATIC" | "CURRENT_USER";
+  showOrg?: boolean;
+}
+
+// ORG_USER_SELECTOR 业务配置 props。
+export interface OrgUserSelectorProps {
+  orgMultiple?: boolean;
+  orgMinCount?: number | null;
+  orgMaxCount?: number | null;
+  userMultiple?: boolean;
+  userMinCount?: number | null;
+  userMaxCount?: number | null;
+  includeSubOrg?: boolean;
+  rootOrgId?: number | "CURRENT_USER_ORG";
+  excludeVirtualRoot?: boolean;
+  requireBoth?: boolean;
+  autoClearUserOnOrgChange?: boolean;
+  validateRelation?: boolean;
+  defaultValueMode?: "NONE" | "STATIC" | "CURRENT_USER_AND_ORG";
+}
 
 // 选项（label/value，children 预留给级联，第一版平铺不用）。visible=false 时该选项在预览/填表时隐藏（默认 true）。
 export interface DynamicFormOption {
@@ -67,6 +199,7 @@ export interface DynamicFormField {
   fieldId: string; // 前端设计 id
   title: string;
   type: DynamicFormFieldType;
+  customType?: string; // 自定义字段二级类型编码（仅 type=CUSTOM 时必填）
   required?: string; // "1" / "0"
   visible?: boolean; // 字段默认可见（默认 true）。false=默认隐藏，配合联动 SHOW 满足时才显示
   defaultValue?: unknown;
@@ -85,8 +218,10 @@ export interface DynamicFormField {
   groupId?: string; // 所属分组 ID（后端 VO 返回）
   permission?: string; // 运行时字段权限（供流程节点注入）
   value?: unknown; // 实例详情（/dynamicForm/instance/info）回填的当前实例值；设计/填表态不返回
+  displayValue?: unknown; // 运行时批量水合的只读展示值（不影响纯净存储值 value；提交/保存前剥离）
+  displaySummary?: string; // 运行时纯文本摘要（供未知组件降级展示与审批摘要使用；提交/保存前剥离）
   // 组件额外配置。已知键：showAllOptions（联动 VALUE/条件值列全部选项，含 visible=false）、
-  // withTime（DATERANGE 含时间）、checkStrictly（级联任选层级）。
+  // withTime（DATERANGE 含时间）、checkStrictly（级联任选层级）、及各 CUSTOM 组件业务配置。
   // 运行时键（仅预览注入、保存前剥离，不进后端）：__sourceError / __sourceLoading（API 选项数据源状态）。
   // 运行时键（前台流程模块申请中心注入，不进后端）：__processReadonly / __processHidden
   // （permission=READONLY/HIDDEN 强制字段级只读/隐藏，由 linkage.ts computeFieldState 消费）。
@@ -189,9 +324,11 @@ export type DynamicFormLinkageActionType =
 
 // 条件操作符。
 export type DynamicFormLinkageCondition =
-  | "EQ" | "NE" // 等于/不等于（数组字段=包含）
+  | "EQ" | "NE" // 等于/不等于（老数组字段=包含；ORG_ID_LIST/USER_ID_LIST=集合严格相等）
   | "GT" | "LT" | "GE" | "LE" // 数值比较
   | "IN" | "NOT_IN" // 值在/不在 triggerValue 数组内
+  | "UNDER_ORG" | "NOT_UNDER_ORG" // 所属部门（含任意下级）/ 不属于部门
+  | "CONTAINS_ALL" // 包含全部目标元素
   | "EMPTY" | "NOT_EMPTY" // 为空/非空
   | "REGEX"; // 正则匹配
 

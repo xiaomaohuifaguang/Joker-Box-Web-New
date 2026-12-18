@@ -130,7 +130,8 @@ export type ProcessGatewayConditionCategory = "FORM_FIELD";
 // 条件运算符。
 export type ProcessGatewayConditionOperator =
   | "EQ" | "NE" | "GT" | "LT" | "GE" | "LE"
-  | "IN" | "NOT_IN" | "EMPTY" | "NOT_EMPTY" | "REGEX";
+  | "IN" | "NOT_IN" | "UNDER_ORG" | "NOT_UNDER_ORG" | "CONTAINS_ALL"
+  | "EMPTY" | "NOT_EMPTY" | "REGEX";
 
 // 网关条件树节点（edge.data.ruleTree 元素，根为 AND/OR 组，可嵌套）。
 // 与动态表单联动条件树同构，但字段独立（triggerFieldId/triggerCondition/triggerValue → fieldKey/operator/value）。

@@ -50,6 +50,11 @@ _无请求参数_
 | `data[].id` | integer/int32 | 否 | 用户 ID |
 | `data[].username` | string | 否 | 用户名 |
 | `data[].nickname` | string | 否 | 用户昵称 |
+| `data[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data[].orgIds[]` | integer/int32 | 否 |  |
+| `data[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data[].orgNames[]` | string | 否 |  |
+| `data[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -64,7 +69,110 @@ _无请求参数_
     {
       "id": 0,
       "username": "",
-      "nickname": ""
+      "nickname": "",
+      "orgIds": [
+        0
+      ],
+      "orgNames": [
+        ""
+      ],
+      "deleted": true
+    }
+  ],
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 按部门/角色/关键字范围筛选人员选择器
+
+**POST** `/user/selectorByScope`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `UserScopeSelectorDTO` · **必填:** 否
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `orgIds` | integer/int32[] | 否 | 限定部门 ID 列表 |
+| `orgIds[]` | integer/int32 | 否 |  |
+| `includeSubOrg` | boolean | 否 | 按部门筛选时是否包含下级子部门（默认 true） |
+| `roleIds` | integer/int32[] | 否 | 限定角色 ID 列表 |
+| `roleIds[]` | integer/int32 | 否 |  |
+| `currentUserOrgOnly` | boolean | 否 | 是否仅限当前登录用户所属部门（默认 false） |
+| `search` | string | 否 | 关键字模糊搜索（用户名或昵称） |
+| `limit` | integer/int32 | 否 | 最大返回条数（默认 50，上限 200） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "orgIds": [
+    0
+  ],
+  "includeSubOrg": true,
+  "roleIds": [
+    0
+  ],
+  "currentUserOrgOnly": true,
+  "search": "",
+  "limit": 0
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListUserSelectorVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListUserSelectorVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | UserSelectorVO[] | 否 | 响应数据 |
+| `data[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
+| `data[].id` | integer/int32 | 否 | 用户 ID |
+| `data[].username` | string | 否 | 用户名 |
+| `data[].nickname` | string | 否 | 用户昵称 |
+| `data[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data[].orgIds[]` | integer/int32 | 否 |  |
+| `data[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data[].orgNames[]` | string | 否 |  |
+| `data[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 0,
+      "username": "",
+      "nickname": "",
+      "orgIds": [
+        0
+      ],
+      "orgNames": [
+        ""
+      ],
+      "deleted": true
     }
   ],
   "msg": "请求成功",
@@ -676,6 +784,11 @@ _无请求体_
 | `data[].id` | integer/int32 | 否 | 用户 ID |
 | `data[].username` | string | 否 | 用户名 |
 | `data[].nickname` | string | 否 | 用户昵称 |
+| `data[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data[].orgIds[]` | integer/int32 | 否 |  |
+| `data[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data[].orgNames[]` | string | 否 |  |
+| `data[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -690,7 +803,14 @@ _无请求体_
     {
       "id": 0,
       "username": "",
-      "nickname": ""
+      "nickname": "",
+      "orgIds": [
+        0
+      ],
+      "orgNames": [
+        ""
+      ],
+      "deleted": true
     }
   ],
   "msg": "请求成功",
@@ -1664,6 +1784,78 @@ _无请求参数_
 {
   "code": 200,
   "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 组织机构选择器按 ID 批量回显
+
+**POST** `/org/selectorInitByIds`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `integer/int32[]` · **必填:** 否
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `[]` | integer/int32 | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+[
+  0
+]
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListOrgDisplayVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListOrgDisplayVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | OrgDisplayVO[] | 否 | 响应数据 |
+| `data[]` | OrgDisplayVO | 否 | 组织机构选择器回显视图对象 |
+| `data[].id` | integer/int32 | 否 | 组织 ID |
+| `data[].name` | string | 否 | 机构名称 |
+| `data[].parentId` | integer/int32 | 否 | 父级机构 ID |
+| `data[].fullPath` | string | 否 | 机构完整路径（以 / 分隔） |
+| `data[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 0,
+      "name": "",
+      "parentId": 0,
+      "fullPath": "",
+      "deleted": true
+    }
+  ],
   "msg": "请求成功",
   "timestamp": 0
 }

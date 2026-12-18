@@ -19,6 +19,11 @@ import { MultiSelectControl } from "./MultiSelectControl";
 import DateRangeControl from "./DateRangeControl";
 import TableControl from "./TableControl";
 import {
+  getCustomFieldMeta,
+  renderCustomFieldControl,
+} from "./custom/registry";
+import type { CustomFieldScene } from "./custom/types";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -30,15 +35,23 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { DynamicFormField, DynamicFormFieldType, DynamicFormOption } from "@/types";
+import type {
+  DynamicFormField,
+  DynamicFormFieldType,
+  DynamicFormOption,
+  FieldTypeDescriptor,
+} from "@/types";
 
-// 字段控件：渲染一个可交互的真实表单控件（预览 + 默认值编辑复用）。
-// value/onChange 受控；disabled 用于只读展示。
+// 字段控件：渲染一个可交互的真实表单控件（预览 + 默认值编辑 + 填报复用）。
+// value/onChange 受控；disabled 用于只读展示；displayValue/formData/scene 供 CUSTOM 组件扩展使用。
 export type FieldControlProps = {
   field: DynamicFormField;
   value: unknown;
   onChange: (v: unknown) => void;
   disabled?: boolean;
+  displayValue?: unknown;
+  formData?: Record<string, unknown>;
+  scene?: CustomFieldScene;
 };
 
 // ---- 清空按钮（统一方案）----
@@ -357,12 +370,24 @@ function TimeControl({ value, onChange, disabled }: FieldControlProps) {
   );
 }
 
+function CustomControl(props: FieldControlProps) {
+  return renderCustomFieldControl({
+    field: props.field,
+    value: props.value,
+    onChange: props.onChange,
+    displayValue: props.displayValue ?? props.field.displayValue,
+    disabled: props.disabled,
+    formData: props.formData,
+    scene: props.scene,
+  });
+}
+
 // ---- 注册表 ----
 
 export type FieldMeta = {
   type: DynamicFormFieldType;
   label: string;
-  group: "基础" | "选择" | "日期时间" | "高级";
+  group: "基础" | "选择" | "日期时间" | "高级" | "自定义";
   // 新建字段时的默认属性。
   defaults: () => Partial<DynamicFormField>;
   Control: (p: FieldControlProps) => ReactNode;
@@ -531,9 +556,30 @@ export const FIELD_REGISTRY: Record<DynamicFormFieldType, FieldMeta> = {
     hasOptions: true,
     hasPlaceholder: true,
   },
+  CUSTOM: {
+    type: "CUSTOM",
+    label: "自定义组件",
+    group: "自定义",
+    defaults: () => ({}),
+    Control: CustomControl,
+  },
 };
 
 export const FIELD_GROUPS: FieldMeta["group"][] = ["基础", "选择", "日期时间", "高级"];
+
+// 获取字段类型展示名称（CUSTOM 字段优先显示后端 descriptor.label 或本地注册表 label）。
+export function getFieldTypeLabel(
+  field: Pick<DynamicFormField, "type" | "customType">,
+  descriptors?: FieldTypeDescriptor[],
+): string {
+  if (field.type === "CUSTOM") {
+    const desc = descriptors?.find(
+      (d) => d.type === "CUSTOM" && d.customType === field.customType,
+    );
+    return desc?.label || getCustomFieldMeta(field.customType)?.label || field.customType || "自定义组件";
+  }
+  return FIELD_REGISTRY[field.type]?.label ?? field.type;
+}
 
 // 新建字段：给 fieldId + 类型默认属性。
 export function createField(type: DynamicFormFieldType, sort: number): DynamicFormField {

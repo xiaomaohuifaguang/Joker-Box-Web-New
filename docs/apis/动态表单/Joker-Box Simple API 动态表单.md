@@ -704,6 +704,7 @@ _无请求参数_
 | `fields[].fieldId` | string | 否 | 前端设计字段标识 |
 | `fields[].title` | string | 否 | 字段标题 |
 | `fields[].type` | string | 否 | 字段类型 |
+| `fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时必填） |
 | `fields[].required` | string | 否 | 必填标识（1 必填 / 0 选填） |
 | `fields[].defaultValue` | unknown | 否 | 默认值 |
 | `fields[].placeholder` | string | 否 | 占位提示 |
@@ -750,6 +751,7 @@ _无请求参数_
 | `groups[].fields[].fieldId` | string | 否 | 前端设计字段标识 |
 | `groups[].fields[].title` | string | 否 | 字段标题 |
 | `groups[].fields[].type` | string | 否 | 字段类型 |
+| `groups[].fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时必填） |
 | `groups[].fields[].required` | string | 否 | 必填标识（1 必填 / 0 选填） |
 | `groups[].fields[].defaultValue` | unknown | 否 | 默认值 |
 | `groups[].fields[].placeholder` | string | 否 | 占位提示 |
@@ -817,6 +819,7 @@ _无请求参数_
       "fieldId": "",
       "title": "",
       "type": "INPUT",
+      "customType": "",
       "required": "",
       "defaultValue": {},
       "placeholder": "",
@@ -869,6 +872,7 @@ _无请求参数_
           "fieldId": "",
           "title": "",
           "type": "INPUT",
+          "customType": "",
           "required": "",
           "defaultValue": {},
           "placeholder": "",
@@ -1206,6 +1210,7 @@ _无请求参数_
 | `data.records[].fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.records[].fields[].title` | string | 否 | 字段标题 |
 | `data.records[].fields[].type` | string | 否 | 字段类型 |
+| `data.records[].fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.records[].fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.records[].fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.records[].fields[].placeholder` | string | 否 | 占位提示 |
@@ -1242,6 +1247,8 @@ _无请求参数_
 | `data.records[].fields[].visible` | boolean | 否 | 是否可见 |
 | `data.records[].fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.records[].fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.records[].fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.records[].fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.records[].groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
 | `data.records[].groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
 | `data.records[].groups[].id` | string | 否 | 分组 ID |
@@ -1256,6 +1263,7 @@ _无请求参数_
 | `data.records[].groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
 | `data.records[].groups[].fields[].title` | string (截断) | 否 | 字段标题 |
 | `data.records[].groups[].fields[].type` | string (截断) | 否 | 字段类型 |
+| `data.records[].groups[].fields[].customType` | string (截断) | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.records[].groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.records[].groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
 | `data.records[].groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
@@ -1274,6 +1282,8 @@ _无请求参数_
 | `data.records[].groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
 | `data.records[].groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
 | `data.records[].groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
+| `data.records[].groups[].fields[].displayValue` | unknown (截断) | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.records[].groups[].fields[].displaySummary` | string (截断) | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.records[].linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
 | `data.records[].linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
 | `data.records[].linkageRules[].id` | string | 否 | 规则 ID |
@@ -1328,6 +1338,7 @@ _无请求参数_
             "groupId": "",
             "title": "",
             "type": "INPUT",
+            "customType": "",
             "required": "",
             "defaultValue": {},
             "placeholder": "",
@@ -1368,7 +1379,9 @@ _无请求参数_
             "props": {},
             "visible": true,
             "permission": "",
-            "value": {}
+            "value": {},
+            "displayValue": {},
+            "displaySummary": ""
           }
         ],
         "groups": [
@@ -1385,6 +1398,7 @@ _无请求参数_
                 "groupId": "",
                 "title": "",
                 "type": "INPUT",
+                "customType": "",
                 "required": "",
                 "defaultValue": {},
                 "placeholder": "",
@@ -1425,7 +1439,9 @@ _无请求参数_
                 "props": {},
                 "visible": true,
                 "permission": "",
-                "value": {}
+                "value": {},
+                "displayValue": {},
+                "displaySummary": ""
               }
             ]
           }
@@ -1619,6 +1635,76 @@ _无请求体_
 
 ---
 
+## 执行自定义组件字段通用后端动作
+
+**POST** `/dynamicForm/custom/action`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `CustomFieldActionDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `customType` | string | 是 | 自定义字段二级类型编码 |
+| `action` | string | 是 | 动作标识 |
+| `params` | object | 否 | 动作业务参数 |
+| `params.*` | unknown | 否 |  |
+| `formId` | string | 否 | 所属动态表单 ID（可选） |
+| `fieldId` | string | 否 | 所属字段 fieldId（可选） |
+| `formData` | object | 否 | 当前表单值上下文快照（可选） |
+| `formData.*` | unknown | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "action": "a",
+  "customType": "a",
+  "params": {},
+  "formId": "",
+  "fieldId": "",
+  "formData": {}
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultObject |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultObject`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 新增动态表单草稿
 
 **POST** `/dynamicForm/add`
@@ -1640,6 +1726,7 @@ _无请求参数_
 | `fields[].fieldId` | string | 否 | 前端设计字段标识 |
 | `fields[].title` | string | 否 | 字段标题 |
 | `fields[].type` | string | 否 | 字段类型 |
+| `fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时必填） |
 | `fields[].required` | string | 否 | 必填标识（1 必填 / 0 选填） |
 | `fields[].defaultValue` | unknown | 否 | 默认值 |
 | `fields[].placeholder` | string | 否 | 占位提示 |
@@ -1686,6 +1773,7 @@ _无请求参数_
 | `groups[].fields[].fieldId` | string | 否 | 前端设计字段标识 |
 | `groups[].fields[].title` | string | 否 | 字段标题 |
 | `groups[].fields[].type` | string | 否 | 字段类型 |
+| `groups[].fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时必填） |
 | `groups[].fields[].required` | string | 否 | 必填标识（1 必填 / 0 选填） |
 | `groups[].fields[].defaultValue` | unknown | 否 | 默认值 |
 | `groups[].fields[].placeholder` | string | 否 | 占位提示 |
@@ -1752,6 +1840,7 @@ _无请求参数_
       "fieldId": "",
       "title": "",
       "type": "INPUT",
+      "customType": "",
       "required": "",
       "defaultValue": {},
       "placeholder": "",
@@ -1804,6 +1893,7 @@ _无请求参数_
           "fieldId": "",
           "title": "",
           "type": "INPUT",
+          "customType": "",
           "required": "",
           "defaultValue": {},
           "placeholder": "",
@@ -2032,6 +2122,7 @@ _无请求体_
 | `data.fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.fields[].title` | string | 否 | 字段标题 |
 | `data.fields[].type` | string | 否 | 字段类型 |
+| `data.fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.fields[].placeholder` | string | 否 | 占位提示 |
@@ -2069,6 +2160,8 @@ _无请求体_
 | `data.fields[].visible` | boolean | 否 | 是否可见 |
 | `data.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
 | `data.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
 | `data.groups[].id` | string | 否 | 分组 ID |
@@ -2083,6 +2176,7 @@ _无请求体_
 | `data.groups[].fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.groups[].fields[].title` | string | 否 | 字段标题 |
 | `data.groups[].fields[].type` | string | 否 | 字段类型 |
+| `data.groups[].fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.groups[].fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.groups[].fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.groups[].fields[].placeholder` | string | 否 | 占位提示 |
@@ -2119,6 +2213,8 @@ _无请求体_
 | `data.groups[].fields[].visible` | boolean | 否 | 是否可见 |
 | `data.groups[].fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.groups[].fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.groups[].fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.groups[].fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
 | `data.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
 | `data.linkageRules[].id` | string | 否 | 规则 ID |
@@ -2168,6 +2264,7 @@ _无请求体_
         "groupId": "",
         "title": "",
         "type": "INPUT",
+        "customType": "",
         "required": "",
         "defaultValue": {},
         "placeholder": "",
@@ -2208,7 +2305,9 @@ _无请求体_
         "props": {},
         "visible": true,
         "permission": "",
-        "value": {}
+        "value": {},
+        "displayValue": {},
+        "displaySummary": ""
       }
     ],
     "groups": [
@@ -2225,6 +2324,7 @@ _无请求体_
             "groupId": "",
             "title": "",
             "type": "INPUT",
+            "customType": "",
             "required": "",
             "defaultValue": {},
             "placeholder": "",
@@ -2265,7 +2365,9 @@ _无请求体_
             "props": {},
             "visible": true,
             "permission": "",
-            "value": {}
+            "value": {},
+            "displayValue": {},
+            "displaySummary": ""
           }
         ]
       }
@@ -2303,7 +2405,7 @@ _无请求体_
 
 ---
 
-## 查询动态表单详情（支持按版本号查看历史快照）
+## 查询动态表单详情（支持按版本号查看历史快照及可选解析动态默认值）
 
 **GET** `/dynamicForm/info`
 
@@ -2313,6 +2415,7 @@ _无请求体_
 | --- | --- | --- | --- | --- |
 | `id` | query | string | 是 | 表单 ID |
 | `version` | query | string | 否 | 版本号（已发布表单留空时默认取当前线上版本；草稿/已停用留空默认取 DRAFT） |
+| `resolveDefault` | query | boolean | 否 | 是否解析动态默认值并水合默认展示信息（设计态默认 false，填报态传 true） |
 
 #### 请求参数 `id`
 
@@ -2332,6 +2435,16 @@ a
 
 ```
 
+```
+
+#### 请求参数 `resolveDefault`
+
+**类型:** `boolean`
+
+##### 请求示例
+
+```
+false
 ```
 
 ### 请求体
@@ -2368,6 +2481,7 @@ _无请求体_
 | `data.fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.fields[].title` | string | 否 | 字段标题 |
 | `data.fields[].type` | string | 否 | 字段类型 |
+| `data.fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.fields[].placeholder` | string | 否 | 占位提示 |
@@ -2405,6 +2519,8 @@ _无请求体_
 | `data.fields[].visible` | boolean | 否 | 是否可见 |
 | `data.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
 | `data.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
 | `data.groups[].id` | string | 否 | 分组 ID |
@@ -2419,6 +2535,7 @@ _无请求体_
 | `data.groups[].fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.groups[].fields[].title` | string | 否 | 字段标题 |
 | `data.groups[].fields[].type` | string | 否 | 字段类型 |
+| `data.groups[].fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.groups[].fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.groups[].fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.groups[].fields[].placeholder` | string | 否 | 占位提示 |
@@ -2455,6 +2572,8 @@ _无请求体_
 | `data.groups[].fields[].visible` | boolean | 否 | 是否可见 |
 | `data.groups[].fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.groups[].fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.groups[].fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.groups[].fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
 | `data.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
 | `data.linkageRules[].id` | string | 否 | 规则 ID |
@@ -2504,6 +2623,7 @@ _无请求体_
         "groupId": "",
         "title": "",
         "type": "INPUT",
+        "customType": "",
         "required": "",
         "defaultValue": {},
         "placeholder": "",
@@ -2544,7 +2664,9 @@ _无请求体_
         "props": {},
         "visible": true,
         "permission": "",
-        "value": {}
+        "value": {},
+        "displayValue": {},
+        "displaySummary": ""
       }
     ],
     "groups": [
@@ -2561,6 +2683,7 @@ _无请求体_
             "groupId": "",
             "title": "",
             "type": "INPUT",
+            "customType": "",
             "required": "",
             "defaultValue": {},
             "placeholder": "",
@@ -2601,7 +2724,9 @@ _无请求体_
             "props": {},
             "visible": true,
             "permission": "",
-            "value": {}
+            "value": {},
+            "displayValue": {},
+            "displaySummary": ""
           }
         ]
       }
@@ -2632,6 +2757,87 @@ _无请求体_
     ],
     "formInstanceId": ""
   },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 查询动态表单全部字段类型元数据（含基础字段与已注册自定义组件）
+
+**GET** `/dynamicForm/fieldTypes`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListFieldTypeDescriptor |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListFieldTypeDescriptor`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | FieldTypeDescriptor[] | 否 | 响应数据 |
+| `data[]` | FieldTypeDescriptor | 否 | 动态表单字段类型元数据 |
+| `data[].type` | string | 否 | 一级字段类型枚举 |
+| `data[].customType` | string | 否 | 自定义字段二级类型编码（基础字段为 null） |
+| `data[].category` | string | 否 | 分类：BASIC / CUSTOM |
+| `data[].label` | string | 否 | 字段中文名称 |
+| `data[].defaultProps` | object | 否 | 默认扩展配置 props |
+| `data[].defaultProps.*` | unknown | 否 |  |
+| `data[].supportedLinkageActions` | string[] | 否 | 作为联动目标字段时支持的动作类型 |
+| `data[].supportedLinkageActions[]` | string | 否 |  |
+| `data[].comparableDimensions` | ComparableDimension[] | 否 | 可参与联动与网关条件比较的维度列表 |
+| `data[].comparableDimensions[]` | ComparableDimension | 否 | 字段可比较维度描述 |
+| `data[].comparableDimensions[].subKey` | string | 否 | 子维度键（空串表示整体） |
+| `data[].comparableDimensions[].label` | string | 否 | 维度标签 |
+| `data[].comparableDimensions[].valueType` | string | 否 | 维度值类型 |
+| `data[].comparableDimensions[].operators` | string[] | 否 | 支持的运算符列表 |
+| `data[].comparableDimensions[].operators[]` | string | 否 |  |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "type": "INPUT",
+      "customType": "",
+      "category": "",
+      "label": "",
+      "defaultProps": {},
+      "supportedLinkageActions": [
+        "SHOW"
+      ],
+      "comparableDimensions": [
+        {
+          "subKey": "",
+          "label": "",
+          "valueType": "STRING",
+          "operators": [
+            ""
+          ]
+        }
+      ]
+    }
+  ],
   "msg": "请求成功",
   "timestamp": 0
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Braces } from "lucide-react";
 import {
@@ -11,11 +11,82 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { useUser } from "@/hooks/useUser";
+import { filterUserOrgIdsForDefault, useOrgTreeIndex, type OrgTreeIndex } from "@/lib/org-tree";
+import type {
+  DynamicFormField,
+  OrgSelectorProps,
+  OrgUserSelectorProps,
+  User,
+  UserSelectorProps,
+} from "@/types";
 import type { DesignerState } from "./designer-state";
 import {
   DynamicFormRenderer,
   type DynamicFormRendererHandle,
 } from "./DynamicFormRenderer";
+
+// 设计器本地预览：按定稿 4.2~4.4 规则基于当前登录用户模拟动态默认值。
+function simulateDynamicDefault(
+  field: DynamicFormField,
+  user: User | null,
+  orgIndex: OrgTreeIndex,
+): DynamicFormField {
+  if (field.type !== "CUSTOM" || !user) return field;
+  const userOrgIds = (user.orgs ?? [])
+    .map((o) => o.id)
+    .filter((id): id is number => typeof id === "number");
+
+  if (field.customType === "ORG_SELECTOR") {
+    const p = (field.props ?? {}) as OrgSelectorProps;
+    if (p.defaultValueMode !== "CURRENT_USER_ORG") return field;
+    const filtered = filterUserOrgIdsForDefault(userOrgIds, orgIndex, {
+      rootOrgId: p.rootOrgId,
+      excludeVirtualRoot: p.excludeVirtualRoot,
+    });
+    const resolved =
+      p.multiple === true
+        ? p.maxCount != null && p.maxCount > 0
+          ? filtered.slice(0, p.maxCount)
+          : filtered
+        : filtered.length > 0
+          ? [filtered[0]]
+          : [];
+    return { ...field, defaultValue: resolved };
+  }
+
+  if (field.customType === "USER_SELECTOR") {
+    const p = (field.props ?? {}) as UserSelectorProps;
+    if (p.defaultValueMode !== "CURRENT_USER") return field;
+    return { ...field, defaultValue: user.userId != null ? [user.userId] : [] };
+  }
+
+  if (field.customType === "ORG_USER_SELECTOR") {
+    const p = (field.props ?? {}) as OrgUserSelectorProps;
+    if (p.defaultValueMode !== "CURRENT_USER_AND_ORG") return field;
+    const filtered = filterUserOrgIdsForDefault(userOrgIds, orgIndex, {
+      rootOrgId: p.rootOrgId,
+      excludeVirtualRoot: p.excludeVirtualRoot,
+    });
+    const orgIds =
+      p.orgMultiple === true
+        ? p.orgMaxCount != null && p.orgMaxCount > 0
+          ? filtered.slice(0, p.orgMaxCount)
+          : filtered
+        : filtered.length > 0
+          ? [filtered[0]]
+          : [];
+    const userIds =
+      orgIds.length === 0 && p.validateRelation !== false
+        ? []
+        : user.userId != null
+          ? [user.userId]
+          : [];
+    return { ...field, defaultValue: { orgIds, userIds } };
+  }
+
+  return field;
+}
 
 // 预览：真实控件按 24 栅格渲染（可交互 + 提交校验 + 分组可折叠）。渲染引擎见 DynamicFormRenderer。
 export function FormPreviewDialog({
@@ -27,16 +98,40 @@ export function FormPreviewDialog({
   onClose: () => void;
   state: DesignerState;
 }) {
+  const { user } = useUser();
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dataOpen, setDataOpen] = useState(false);
-  // 「查看数据」弹层里展示的 JSON 文本：点开时快照（避免渲染期读 ref）。
   const [dataJson, setDataJson] = useState("");
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
+  const hasDynamicOrgDefault = useMemo(() => {
+    const all = [...state.fields, ...state.groups.flatMap((g) => g.fields)];
+    return all.some(
+      (f) =>
+        f.type === "CUSTOM" &&
+        (f.props?.defaultValueMode === "CURRENT_USER_ORG" ||
+          f.props?.defaultValueMode === "CURRENT_USER_AND_ORG"),
+    );
+  }, [state.fields, state.groups]);
+
+  const { index: orgIndex } = useOrgTreeIndex(open && hasDynamicOrgDefault);
+
+  const previewFields = useMemo(
+    () => state.fields.map((f) => simulateDynamicDefault(f, user, orgIndex)),
+    [state.fields, user, orgIndex],
+  );
+  const previewGroups = useMemo(
+    () =>
+      state.groups.map((g) => ({
+        ...g,
+        fields: g.fields.map((f) => simulateDynamicDefault(f, user, orgIndex)),
+      })),
+    [state.groups, user, orgIndex],
+  );
+
   function setValue(fieldId: string, v: unknown) {
     setValues((prev) => ({ ...prev, [fieldId]: v }));
-    // 改值即清该字段错误。
     setErrors((prev) => {
       if (!(fieldId in prev)) return prev;
       const next = { ...prev };
@@ -59,7 +154,7 @@ export function FormPreviewDialog({
   function reset() {
     setValues({});
     setErrors({});
-    rendererRef.current?.clearEdgeTriggers(); // 清 VALUE 边沿，reset 后按初始态重新触发
+    rendererRef.current?.clearEdgeTriggers();
   }
 
   function collectData() {
@@ -81,22 +176,23 @@ export function FormPreviewDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-6xl">
+        <DialogContent className="flex min-h-[min(560px,75vh)] max-h-[85vh] flex-col sm:max-w-6xl">
           <DialogHeader>
             <DialogTitle>{state.name || "未命名表单"}</DialogTitle>
           </DialogHeader>
           {state.description && (
             <p className="text-sm text-muted-foreground">{state.description}</p>
           )}
-          <div className="mt-2">
+          <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
             <DynamicFormRenderer
               ref={rendererRef}
-              fields={state.fields}
-              groups={state.groups}
+              fields={previewFields}
+              groups={previewGroups}
               linkageRules={state.linkageRules ?? []}
               values={values}
               errors={errors}
               onChange={setValue}
+              scene="preview"
             />
           </div>
           {[...state.fields, ...state.groups.flatMap((g) => g.fields)].length > 0 && (
@@ -114,7 +210,6 @@ export function FormPreviewDialog({
         </DialogContent>
       </Dialog>
 
-      {/* 查看数据：fieldId -> 当前值 的 JSON 结构。嵌套 Dialog。 */}
       <Dialog open={dataOpen} onOpenChange={setDataOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

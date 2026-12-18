@@ -32,11 +32,11 @@ export function useDynamicFormFill(formId: string | null, version: string | null
     return true;
   }, [formId]);
 
-  // fetch：异步拉 info，setState 全在 await 之后（react-hooks/set-state-in-effect 允许异步回调里 setState）。
+  // fetch：异步拉 info（填报态传 resolveDefault=true 解析动态默认值并水合 displayValue）。
   const fetchInfo = useCallback(async () => {
     const seq = ++loadSeq.current;
     try {
-      const info = await getDynamicFormInfo(formId as string, version || undefined);
+      const info = await getDynamicFormInfo(formId as string, version || undefined, true);
       if (seq !== loadSeq.current) return;
       setForm(info);
       setValues({});

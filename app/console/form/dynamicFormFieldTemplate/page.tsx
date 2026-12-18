@@ -22,22 +22,17 @@ AlertDialogHeader,
 AlertDialogTitle
 } from "@/components/ui/alert-dialog";
 import { DynamicFormFieldTemplateFormDialog } from "./_components/DynamicFormFieldTemplateFormDialog";
-import { FIELD_REGISTRY } from "@/app/console/form/dynamicForm-manager/_components/fields/registry";
-import type { DynamicFormField } from "@/types";
+import { getFieldTypeLabel } from "@/app/console/form/dynamicForm-manager/_components/fields/registry";
+import { parseFieldTemplate } from "@/app/console/form/fieldTemplate";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
 // fieldTemplate 列展示：解析序列化的 DynamicFormField -> 「类型label · 字段标题」，失败显「-」。
 function fieldTemplateSummary(raw?: string): string {
-    if (!raw) return "-";
-    try {
-        const f = JSON.parse(raw) as DynamicFormField;
-        const label = FIELD_REGISTRY[f.type]?.label;
-        if (!label) return "-";
-        return f.title ? `${label} · ${f.title}` : label;
-    } catch {
-        return "-";
-    }
+    const f = parseFieldTemplate(raw);
+    if (!f) return "-";
+    const label = getFieldTypeLabel(f);
+    return f.title ? `${label} · ${f.title}` : label;
 }
 
 

@@ -4,7 +4,11 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -12,63 +16,92 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
 } from "@/components/ui/select";
+import {
+  getFieldDimensions,
+  getFieldSupportedActions,
+  useDynamicFormFieldTypes,
+} from "@/hooks/useDynamicFormFieldTypes";
 import type {
+  ComparableDimension,
   DynamicFormField,
   DynamicFormLinkageActionType,
   DynamicFormLinkageCondition,
   DynamicFormLinkageNode,
   DynamicFormLinkageRule,
   DynamicFormOption,
+  FieldTypeDescriptor,
 } from "@/types";
 import { FIELD_REGISTRY, createField } from "./fields/registry";
+import { OrgPicker } from "./fields/custom/OrgPicker";
+import { UserPicker } from "./fields/custom/UserPicker";
+import { toNumberArray } from "./fields/custom/OrgSelectorControl";
+import { joinFieldPath, splitFieldPath } from "./linkage";
 import { OptionsEditor } from "./OptionsEditor";
 
 // 规则编辑器（宽弹窗）：条件区（递归条件树 AND/OR 可嵌套子组）+ 动作区（目标 + 动作 + 参数）。
-// 条件值输入按触发字段类型渲染对应控件；操作符按类型过滤。
-// OPTION 动作 = 勾选目标字段已配选项中命中时可见的子集（actionValue = string[]，不可增删改选项）。
+// 支持 CUSTOM 字段子维度两级选择（字段 -> 维度）与部门/人员选择器作为条件目标值。
 
 export const ACTION_LABEL: Record<DynamicFormLinkageActionType, string> = {
-  SHOW: "显示", HIDE: "隐藏", REQUIRED: "设为必填", OPTION: "设置选项",
-  VALUE: "设置值", DISABLED: "禁用", ENABLED: "启用",
-  SET_PATTERN: "设置正则", SET_SPAN: "设置宽度",
+  SHOW: "显示",
+  HIDE: "隐藏",
+  REQUIRED: "设为必填",
+  OPTION: "设置选项",
+  VALUE: "设置值",
+  DISABLED: "禁用",
+  ENABLED: "启用",
+  SET_PATTERN: "设置正则",
+  SET_SPAN: "设置宽度",
 };
 
 export const COND_LABEL: Record<DynamicFormLinkageCondition, string> = {
-  EQ: "等于", NE: "不等于", GT: "大于", LT: "小于", GE: "大于等于", LE: "小于等于",
-  IN: "包含于", NOT_IN: "不包含于", EMPTY: "为空", NOT_EMPTY: "非空", REGEX: "正则匹配",
+  EQ: "等于",
+  NE: "不等于",
+  GT: "大于",
+  LT: "小于",
+  GE: "大于等于",
+  LE: "小于等于",
+  IN: "包含于",
+  NOT_IN: "不包含于",
+  UNDER_ORG: "属于部门（含下级）",
+  NOT_UNDER_ORG: "不属于部门（含下级）",
+  CONTAINS_ALL: "包含全部",
+  EMPTY: "为空",
+  NOT_EMPTY: "非空",
+  REGEX: "正则匹配",
 };
 
 const NO_VALUE_CONDS: DynamicFormLinkageCondition[] = ["EMPTY", "NOT_EMPTY"];
+const SINGLE_ID_CONDS: DynamicFormLinkageCondition[] = ["EQ", "NE"];
+const WHOLE_DIM_SENTINEL = "__whole__";
 
-// 动作是否需要参数。
 export function actionNeedsValue(at: DynamicFormLinkageActionType): boolean {
   return at === "OPTION" || at === "VALUE" || at === "SET_PATTERN" || at === "SET_SPAN";
 }
 
-// 按字段类型给可用操作符。
-function conditionsOf(field?: DynamicFormField): DynamicFormLinkageCondition[] {
-  if (!field) return ["EQ", "NE", "EMPTY", "NOT_EMPTY"];
-  const t = field.type;
-  if (t === "NUMBER" || t === "SLIDER" || t === "RATE") {
-    return ["EQ", "NE", "GT", "LT", "GE", "LE", "EMPTY", "NOT_EMPTY"];
-  }
-  if (t === "SELECT" || t === "MULTISELECT" || t === "RADIO" || t === "CHECKBOX" || t === "CASCADER" || t === "MULTICASCADER") {
-    return ["EQ", "NE", "IN", "NOT_IN", "EMPTY", "NOT_EMPTY"];
-  }
-  // 表格/日期范围值为数组，EQ/IN 意义不明，「是否填写」最实用。
-  if (t === "TABLE" || t === "DATERANGE") return ["EMPTY", "NOT_EMPTY"];
-  return ["EQ", "NE", "REGEX", "EMPTY", "NOT_EMPTY"]; // 文本/日期/时间等
+function defaultDimensionOf(dims: ComparableDimension[]): ComparableDimension | undefined {
+  // 多维度字段（如 ORG_USER_SELECTOR）默认选首个业务子维度（orgIds），比「整体值」更常用。
+  return dims.find((d) => d.subKey !== "") ?? dims[0];
 }
 
-// 递归收集条件树里的全部 CONDITION 节点（自引用校验用）。
 function collectConds(node: DynamicFormLinkageNode): DynamicFormLinkageNode[] {
   if (node.nodeType === "CONDITION") return [node];
   return (node.children ?? []).flatMap(collectConds);
 }
 
-// 建 value->label 映射（字段 options 含级联子级），规则摘要尽量显 label 而非 value。
+// 规则摘要用实体名称映射（部门/人员 ID -> 展示名）。
+export interface RuleSummaryEntityLabels {
+  orgs?: Record<number, string>;
+  users?: Record<number, string>;
+}
+
 function buildLabelMap(fields: DynamicFormField[]): Map<string, string> {
   const map = new Map<string, string>();
   const walk = (opts?: DynamicFormOption[]) => {
@@ -81,38 +114,87 @@ function buildLabelMap(fields: DynamicFormField[]): Map<string, string> {
   return map;
 }
 
-// 值转可读文本：能映射到选项 label 用 label，否则原样。
-function valLabel(v: unknown, labels: Map<string, string>): string {
+function formatIdValue(
+  v: unknown,
+  entityMap: Record<number, string> | undefined,
+  prefix: string,
+): string {
+  const ids = toNumberArray(v);
+  if (ids.length === 0) return "";
+  const names = ids.map((id) => entityMap?.[id] ?? `${prefix}#${id}`);
+  return ids.length > 1 || Array.isArray(v) ? `[${names.join("、")}]` : names[0];
+}
+
+function valLabel(
+  v: unknown,
+  labels: Map<string, string>,
+  valueType?: string,
+  entityLabels?: RuleSummaryEntityLabels,
+): string {
+  if (valueType === "ORG_ID_LIST") return formatIdValue(v, entityLabels?.orgs, "部门");
+  if (valueType === "USER_ID_LIST") return formatIdValue(v, entityLabels?.users, "用户");
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const obj = v as Record<string, unknown>;
+    if ("orgIds" in obj || "userIds" in obj) {
+      const o = formatIdValue(obj.orgIds, entityLabels?.orgs, "部门");
+      const u = formatIdValue(obj.userIds, entityLabels?.users, "用户");
+      return [o, u].filter(Boolean).join(" · ") || "{}";
+    }
+    return JSON.stringify(v);
+  }
   if (typeof v === "string") return labels.get(v) ?? v;
   if (Array.isArray(v)) return `[${v.map((x) => valLabel(x, labels)).join(",")}]`;
-  if (typeof v === "object" && v) return JSON.stringify(v);
   return String(v ?? "");
 }
 
-// 单条件摘要文本。
-function condText(c: DynamicFormLinkageNode, fields: DynamicFormField[], labels: Map<string, string>): string {
-  const title = fieldTitleOf(fields, c.triggerFieldId);
-  return `${title} ${COND_LABEL[c.triggerCondition ?? "EQ"]}${
-    NO_VALUE_CONDS.includes(c.triggerCondition ?? "EQ") ? "" : ` ${valLabel(c.triggerValue, labels)}`
+function fieldPathTitleOf(
+  fields: DynamicFormField[],
+  fieldPath: string | undefined,
+  descriptors: FieldTypeDescriptor[],
+): { title: string; valueType?: string } {
+  const { rootFieldId, subKey } = splitFieldPath(fieldPath);
+  const f = fields.find((x) => x.fieldId === rootFieldId);
+  const baseTitle = f?.title ?? rootFieldId ?? "";
+  if (!f) return { title: baseTitle };
+  const dims = getFieldDimensions(f, descriptors);
+  const dim = dims.find((d) => d.subKey === subKey) ?? dims[0];
+  const title = subKey && dim ? `${baseTitle} · ${dim.label}` : baseTitle;
+  return { title, valueType: dim?.valueType };
+}
+
+function condText(
+  c: DynamicFormLinkageNode,
+  fields: DynamicFormField[],
+  labels: Map<string, string>,
+  descriptors: FieldTypeDescriptor[],
+  entityLabels?: RuleSummaryEntityLabels,
+): string {
+  const { title, valueType } = fieldPathTitleOf(fields, c.triggerFieldId, descriptors);
+  const cond = c.triggerCondition ?? "EQ";
+  return `${title} ${COND_LABEL[cond] ?? cond}${
+    NO_VALUE_CONDS.includes(cond) ? "" : ` ${valLabel(c.triggerValue, labels, valueType, entityLabels)}`
   }`;
 }
 
-// 递归求条件树摘要：AND/OR 组用各自连接符 join，子组加括号（与 evalNode 求值结构一致）。
-function groupSummary(node: DynamicFormLinkageNode, fields: DynamicFormField[], labels: Map<string, string>): string {
-  if (node.nodeType === "CONDITION") return condText(node, fields, labels);
+function groupSummary(
+  node: DynamicFormLinkageNode,
+  fields: DynamicFormField[],
+  labels: Map<string, string>,
+  descriptors: FieldTypeDescriptor[],
+  entityLabels?: RuleSummaryEntityLabels,
+): string {
+  if (node.nodeType === "CONDITION") {
+    return condText(node, fields, labels, descriptors, entityLabels);
+  }
   const children = node.children ?? [];
   if (children.length === 0) return "总是";
   const sep = node.nodeType === "OR" ? " 或 " : " 且 ";
-  const inner = children.map((c) => groupSummary(c, fields, labels)).join(sep);
-  // 根组不加括号；嵌套子组加括号以区分优先级。
+  const inner = children
+    .map((c) => groupSummary(c, fields, labels, descriptors, entityLabels))
+    .join(sep);
   return `(${inner})`;
 }
 
-function fieldTitleOf(fields: DynamicFormField[], fieldId?: string): string {
-  return fields.find((f) => f.fieldId === fieldId)?.title ?? fieldId ?? "";
-}
-
-// OPTION 摘要：列出 actionValue 树里 visible!==false 的选项 label（命中后要显示的项）。
 function optionSummary(actionValue: unknown): string {
   if (!Array.isArray(actionValue)) return "";
   const shown: string[] = [];
@@ -126,45 +208,73 @@ function optionSummary(actionValue: unknown): string {
   return shown.length ? ` [${shown.join(",")}]` : "（全部隐藏）";
 }
 
-// 人类可读规则摘要（规则卡片用）。值尽量显 label。
+// 人类可读规则摘要（规则卡片用）。支持子维度名称与部门/人员实体名翻译。
 export function ruleSummary(
   rule: DynamicFormLinkageRule,
   fields: DynamicFormField[],
+  descriptors: FieldTypeDescriptor[] = [],
+  entityLabels?: RuleSummaryEntityLabels,
 ): string {
   const labels = buildLabelMap(fields);
-  const target = fieldTitleOf(fields, rule.targetFieldId);
+  const targetField = fields.find((f) => f.fieldId === rule.targetFieldId);
+  const target = targetField?.title ?? rule.targetFieldId ?? "";
   const root = rule.conditionTree?.[0];
   const text = !root
     ? "总是"
     : (() => {
-        const raw = groupSummary(root, fields, labels);
+        const raw = groupSummary(root, fields, labels, descriptors, entityLabels);
         return raw.startsWith("(") && raw.endsWith(")") ? raw.slice(1, -1) : raw;
       })();
-  // 动作值：OPTION 显可见项 label；其他需要值的显 label 化值。
   let val = "";
-  if (rule.actionType === "OPTION") val = optionSummary(rule.actionValue);
-  else if (actionNeedsValue(rule.actionType)) val = ` ${valLabel(rule.actionValue, labels)}`;
+  if (rule.actionType === "OPTION") {
+    val = optionSummary(rule.actionValue);
+  } else if (actionNeedsValue(rule.actionType)) {
+    const targetVt =
+      targetField?.type === "CUSTOM"
+        ? targetField.customType === "ORG_SELECTOR"
+          ? "ORG_ID_LIST"
+          : targetField.customType === "USER_SELECTOR"
+            ? "USER_ID_LIST"
+            : undefined
+        : undefined;
+    val = ` ${valLabel(rule.actionValue, labels, targetVt, entityLabels)}`;
+  }
   return `若 ${text} → ${ACTION_LABEL[rule.actionType]} ${target}${val}`;
 }
 
-function newCondition(fields: DynamicFormField[]): DynamicFormLinkageNode {
-  return { nodeType: "CONDITION", triggerFieldId: fields[0]?.fieldId, triggerCondition: "EQ", triggerValue: "" };
+function newCondition(
+  fields: DynamicFormField[],
+  descriptors: FieldTypeDescriptor[],
+): DynamicFormLinkageNode {
+  const first = fields[0];
+  if (!first) return { nodeType: "CONDITION", triggerCondition: "EQ", triggerValue: "" };
+  const dims = getFieldDimensions(first, descriptors);
+  const dim = defaultDimensionOf(dims);
+  const op = dim?.operators[0] ?? "EQ";
+  return {
+    nodeType: "CONDITION",
+    triggerFieldId: joinFieldPath(first.fieldId, dim?.subKey),
+    triggerCondition: op,
+    triggerValue: NO_VALUE_CONDS.includes(op) ? undefined : "",
+  };
 }
 
 function newGroup(): DynamicFormLinkageNode {
   return { nodeType: "AND", children: [] };
 }
 
-// 字段的一个分组（条件/目标字段下拉按「未分组/各分组」分组展示用；选值仍是单个 fieldId）。
 export interface LinkageFieldGroup {
   key: string;
   title: string;
   fields: DynamicFormField[];
 }
 
-// 分组字段下拉：按「未分组/各分组」分节展示（SelectGroup/SelectLabel），选值=单个 fieldId。
 function GroupedFieldSelect({
-  groups, value, placeholder, triggerClassName, onChange,
+  groups,
+  value,
+  placeholder,
+  triggerClassName,
+  onChange,
 }: {
   groups: LinkageFieldGroup[];
   value: string | undefined;
@@ -182,7 +292,9 @@ function GroupedFieldSelect({
           <SelectGroup key={g.key}>
             <SelectLabel>{g.title}</SelectLabel>
             {g.fields.map((f) => (
-              <SelectItem key={f.fieldId} value={f.fieldId}>{f.title}</SelectItem>
+              <SelectItem key={f.fieldId} value={f.fieldId}>
+                {f.title}
+              </SelectItem>
             ))}
           </SelectGroup>
         ))}
@@ -211,13 +323,13 @@ export function LinkageRuleEditor({
 }: {
   open: boolean;
   onClose: () => void;
-  fields: DynamicFormField[]; // 拍平字段（查字段定义/摘要/校验用）
-  fieldGroups: LinkageFieldGroup[]; // 带组字段（条件/目标字段下拉分组展示用）
+  fields: DynamicFormField[];
+  fieldGroups: LinkageFieldGroup[];
   initial: { index: number; rule: DynamicFormLinkageRule } | null;
   onSave: (index: number | null, rule: DynamicFormLinkageRule) => void;
 }) {
+  const { descriptors } = useDynamicFormFieldTypes(open);
   const [rule, setRule] = useState<DynamicFormLinkageRule>(() => initial?.rule ?? emptyRule());
-  // 打开（或换编辑目标）时重置表单：render 期守卫块替代 effect 同步 setState（react-hooks/set-state-in-effect）。
   const openKey = open ? (initial ? `edit:${initial.index}` : "new") : null;
   const [prevOpenKey, setPrevOpenKey] = useState<string | null>(openKey);
   if (openKey !== prevOpenKey) {
@@ -229,16 +341,19 @@ export function LinkageRuleEditor({
 
   const root = rule.conditionTree?.[0] ?? { nodeType: "AND" as const, children: [] };
   const targetField = fieldOf(rule.targetFieldId);
+  const availActions = getFieldSupportedActions(targetField, descriptors);
 
   function save() {
     if (!rule.targetFieldId) return;
-    // 自引用校验：目标字段不能同时是任一条件的触发字段（含嵌套子组）。
-    const triggerIds = new Set(
+    // 自引用校验：按 rootFieldId 匹配（兼容 fieldId.subKey 路径）。
+    const triggerRootIds = new Set(
       (rule.conditionTree ?? []).flatMap((n) =>
-        collectConds(n).map((c) => c.triggerFieldId).filter((x): x is string => Boolean(x)),
+        collectConds(n)
+          .map((c) => splitFieldPath(c.triggerFieldId).rootFieldId)
+          .filter(Boolean),
       ),
     );
-    if (triggerIds.has(rule.targetFieldId)) {
+    if (triggerRootIds.has(rule.targetFieldId)) {
       toast.error("目标字段不能同时是触发字段（自引用）");
       return;
     }
@@ -263,31 +378,38 @@ export function LinkageRuleEditor({
             />
           </div>
 
-          {/* 条件区（递归条件树，不可变更新向上冒泡） */}
           <div className="rounded-md border p-3">
             <ConditionGroupNode
               node={root}
               fields={fields}
               fieldGroups={fieldGroups}
+              descriptors={descriptors}
               depth={0}
               onChange={(newRoot) => setRule((r) => ({ ...r, conditionTree: [newRoot] }))}
             />
           </div>
 
-          {/* 动作区 */}
           <div className="rounded-md border p-3">
             <div className="mb-2 text-sm font-medium">则执行</div>
             <div className="flex flex-wrap items-center gap-1.5">
               <Select
                 value={rule.actionType}
-                onValueChange={(v) => setRule((r) => ({ ...r, actionType: v as DynamicFormLinkageActionType, actionValue: undefined }))}
+                onValueChange={(v) =>
+                  setRule((r) => ({
+                    ...r,
+                    actionType: v as DynamicFormLinkageActionType,
+                    actionValue: undefined,
+                  }))
+                }
               >
                 <SelectTrigger className="h-8 w-36">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(Object.keys(ACTION_LABEL) as DynamicFormLinkageActionType[]).map((at) => (
-                    <SelectItem key={at} value={at}>{ACTION_LABEL[at]}</SelectItem>
+                  {availActions.map((at) => (
+                    <SelectItem key={at} value={at}>
+                      {ACTION_LABEL[at]}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -296,17 +418,29 @@ export function LinkageRuleEditor({
                 value={rule.targetFieldId}
                 placeholder="目标字段"
                 triggerClassName="h-8 w-44"
-                onChange={(v) => setRule((r) => ({ ...r, targetFieldId: v, actionValue: undefined }))}
+                onChange={(v) => {
+                  const nextField = fieldOf(v);
+                  const nextActions = getFieldSupportedActions(nextField, descriptors);
+                  setRule((r) => ({
+                    ...r,
+                    targetFieldId: v,
+                    actionType: nextActions.includes(r.actionType)
+                      ? r.actionType
+                      : (nextActions[0] ?? "SHOW"),
+                    actionValue: undefined,
+                  }));
+                }}
               />
             </div>
-            {/* 动作参数（按动作类型） */}
+
             {rule.actionType === "SET_PATTERN" && (
               <div className="mt-3 flex flex-col gap-1.5">
                 <Label className="text-xs text-muted-foreground">正则</Label>
                 <Input
                   value={typeof rule.actionValue === "string" ? rule.actionValue : ""}
                   onChange={(e) => setRule((r) => ({ ...r, actionValue: e.target.value }))}
-                  placeholder="^\\d+$" className="font-mono"
+                  placeholder="^\\d+$"
+                  className="font-mono"
                 />
               </div>
             )}
@@ -317,7 +451,9 @@ export function LinkageRuleEditor({
                 </Label>
                 <Slider
                   value={[typeof rule.actionValue === "number" ? rule.actionValue : 24]}
-                  min={1} max={24} step={1}
+                  min={1}
+                  max={24}
+                  step={1}
                   onValueChange={([v]) => setRule((r) => ({ ...r, actionValue: v }))}
                 />
               </div>
@@ -348,23 +484,31 @@ export function LinkageRuleEditor({
         </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>取消</Button>
-          <Button onClick={save} disabled={!rule.targetFieldId}>保存规则</Button>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button onClick={save} disabled={!rule.targetFieldId}>
+            保存规则
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
   );
 }
 
-// 递归条件组（AND/OR 节点）：头部 = 文案 + AND/OR 切换 + （非根）删除本组；
-// 主体 = children（CONDITION 条件行 / AND/OR 递归子组，缩进）；底部 = 添加条件 / 添加子组。
-// 不可变更新：每层 onChange(newNode) 向上冒泡，由根统一 setRule。
 function ConditionGroupNode({
-  node, fields, fieldGroups, depth, onChange, onRemove,
+  node,
+  fields,
+  fieldGroups,
+  descriptors,
+  depth,
+  onChange,
+  onRemove,
 }: {
-  node: DynamicFormLinkageNode; // nodeType 为 AND / OR
-  fields: DynamicFormField[]; // 拍平字段（查字段定义用）
-  fieldGroups: LinkageFieldGroup[]; // 带组字段（条件字段下拉分组展示）
+  node: DynamicFormLinkageNode;
+  fields: DynamicFormField[];
+  fieldGroups: LinkageFieldGroup[];
+  descriptors: FieldTypeDescriptor[];
   depth: number;
   onChange: (n: DynamicFormLinkageNode) => void;
   onRemove?: () => void;
@@ -395,7 +539,9 @@ function ConditionGroupNode({
         </Select>
         {onRemove && (
           <Button
-            type="button" variant="ghost" size="icon"
+            type="button"
+            variant="ghost"
+            size="icon"
             className="h-8 w-8 text-muted-foreground hover:text-destructive"
             onClick={onRemove}
             aria-label="删除本组"
@@ -415,6 +561,7 @@ function ConditionGroupNode({
               node={child}
               fields={fields}
               fieldGroups={fieldGroups}
+              descriptors={descriptors}
               onChange={(n) => patchChild(i, n)}
               onRemove={() => removeChild(i)}
             />
@@ -424,6 +571,7 @@ function ConditionGroupNode({
               node={child}
               fields={fields}
               fieldGroups={fieldGroups}
+              descriptors={descriptors}
               depth={depth + 1}
               onChange={(n) => patchChild(i, n)}
               onRemove={() => removeChild(i)}
@@ -432,13 +580,19 @@ function ConditionGroupNode({
         )}
         <div className="flex gap-2 self-start">
           <Button
-            type="button" variant="outline" size="sm"
-            onClick={() => onChange({ ...node, children: [...children, newCondition(fields)] })}
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              onChange({ ...node, children: [...children, newCondition(fields, descriptors)] })
+            }
           >
             <Plus className="h-3.5 w-3.5" /> 添加条件
           </Button>
           <Button
-            type="button" variant="outline" size="sm"
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => onChange({ ...node, children: [...children, newGroup()] })}
           >
             <Plus className="h-3.5 w-3.5" /> 添加子组
@@ -449,61 +603,118 @@ function ConditionGroupNode({
   );
 }
 
-// 单个条件行：触发字段 + 操作符 + 条件值输入 + 删除。
+// 单个条件行：触发字段（两级：字段 + 可选子维度）+ 操作符 + 条件值输入 + 删除。
 function ConditionRow({
-  node, fields, fieldGroups, onChange, onRemove,
+  node,
+  fields,
+  fieldGroups,
+  descriptors,
+  onChange,
+  onRemove,
 }: {
-  node: DynamicFormLinkageNode; // nodeType 为 CONDITION
-  fields: DynamicFormField[]; // 拍平字段（查字段定义用）
-  fieldGroups: LinkageFieldGroup[]; // 带组字段（字段下拉分组展示）
+  node: DynamicFormLinkageNode;
+  fields: DynamicFormField[];
+  fieldGroups: LinkageFieldGroup[];
+  descriptors: FieldTypeDescriptor[];
   onChange: (n: DynamicFormLinkageNode) => void;
   onRemove: () => void;
 }) {
-  const tf = fields.find((f) => f.fieldId === node.triggerFieldId);
-  const avail = conditionsOf(tf);
-  const noVal = NO_VALUE_CONDS.includes(node.triggerCondition ?? "EQ");
+  const { rootFieldId, subKey } = splitFieldPath(node.triggerFieldId);
+  const tf = fields.find((f) => f.fieldId === rootFieldId);
+  const dims = getFieldDimensions(tf, descriptors);
+  const currentDim = dims.find((d) => d.subKey === subKey) ?? dims[0];
+  const avail = currentDim?.operators ?? ["EQ", "NE", "EMPTY", "NOT_EMPTY"];
+  const curCond = node.triggerCondition ?? avail[0] ?? "EQ";
+  const noVal = NO_VALUE_CONDS.includes(curCond);
+
+  function changeField(nextRootId: string) {
+    const nextField = fields.find((f) => f.fieldId === nextRootId);
+    const nextDims = getFieldDimensions(nextField, descriptors);
+    const nextDim = defaultDimensionOf(nextDims);
+    const nextAvail = nextDim?.operators ?? ["EQ", "NE", "EMPTY", "NOT_EMPTY"];
+    const nextOp = nextAvail.includes(curCond) ? curCond : nextAvail[0];
+    onChange({
+      ...node,
+      triggerFieldId: joinFieldPath(nextRootId, nextDim?.subKey),
+      triggerCondition: nextOp,
+      triggerValue: NO_VALUE_CONDS.includes(nextOp) ? undefined : undefined,
+    });
+  }
+
+  function changeSubKey(rawSub: string) {
+    const nextSub = rawSub === WHOLE_DIM_SENTINEL ? "" : rawSub;
+    const nextDim = dims.find((d) => d.subKey === nextSub) ?? dims[0];
+    const nextAvail = nextDim?.operators ?? ["EMPTY", "NOT_EMPTY"];
+    const nextOp = nextAvail.includes(curCond) ? curCond : nextAvail[0];
+    onChange({
+      ...node,
+      triggerFieldId: joinFieldPath(rootFieldId, nextSub),
+      triggerCondition: nextOp,
+      triggerValue: undefined,
+    });
+  }
+
+  function changeOperator(cd: DynamicFormLinkageCondition) {
+    if (NO_VALUE_CONDS.includes(cd)) {
+      onChange({ ...node, triggerCondition: cd, triggerValue: undefined });
+      return;
+    }
+    const vt = currentDim?.valueType;
+    if (vt === "ORG_ID_LIST" || vt === "USER_ID_LIST") {
+      const ids = toNumberArray(node.triggerValue);
+      const nextVal = SINGLE_ID_CONDS.includes(cd) ? ids[0] : ids;
+      onChange({ ...node, triggerCondition: cd, triggerValue: nextVal });
+      return;
+    }
+    onChange({ ...node, triggerCondition: cd });
+  }
 
   return (
     <div className="flex flex-col gap-1.5 rounded-md border bg-surface p-2">
       <div className="flex flex-wrap items-center gap-1.5">
         <GroupedFieldSelect
           groups={fieldGroups}
-          value={node.triggerFieldId}
+          value={rootFieldId || undefined}
           placeholder="触发字段"
           triggerClassName="h-8 w-40"
-          onChange={(v) => {
-            // 切触发字段：操作符若不在新字段可用列表内则重置为首项，并清空值
-            const nextAvail = conditionsOf(fields.find((f) => f.fieldId === v));
-            const cur = node.triggerCondition ?? "EQ";
-            onChange({
-              ...node,
-              triggerFieldId: v,
-              triggerCondition: nextAvail.includes(cur) ? cur : nextAvail[0],
-              triggerValue: "",
-            });
-          }}
+          onChange={changeField}
         />
+        {dims.length > 1 && (
+          <Select
+            value={currentDim?.subKey ? currentDim.subKey : WHOLE_DIM_SENTINEL}
+            onValueChange={changeSubKey}
+          >
+            <SelectTrigger className="h-8 w-28">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {dims.map((d) => (
+                <SelectItem key={d.subKey || WHOLE_DIM_SENTINEL} value={d.subKey || WHOLE_DIM_SENTINEL}>
+                  {d.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
         <Select
-          value={node.triggerCondition}
-          onValueChange={(v) => {
-            const cd = v as DynamicFormLinkageCondition;
-            // 无值操作符（EMPTY/NOT_EMPTY）清掉残留 triggerValue
-            onChange(NO_VALUE_CONDS.includes(cd)
-              ? { ...node, triggerCondition: cd, triggerValue: undefined }
-              : { ...node, triggerCondition: cd });
-          }}
+          value={curCond}
+          onValueChange={(v) => changeOperator(v as DynamicFormLinkageCondition)}
         >
-          <SelectTrigger className="h-8 w-32">
+          <SelectTrigger className="h-8 w-40">
             <SelectValue />
           </SelectTrigger>
-          <SelectContent>
+          <SelectContent position="popper">
             {avail.map((cd) => (
-              <SelectItem key={cd} value={cd}>{COND_LABEL[cd]}</SelectItem>
+              <SelectItem key={cd} value={cd}>
+                {COND_LABEL[cd] ?? cd}
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
         <Button
-          type="button" variant="ghost" size="icon"
+          type="button"
+          variant="ghost"
+          size="icon"
           className="ml-auto h-8 w-8 text-muted-foreground hover:text-destructive"
           onClick={onRemove}
           aria-label="删除条件"
@@ -511,11 +722,11 @@ function ConditionRow({
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
-      {/* 条件值：复用触发字段真实控件（REGEX 用文本框）。无值操作符不渲染。 */}
       {!noVal && (
         <ConditionValueInput
           field={tf}
-          condition={node.triggerCondition ?? "EQ"}
+          dimension={currentDim}
+          condition={curCond}
           value={node.triggerValue}
           onChange={(v) => onChange({ ...node, triggerValue: v })}
         />
@@ -524,12 +735,10 @@ function ConditionRow({
   );
 }
 
-// OPTION 动作参数：勾选目标字段已配选项中「命中时可见」的子集（actionValue = string[]）。
-// 只勾选、不可增删改选项（选项维护在字段配置里）；级联字段只列根级选项，勾中整枝可见。
-// OPTION 动作编辑器：复用字段配置的选项弹窗，仅能切显隐（visibilityOnly），不可增删改。
-// 打开时若 actionValue 为空，带入目标字段当前 options 全量副本（含已有显隐）；保存即整体替换。
 function OptionVisibilityEditor({
-  field, value, onChange,
+  field,
+  value,
+  onChange,
 }: {
   field?: DynamicFormField;
   value: unknown;
@@ -538,7 +747,6 @@ function OptionVisibilityEditor({
   const [open, setOpen] = useState(false);
   if (!field) return <p className="text-xs text-muted-foreground">先选目标字段</p>;
   const isCascade = field.type === "CASCADER" || field.type === "MULTICASCADER";
-  // 编辑中的选项树：优先用已配的 actionValue（DynamicFormOption[]），否则带入字段当前 options 副本。
   const current: DynamicFormOption[] = Array.isArray(value)
     ? (value as DynamicFormOption[])
     : (field.options ?? []);
@@ -566,17 +774,69 @@ function OptionVisibilityEditor({
   );
 }
 
-// 条件值输入：按触发字段类型 + 操作符渲染。
+// 条件值输入：按维度 valueType + 操作符路由。
 function ConditionValueInput({
-  field, condition, value, onChange,
+  field,
+  dimension,
+  condition,
+  value,
+  onChange,
 }: {
   field?: DynamicFormField;
+  dimension?: ComparableDimension;
   condition: DynamicFormLinkageCondition;
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
   if (!field) return <Input value="" disabled placeholder="先选触发字段" className="h-8 w-40" />;
-  // 选项类（含级联）的 IN/NOT_IN：多选值（标签式多选 / 多选级联），列全部选项。
+
+  // 部门 ID 维度：EQ/NE 单选存 number，其余多选存 number[]（条件态放宽 CURRENT_USER_ORG 限制）。
+  if (dimension?.valueType === "ORG_ID_LIST") {
+    const single = SINGLE_ID_CONDS.includes(condition);
+    const ids = toNumberArray(value);
+    return (
+      <OrgPicker
+        value={single ? ids.slice(0, 1) : ids}
+        onChange={(next) => onChange(single ? next[0] : next)}
+        multiple={!single}
+        checkStrictly
+        rootOrgId={-1}
+        excludeVirtualRoot
+        showFullPath
+        relaxScope
+        placeholder={single ? "选择目标部门" : "选择目标部门（可多选）"}
+      />
+    );
+  }
+
+  // 人员 ID 维度：EQ/NE 单选存 number，其余多选存 number[]（条件态放宽范围限制）。
+  if (dimension?.valueType === "USER_ID_LIST") {
+    const single = SINGLE_ID_CONDS.includes(condition);
+    const ids = toNumberArray(value);
+    return (
+      <UserPicker
+        value={single ? ids.slice(0, 1) : ids}
+        onChange={(next) => onChange(single ? next[0] : next)}
+        multiple={!single}
+        scopeType="ALL"
+        showOrg
+        relaxScope
+        placeholder={single ? "选择目标人员" : "选择目标人员（可多选）"}
+      />
+    );
+  }
+
+  if (dimension?.valueType === "CUSTOM_ANY") {
+    return (
+      <Input
+        value={typeof value === "string" ? value : value == null ? "" : JSON.stringify(value)}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="输入比较值"
+        className="h-8 font-mono"
+      />
+    );
+  }
+
   if (condition === "IN" || condition === "NOT_IN") {
     const opts = field.options ?? [];
     if (field.type === "CASCADER" || field.type === "MULTICASCADER") {
@@ -590,7 +850,7 @@ function ConditionValueInput({
       />
     );
   }
-  // REGEX：正则串，保留文本框（不是字段值）。
+
   if (condition === "REGEX") {
     return (
       <Input
@@ -601,63 +861,70 @@ function ConditionValueInput({
       />
     );
   }
-  // 其余单值操作符（EQ/NE/GT/LT/GE/LE）：复用触发字段的真实控件（同 VALUE 动作）。
+
   return <ConditionFieldControl field={field} value={value} onChange={onChange} />;
 }
 
-// 条件值用触发字段类型的真实控件渲染（借 createField 造临时字段），与 VALUE 动作一致。
-// 列全部选项（含 visible=false）：显隐是预览运行态的事，规则配置需能引用任意选项。
 function ConditionFieldControl({
-  field, value, onChange, multiCascader = false,
+  field,
+  value,
+  onChange,
+  multiCascader = false,
 }: {
   field: DynamicFormField;
   value: unknown;
   onChange: (v: unknown) => void;
-  multiCascader?: boolean; // IN/NOT_IN 级联用多选级联
+  multiCascader?: boolean;
 }) {
   const type = multiCascader && field.type === "CASCADER" ? "MULTICASCADER" : field.type;
   const Control = FIELD_REGISTRY[type].Control;
-  const temp = {
-    ...createField(type, 0),
-    ...field,
-    type,
-    fieldId: field.fieldId,
-    props: { ...field.props, showAllOptions: true },
-  };
+  const temp: DynamicFormField =
+    field.type === "CUSTOM"
+      ? { ...field, props: { ...field.props } }
+      : {
+          ...createField(type, 0),
+          ...field,
+          type,
+          fieldId: field.fieldId,
+          props: { ...field.props, showAllOptions: true },
+        };
   return (
     <div className="min-w-0 flex-1 rounded-md border bg-muted/30 p-2">
-      <Control field={temp} value={value} onChange={onChange} />
+      <Control field={temp} value={value} onChange={onChange} scene="condition" />
     </div>
   );
 }
 
-// VALUE 动作的值输入：用目标字段类型的真实控件（借 createField 造临时字段渲染）。
 function ActionValueControl({
-  field, value, onChange,
+  field,
+  value,
+  onChange,
 }: {
   field: DynamicFormField;
   value: unknown;
   onChange: (v: unknown) => void;
 }) {
   const Control = FIELD_REGISTRY[field.type].Control;
-  // VALUE 赋值列全部选项（含 visible=false）：显隐是预览运行态的事，赋值需能引用任意选项。
-  const temp = {
-    ...createField(field.type, 0),
-    ...field,
-    fieldId: field.fieldId,
-    props: { ...field.props, showAllOptions: true },
-  };
+  const temp: DynamicFormField =
+    field.type === "CUSTOM"
+      ? { ...field, props: { ...field.props } }
+      : {
+          ...createField(field.type, 0),
+          ...field,
+          fieldId: field.fieldId,
+          props: { ...field.props, showAllOptions: true },
+        };
   return (
     <div className="rounded-md border bg-muted/30 p-2">
-      <Control field={temp} value={value} onChange={onChange} />
+      <Control field={temp} value={value} onChange={onChange} scene="design-default" />
     </div>
   );
 }
 
-// 条件「包含于/不包含于」的选项多选：触发框内平铺已选 tag + 点开内联面板 checkbox 多选。
-// 内联绝对定位面板（不 portal）：规则编辑 Dialog 内 Popover portal 会被 react-remove-scroll 挡滚轮。
 function OptionMultiSelect({
-  options, value, onChange,
+  options,
+  value,
+  onChange,
 }: {
   options: DynamicFormOption[];
   value: string[];
