@@ -1,5 +1,12 @@
 import { api } from "@/lib/api";
-import type { Page, SelectorUser, UserOrgItem, UserRecord, UserRole } from "@/types";
+import type {
+  Page,
+  SelectorUser,
+  UserOrgItem,
+  UserRecord,
+  UserRole,
+  UserScopeSelectorParam,
+} from "@/types";
 
 // 用户管理接口（/user/*）。区别于 lib/api/auth.ts 的当前登录用户接口（/auth/*）。
 
@@ -87,10 +94,21 @@ export async function selectorUserWithInfo(search?: string): Promise<SelectorUse
   return data ?? [];
 }
 
-// 动态人员选择器初始化（按已存 ids 拉回展示名）：POST /user/selectorInitByIds，body List<Integer>。
+// 动态人员选择器初始化（按已存 ids 拉回展示名及所属部门）：POST /user/selectorInitByIds，body List<Integer>。
 export async function selectorInitByIds(ids: number[]): Promise<SelectorUser[]> {
+  if (ids.length === 0) return [];
   const { data } = await api.post<SelectorUser[]>("/user/selectorInitByIds", {
     body: ids,
+  });
+  return data ?? [];
+}
+
+// 按部门/角色/关键字范围筛选人员选择器：POST /user/selectorByScope，body UserScopeSelectorParam。
+export async function selectorUserByScope(
+  params: UserScopeSelectorParam,
+): Promise<SelectorUser[]> {
+  const { data } = await api.post<SelectorUser[]>("/user/selectorByScope", {
+    body: params,
   });
   return data ?? [];
 }

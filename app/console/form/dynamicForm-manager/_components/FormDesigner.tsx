@@ -22,9 +22,11 @@ import type {
   DynamicFormFieldGroupTemplate,
   DynamicFormFieldType,
   DynamicFormPublishedVersion,
+  FieldTypeDescriptor,
 } from "@/types";
 import { useDesignerState, toPayload, stateFromForm, UNGROUPED_ID, groupKey } from "./designer-state";
 import { createField } from "./fields/registry";
+import { createCustomField } from "./fields/custom/registry";
 import { groupFromTemplate } from "@/app/console/form/fieldTemplate";
 import { FieldPalette } from "./FieldPalette";
 import { FormCanvas } from "./FormCanvas";
@@ -152,8 +154,16 @@ export function FormDesigner({
     type: DynamicFormFieldType,
     containerId: string,
     newGroupName?: string,
+    custom?: { customType: string; descriptor?: FieldTypeDescriptor },
   ) {
-    insertField((sort) => createField(type, sort), containerId, newGroupName);
+    insertField(
+      (sort) =>
+        type === "CUSTOM" && custom
+          ? createCustomField(custom.customType, sort, custom.descriptor)
+          : createField(type, sort),
+      containerId,
+      newGroupName,
+    );
   }
 
   // 模板插入：field 已由 fieldFromTemplate 转换（fieldId 重生成、id/value 已剥），此处只补 sort。

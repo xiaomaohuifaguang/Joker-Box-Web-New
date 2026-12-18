@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Eye, LayoutTemplate, Plus } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { Eye, LayoutTemplate, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   addDynamicFormFieldGroupTemplate,
@@ -23,7 +23,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import type { DynamicFormFieldGroupTemplate, DynamicFormFieldType } from "@/types";
+import type {
+  DynamicFormFieldGroupTemplate,
+  DynamicFormFieldType,
+  FieldTypeDescriptor,
+} from "@/types";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import {
   useDesignerState,
   emptyState,
@@ -35,6 +40,7 @@ import {
   FIELD_REGISTRY,
   createField,
 } from "@/app/console/form/dynamicForm-manager/_components/fields/registry";
+import { createCustomField } from "@/app/console/form/dynamicForm-manager/_components/fields/custom/registry";
 import { FormCanvas } from "@/app/console/form/dynamicForm-manager/_components/FormCanvas";
 import { FieldConfigPanel } from "@/app/console/form/dynamicForm-manager/_components/FieldConfigPanel";
 import { LinkagePanel } from "@/app/console/form/dynamicForm-manager/_components/LinkagePanel";
@@ -64,6 +70,7 @@ export function DynamicFormFieldGroupTemplateFormDialog({
   editing: DynamicFormFieldGroupTemplate | null;
   onSuccess: () => void;
 }) {
+  const { customDescriptors } = useDynamicFormFieldTypes(open);
   const [form, setForm] = useState<DynamicFormFieldGroupTemplate>(EMPTY);
   const [busy, setBusy] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -71,6 +78,32 @@ export function DynamicFormFieldGroupTemplateFormDialog({
   const [reloadKey, setReloadKey] = useState(0);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [typeSearch, setTypeSearch] = useState("");
+
+  const typeKw = typeSearch.trim().toLowerCase();
+  const filteredBasicGroups = useMemo(() => {
+    return FIELD_GROUPS.map((group) => {
+      const items = Object.values(FIELD_REGISTRY).filter((m) => {
+        if (m.group !== group) return false;
+        if (!typeKw) return true;
+        return (
+          m.label.toLowerCase().includes(typeKw) ||
+          m.type.toLowerCase().includes(typeKw) ||
+          group.toLowerCase().includes(typeKw)
+        );
+      });
+      return { group, items };
+    }).filter((g) => g.items.length > 0);
+  }, [typeKw]);
+
+  const filteredCustom = useMemo(() => {
+    if (!typeKw) return customDescriptors;
+    return customDescriptors.filter((d) => {
+      const ct = (d.customType ?? "").toLowerCase();
+      const label = (d.label ?? "").toLowerCase();
+      return label.includes(typeKw) || ct.includes(typeKw) || "自定义".includes(typeKw);
+    });
+  }, [customDescriptors, typeKw]);
 
   const designer = useDesignerState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -138,6 +171,12 @@ export function DynamicFormFieldGroupTemplateFormDialog({
 
   function addBlankField(type: DynamicFormFieldType) {
     const f = createField(type, designer.state.fields.length);
+    designer.addField(f, UNGROUPED_ID);
+    setSelectedId(f.fieldId);
+  }
+
+  function addBlankCustomField(customType: string, descriptor?: FieldTypeDescriptor) {
+    const f = createCustomField(customType, designer.state.fields.length, descriptor);
     designer.addField(f, UNGROUPED_ID);
     setSelectedId(f.fieldId);
   }
@@ -231,39 +270,83 @@ export function DynamicFormFieldGroupTemplateFormDialog({
 
             {/* 三栏：字段类型列表 / 画布 / 配置+联动 */}
             <div className="grid gap-3 md:grid-cols-[10rem_minmax(0,1fr)_17rem]">
-              {/* 左：字段类型列表（点类型添加空白字段）+ 从模板插入 */}
-              <div className="flex max-h-[52vh] flex-col gap-2 overflow-y-auto rounded-lg border p-2">
-                <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
-                  <LayoutTemplate className="h-3.5 w-3.5" />
-                  从模板插入
-                </Button>
-                <div className="flex flex-col gap-2">
-                  {FIELD_GROUPS.map((group) => {
-                    const items = Object.values(FIELD_REGISTRY).filter(
-                      (m) => m.group === group,
-                    );
-                    if (!items.length) return null;
-                    return (
-                      <div key={group}>
-                        <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">
-                          {group}
+              {/* 左：字段类型列表（支持搜索 + 从模板插入） */}
+              <div className="flex max-h-[52vh] flex-col overflow-hidden rounded-lg border">
+                <div className="flex shrink-0 flex-col gap-1.5 border-b p-2">
+                  <Button variant="outline" size="sm" onClick={() => setPickerOpen(true)}>
+                    <LayoutTemplate className="h-3.5 w-3.5" />
+                    从模板插入
+                  </Button>
+                  <div className="relative">
+                    <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={typeSearch}
+                      onChange={(e) => setTypeSearch(e.target.value)}
+                      placeholder="搜索字段"
+                      className="h-7 pl-7 pr-7 text-xs"
+                    />
+                    {typeSearch && (
+                      <button
+                        type="button"
+                        aria-label="清空搜索"
+                        onClick={() => setTypeSearch("")}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2">
+                  {filteredBasicGroups.length === 0 && filteredCustom.length === 0 ? (
+                    <p className="py-4 text-center text-xs text-muted-foreground">无匹配字段</p>
+                  ) : (
+                    <>
+                      {filteredBasicGroups.map(({ group, items }) => (
+                        <div key={group}>
+                          <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">
+                            {group}
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            {items.map((m) => (
+                              <button
+                                key={m.type}
+                                type="button"
+                                onClick={() => addBlankField(m.type)}
+                                className="flex items-center gap-1.5 rounded-md border bg-background px-2 py-1.5 text-left text-sm transition-colors hover:border-brand hover:bg-accent"
+                              >
+                                <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                <span className="truncate">{m.label}</span>
+                              </button>
+                            ))}
+                          </div>
                         </div>
-                        <div className="flex flex-col gap-1">
-                          {items.map((m) => (
-                            <button
-                              key={m.type}
-                              type="button"
-                              onClick={() => addBlankField(m.type)}
-                              className="flex items-center gap-1.5 rounded-md border bg-background px-2 py-1.5 text-left text-sm transition-colors hover:border-brand hover:bg-accent"
-                            >
-                              <Plus className="h-3.5 w-3.5 text-muted-foreground" />
-                              {m.label}
-                            </button>
-                          ))}
+                      ))}
+                      {filteredCustom.length > 0 && (
+                        <div>
+                          <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">
+                            自定义
+                          </div>
+                          <div className="flex flex-col gap-1">
+                            {filteredCustom.map((d) => {
+                              const ct = d.customType!;
+                              return (
+                                <button
+                                  key={ct}
+                                  type="button"
+                                  onClick={() => addBlankCustomField(ct, d)}
+                                  className="flex items-center gap-1.5 rounded-md border bg-background px-2 py-1.5 text-left text-sm transition-colors hover:border-brand hover:bg-accent"
+                                >
+                                  <Plus className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                                  <span className="truncate">{d.label || ct}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
 

@@ -17,14 +17,14 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { DynamicFormFieldTemplate } from "@/types";
 import { useDynamicFormFieldTemplatePage } from "@/hooks/useDynamicFormFieldTemplatePage";
 import { parseFieldTemplate } from "@/app/console/form/fieldTemplate";
-import { FIELD_REGISTRY } from "./fields/registry";
+import { getFieldTypeLabel } from "./fields/registry";
 
 const PAGE_SIZE = 10;
 
 // 取模板的字段类型 label；fieldTemplate JSON 损坏/类型未知 -> null（该行禁选）。
 function typeLabel(tpl: DynamicFormFieldTemplate): string | null {
   const f = parseFieldTemplate(tpl.fieldTemplate);
-  return f ? (FIELD_REGISTRY[f.type]?.label ?? null) : null;
+  return f ? getFieldTypeLabel(f) : null;
 }
 
 // 模板选择弹窗：搜索 + 分页 + 单选，确定后 onPick。数据损坏的模板禁选。

@@ -10,44 +10,49 @@ import type {
   DynamicFormLinkageRule,
 } from "@/types";
 import { FIELD_REGISTRY } from "./dynamicForm-manager/_components/fields/registry";
+import { joinFieldPath, splitFieldPath } from "./dynamicForm-manager/_components/linkage";
+
+function isValidFieldObject(v: unknown): v is DynamicFormField {
+  if (v == null || typeof v !== "object") return false;
+  const f = v as DynamicFormField;
+  if (typeof f.type !== "string" || !(f.type in FIELD_REGISTRY)) return false;
+  if (f.type === "CUSTOM" && (!f.customType || typeof f.customType !== "string")) return false;
+  return true;
+}
+
+function stripRuntimeFields(f: DynamicFormField): Omit<DynamicFormField, "id" | "value" | "displayValue" | "displaySummary"> {
+  const { id, value, displayValue, displaySummary, ...rest } = f;
+  void id;
+  void value;
+  void displayValue;
+  void displaySummary;
+  return rest;
+}
 
 // fieldTemplate JSON -> DynamicFormField；parse 失败 / type 不在 FIELD_REGISTRY -> null。
 export function parseFieldTemplate(raw?: string): DynamicFormField | null {
   if (!raw) return null;
   try {
     const v: unknown = JSON.parse(raw);
-    if (
-      v != null &&
-      typeof v === "object" &&
-      typeof (v as DynamicFormField).type === "string" &&
-      (v as DynamicFormField).type in FIELD_REGISTRY
-    ) {
-      return v as DynamicFormField;
-    }
-    return null;
+    return isValidFieldObject(v) ? v : null;
   } catch {
     return null;
   }
 }
 
-// 模板 -> 可插入设计器画布的字段：剥实例键 id/value，重新生成 fieldId，sort 由调用方定（目标容器字段数）。
+// 模板 -> 可插入设计器画布的字段：剥实例键 id/value/displayValue/displaySummary，重新生成 fieldId，sort 由调用方定。
 export function fieldFromTemplate(
   tpl: DynamicFormFieldTemplate,
   sort: number,
 ): DynamicFormField | null {
   const f = parseFieldTemplate(tpl.fieldTemplate);
   if (!f) return null;
-  const { id, value, ...rest } = f;
-  void id;
-  void value;
-  return { ...rest, fieldId: randomId(), sort };
+  return { ...stripRuntimeFields(f), fieldId: randomId(), sort };
 }
 
 // ---- 字段组合模板（dynamicFormFieldGroupTemplate）：fieldsTemplate/linkageRules 为 JSON 串 ----
 
-// fieldsTemplate JSON -> DynamicFormField[]：逐条剥 id/value。**保留原始 fieldId**——同一模板内
-// 字段与联动规则（triggerFieldId/targetFieldId/OPTION value）靠 fieldId 互相引用，必须一致；
-// 错开会导致规则里的触发/目标字段、选项值全对不上。fieldId 仅在插入设计器画布时重生成（insertFieldsFromTemplate）。
+// fieldsTemplate JSON -> DynamicFormField[]：逐条剥 id/value/displayValue/displaySummary。保留原始 fieldId。
 export function fieldsFromTemplate(raw?: string): DynamicFormField[] | null {
   if (!raw) return null;
   let arr: unknown;
@@ -59,16 +64,8 @@ export function fieldsFromTemplate(raw?: string): DynamicFormField[] | null {
   if (!Array.isArray(arr)) return null;
   const out: DynamicFormField[] = [];
   arr.forEach((v, i) => {
-    if (
-      v != null &&
-      typeof v === "object" &&
-      typeof (v as DynamicFormField).type === "string" &&
-      (v as DynamicFormField).type in FIELD_REGISTRY
-    ) {
-      const { id, value, ...rest } = v as DynamicFormField;
-      void id;
-      void value;
-      out.push({ ...rest, sort: i });
+    if (isValidFieldObject(v)) {
+      out.push({ ...stripRuntimeFields(v), sort: i });
     }
   });
   return out.length ? out : null;
@@ -76,7 +73,14 @@ export function fieldsFromTemplate(raw?: string): DynamicFormField[] | null {
 
 // ---- 插入设计器画布：重生成 fieldId + 同步改写联动规则引用 ----
 
-// 深拷贝联动规则并改写所有 fieldId 引用（条件树 triggerFieldId / targetFieldId / OPTION value），
+function remapFieldPath(path: string | undefined, idMap: Map<string, string>): string | undefined {
+  if (!path) return undefined;
+  const { rootFieldId, subKey } = splitFieldPath(path);
+  const nextRoot = idMap.get(rootFieldId) ?? rootFieldId;
+  return joinFieldPath(nextRoot, subKey);
+}
+
+// 深拷贝联动规则并改写所有 fieldId 引用（条件树 triggerFieldId 含 fieldId.subKey / targetFieldId / OPTION value），
 // 仅保留目标在新字段集内的规则。idMap 为 旧 fieldId -> 新 fieldId；rules 为空返回 []。
 export function remapLinkageRules(
   rules: DynamicFormLinkageRule[],
@@ -94,7 +98,7 @@ export function remapLinkageRules(
   };
   const remapNode = (n: DynamicFormLinkageNode): DynamicFormLinkageNode => ({
     ...n,
-    triggerFieldId: n.triggerFieldId ? (idMap.get(n.triggerFieldId) ?? n.triggerFieldId) : undefined,
+    triggerFieldId: remapFieldPath(n.triggerFieldId, idMap),
     triggerValue: remapValue(n.triggerValue),
     children: n.children?.map(remapNode),
   });

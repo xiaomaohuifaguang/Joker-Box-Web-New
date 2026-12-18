@@ -1,5 +1,5 @@
 import { api } from "@/lib/api";
-import type { Org, OrgDetail, OrgTree, Page } from "@/types";
+import type { Org, OrgDetail, OrgDisplayItem, OrgTree, Page } from "@/types";
 
 // 分页查询机构：POST /org/queryPage。
 // parentId 为虚拟根 id（-1）时查顶级机构。
@@ -54,4 +54,13 @@ export async function updateOrg(params: {
 export async function getOrgInfo(id: number): Promise<OrgDetail> {
   const { data } = await api.get<OrgDetail>("/org/info", { id });
   return data;
+}
+
+// 组织机构选择器按 ID 批量回显：POST /org/selectorInitByIds，body List<Integer>。
+export async function selectorOrgInitByIds(ids: number[]): Promise<OrgDisplayItem[]> {
+  if (ids.length === 0) return [];
+  const { data } = await api.post<OrgDisplayItem[]>("/org/selectorInitByIds", {
+    body: ids,
+  });
+  return data ?? [];
 }

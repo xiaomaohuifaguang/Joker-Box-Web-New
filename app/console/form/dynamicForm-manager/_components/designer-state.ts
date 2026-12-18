@@ -15,6 +15,7 @@ import {
   filterValueByOptions,
   pruneConditionTree,
   reconcileOptionTree,
+  splitFieldPath,
 } from "./linkage";
 
 // 未分组容器 id（dnd-kit droppable）。
@@ -68,12 +69,16 @@ export function toPayload(s: DesignerState, id?: string): DynamicFormSavePayload
 }
 
 function stripClient(f: DynamicFormField): DynamicFormField {
-  // 剥离运行时注入的数据源状态（__sourceError/__sourceLoading），不进保存 payload。
-  if (!f.props) return f;
-  const { __sourceError, __sourceLoading, ...rest } = f.props;
-  void __sourceError;
-  void __sourceLoading;
-  return { ...f, props: rest };
+  // 剥离运行时字段（displayValue/displaySummary）与 props 内运行时键（__sourceError/__sourceLoading/__process*），不进保存 payload。
+  const { displayValue, displaySummary, ...base } = f;
+  void displayValue;
+  void displaySummary;
+  if (!base.props) return base;
+  const cleaned: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(base.props)) {
+    if (!k.startsWith("__")) cleaned[k] = v;
+  }
+  return { ...base, props: cleaned };
 }
 
 // 字段位置索引：fieldId -> 所在容器（UNGROUPED_ID 或 group clientId/id）。
@@ -95,7 +100,7 @@ export function groupKey(g: DynamicFormFieldGroup): string {
   return g.clientId ?? g.id ?? g.name;
 }
 
-// 规则是否引用了某 fieldId（作为目标或触发字段）。导出供 UI（OptionsDialog 确认前判断涉及规则数）用。
+// 规则是否引用了某 fieldId（作为目标或触发字段；触发字段兼容 fieldId.subKey 按 rootFieldId 匹配）。
 export function ruleReferencesField(
   rule: DynamicFormLinkageRule,
   fieldId: string,
@@ -105,7 +110,8 @@ export function ruleReferencesField(
   const walk = (list: DynamicFormLinkageNode[]): boolean =>
     list.some(
       (n) =>
-        (n.nodeType === "CONDITION" && n.triggerFieldId === fieldId) ||
+        (n.nodeType === "CONDITION" &&
+          splitFieldPath(n.triggerFieldId).rootFieldId === fieldId) ||
         (n.children ? walk(n.children) : false),
     );
   return walk(nodes);

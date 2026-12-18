@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Search, X } from "lucide-react";
 import { toast } from "sonner";
 import {
   addDynamicFormFieldTemplate,
@@ -20,13 +21,20 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { DynamicFormField, DynamicFormFieldTemplate, DynamicFormFieldType } from "@/types";
+import type {
+  DynamicFormField,
+  DynamicFormFieldTemplate,
+  DynamicFormFieldType,
+  FieldTypeDescriptor,
+} from "@/types";
 import { cn } from "@/lib/utils";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import {
   FIELD_GROUPS,
   FIELD_REGISTRY,
   createField,
 } from "@/app/console/form/dynamicForm-manager/_components/fields/registry";
+import { createCustomField } from "@/app/console/form/dynamicForm-manager/_components/fields/custom/registry";
 import { FieldConfigPanel } from "@/app/console/form/dynamicForm-manager/_components/FieldConfigPanel";
 import { parseFieldTemplate } from "@/app/console/form/fieldTemplate";
 
@@ -50,6 +58,7 @@ export function DynamicFormFieldTemplateFormDialog({
   editing: DynamicFormFieldTemplate | null;
   onSuccess: () => void;
 }) {
+  const { customDescriptors } = useDynamicFormFieldTypes(open);
   const [form, setForm] = useState<DynamicFormFieldTemplate>(EMPTY);
   const [field, setField] = useState<DynamicFormField | null>(null);
   const [busy, setBusy] = useState(false);
@@ -58,6 +67,32 @@ export function DynamicFormFieldTemplateFormDialog({
   const [infoError, setInfoError] = useState(false);
   // 重试计数：+1 触发 effect 重新拉详情。
   const [reloadKey, setReloadKey] = useState(0);
+  const [typeSearch, setTypeSearch] = useState("");
+
+  const typeKw = typeSearch.trim().toLowerCase();
+  const filteredBasicGroups = useMemo(() => {
+    return FIELD_GROUPS.map((group) => {
+      const items = Object.values(FIELD_REGISTRY).filter((m) => {
+        if (m.group !== group) return false;
+        if (!typeKw) return true;
+        return (
+          m.label.toLowerCase().includes(typeKw) ||
+          m.type.toLowerCase().includes(typeKw) ||
+          group.toLowerCase().includes(typeKw)
+        );
+      });
+      return { group, items };
+    }).filter((g) => g.items.length > 0);
+  }, [typeKw]);
+
+  const filteredCustom = useMemo(() => {
+    if (!typeKw) return customDescriptors;
+    return customDescriptors.filter((d) => {
+      const ct = (d.customType ?? "").toLowerCase();
+      const label = (d.label ?? "").toLowerCase();
+      return label.includes(typeKw) || ct.includes(typeKw) || "自定义".includes(typeKw);
+    });
+  }, [customDescriptors, typeKw]);
 
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
@@ -113,6 +148,13 @@ export function DynamicFormFieldTemplateFormDialog({
   function switchType(type: DynamicFormFieldType) {
     setField((f) => {
       const next = createField(type, 0);
+      return { ...next, title: f?.title ?? next.title };
+    });
+  }
+
+  function switchCustomType(customType: string, descriptor?: FieldTypeDescriptor) {
+    setField((f) => {
+      const next = createCustomField(customType, 0, descriptor);
       return { ...next, title: f?.title ?? next.title };
     });
   }
@@ -205,37 +247,87 @@ export function DynamicFormFieldTemplateFormDialog({
             {/* 三栏：类型 / 预览 / 配置 */}
             {field && (
               <div className="grid gap-3 md:grid-cols-[10rem_minmax(0,1fr)_19rem]">
-                {/* 左：字段类型列表（按设计器四组分组） */}
-                <div className="flex max-h-[52vh] flex-col gap-3 overflow-y-auto rounded-lg border p-2">
-                  {FIELD_GROUPS.map((group) => {
-                    const items = Object.values(FIELD_REGISTRY).filter(
-                      (m) => m.group === group,
-                    );
-                    if (!items.length) return null;
-                    return (
-                      <div key={group}>
-                        <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">
-                          {group}
-                        </div>
-                        <div className="flex flex-col gap-1">
-                          {items.map((m) => (
-                            <button
-                              key={m.type}
-                              type="button"
-                              onClick={() => switchType(m.type)}
-                              className={cn(
-                                "rounded-md border px-2 py-1.5 text-left text-sm transition-colors hover:border-brand hover:bg-accent",
-                                field.type === m.type &&
-                                  "border-brand bg-accent font-medium",
-                              )}
-                            >
-                              {m.label}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    );
-                  })}
+                {/* 左：字段类型列表（支持搜索 + 分组） */}
+                <div className="flex max-h-[52vh] flex-col overflow-hidden rounded-lg border">
+                  <div className="shrink-0 border-b p-2">
+                    <div className="relative">
+                      <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                      <Input
+                        value={typeSearch}
+                        onChange={(e) => setTypeSearch(e.target.value)}
+                        placeholder="搜索字段"
+                        className="h-7 pl-7 pr-7 text-xs"
+                      />
+                      {typeSearch && (
+                        <button
+                          type="button"
+                          aria-label="清空搜索"
+                          onClick={() => setTypeSearch("")}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-2">
+                    {filteredBasicGroups.length === 0 && filteredCustom.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-muted-foreground">无匹配字段</p>
+                    ) : (
+                      <>
+                        {filteredBasicGroups.map(({ group, items }) => (
+                          <div key={group}>
+                            <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">
+                              {group}
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              {items.map((m) => (
+                                <button
+                                  key={m.type}
+                                  type="button"
+                                  onClick={() => switchType(m.type)}
+                                  className={cn(
+                                    "rounded-md border px-2 py-1.5 text-left text-sm transition-colors hover:border-brand hover:bg-accent",
+                                    field.type === m.type &&
+                                      "border-brand bg-accent font-medium",
+                                  )}
+                                >
+                                  {m.label}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                        {filteredCustom.length > 0 && (
+                          <div>
+                            <div className="mb-1 px-1 text-xs font-medium text-muted-foreground">
+                              自定义
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              {filteredCustom.map((d) => {
+                                const ct = d.customType!;
+                                return (
+                                  <button
+                                    key={ct}
+                                    type="button"
+                                    onClick={() => switchCustomType(ct, d)}
+                                    className={cn(
+                                      "rounded-md border px-2 py-1.5 text-left text-sm transition-colors hover:border-brand hover:bg-accent",
+                                      field.type === "CUSTOM" &&
+                                        field.customType === ct &&
+                                        "border-brand bg-accent font-medium",
+                                    )}
+                                  >
+                                    {d.label || ct}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
 
                 {/* 中：实时预览（本地沙盒值，key=fieldId 切类型重挂载复位） */}
@@ -284,5 +376,5 @@ function FieldPreview({ field }: { field: DynamicFormField }) {
   const meta = FIELD_REGISTRY[field.type];
   const Control = meta.Control;
   const [value, setValue] = useState<unknown>(field.defaultValue);
-  return <Control field={field} value={value} onChange={setValue} />;
+  return <Control field={field} value={value} onChange={setValue} scene="preview" />;
 }
