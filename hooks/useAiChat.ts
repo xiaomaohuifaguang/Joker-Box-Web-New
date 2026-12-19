@@ -9,7 +9,7 @@ import {
   getChatMessages,
   getChatSessions,
 } from "@/lib/api/aiChat";
-import { ApiError } from "@/lib/api";
+import { getApiErrorMessage, notifyApiError } from "@/lib/api";
 import { getDefaultModelSettings } from "@/lib/api/aiModel";
 import type { ChatChannel, ChatFileInfo, ChatModel, ChatRole, ChatSession } from "@/types";
 
@@ -81,9 +81,9 @@ export function useAiChat() {
           if (options?.initial) {
             setChannels([]);
             setModelId("");
-            toast.error("加载模型失败");
+            notifyApiError(channelsResult.reason, "加载模型失败");
           } else {
-            toast.error("刷新模型列表失败");
+            notifyApiError(channelsResult.reason, "刷新模型列表失败");
           }
           return;
         }
@@ -149,7 +149,7 @@ export function useAiChat() {
           })),
         );
       })
-      .catch(() => toast.error("加载消息失败"))
+      .catch((err) => notifyApiError(err, "加载消息失败"))
       .finally(() => setLoadingMessages(false));
   }, []);
 
@@ -173,41 +173,19 @@ export function useAiChat() {
     );
   }, []);
 
-  const send = useCallback(
-    (content: string, files?: ChatFileInfo[]) => {
-      const text = content.trim();
-      if (!text || streaming || !modelId) return;
+  const executeRequest = useCallback(
+    (text: string, files?: ChatFileInfo[]) => {
       // 附件只传 id（选中时已上传完成）；空数组不传字段。
       const fileIds = files?.length ? files.map((f) => f.id) : undefined;
       lastRequestRef.current = { content: text, files };
-
-      // 本地先插 user + 流式 assistant 占位。
-      setMessages((ms) => [
-        ...ms,
-        {
-          key: `u-${ms.length}`,
-          role: "user",
-          content: text,
-          reason: "",
-          time: null,
-          files,
-        },
-        {
-          key: "streaming",
-          role: "assistant",
-          content: "",
-          reason: "",
-          time: null,
-          pending: true,
-        },
-      ]);
       setStreaming(true);
 
       const sidAtSend = sessionId;
 
       // 失败不落空：把占位的 assistant 消息落成「失败态」（保留流式已生成的部分内容），
-      // 对话里永久可见（toast 几秒就消失，用户感知不到）；并保留 toast 做即时提醒。
-      const failInto = (msg: string) => {
+      // 对话里永久可见（toast 几秒就消失，用户感知不到）；普通业务错同步弹 toast（已全局处理的 401/429/500 自动跳过防双弹）。
+      const failInto = (err: unknown, fallback = "发送失败") => {
+        const msg = getApiErrorMessage(err, fallback);
         setMessages((ms) =>
           ms.map((m) =>
             m.key === "streaming"
@@ -215,7 +193,7 @@ export function useAiChat() {
               : m,
           ),
         );
-        toast.error(msg);
+        notifyApiError(err, fallback);
       };
 
       // 非流式：一次性返回完整消息（chatOnce 走 api.post，自动 token/401/ApiError）。
@@ -245,7 +223,7 @@ export function useAiChat() {
             refreshSessions();
           })
           .catch((err) => {
-            failInto(err instanceof ApiError ? err.message : "发送失败");
+            failInto(err, "发送失败");
           })
           .finally(() => setStreaming(false));
         return;
@@ -289,22 +267,91 @@ export function useAiChat() {
           onError: (err) => {
             abortRef.current = null;
             setStreaming(false);
-            failInto(
-              err instanceof ApiError ? err.message : err.message || "发送失败",
-            );
+            failInto(err, "发送失败");
           },
         },
       );
     },
-    [modelId, sessionId, streaming, stream, refreshSessions],
+    [modelId, sessionId, stream, refreshSessions],
   );
 
-  // 重试最后一次发送（失败卡片的「重试」）：按记住的入参原样重发（新起一条 user 气泡）。
-  const retry = useCallback(() => {
-    const last = lastRequestRef.current;
-    if (!last || streaming) return;
-    send(last.content, last.files);
-  }, [send, streaming]);
+  const send = useCallback(
+    (content: string, files?: ChatFileInfo[]) => {
+      const text = content.trim();
+      if (!text || streaming || !modelId) return;
+
+      // 本地先插 user + 流式 assistant 占位。
+      setMessages((ms) => [
+        ...ms,
+        {
+          key: `u-${Date.now()}-${ms.length}`,
+          role: "user",
+          content: text,
+          reason: "",
+          time: null,
+          files,
+        },
+        {
+          key: "streaming",
+          role: "assistant",
+          content: "",
+          reason: "",
+          time: null,
+          pending: true,
+        },
+      ]);
+      executeRequest(text, files);
+    },
+    [modelId, streaming, executeRequest],
+  );
+
+  // 重试失败的问答（后端按一对问答落库，失败的不会保存记录）：
+  // 复用原 user 气泡并将对应失败的 assistant 原地重置为流式占位，不再新增重复消息；
+  // 若用户重试的是更早之前的失败问答，则把该未落库问答对移至末尾重发，与后端顺序保持一致。
+  const retry = useCallback(
+    (failedKey?: string) => {
+      if (streaming || !modelId) return;
+      const idx = failedKey
+        ? messages.findIndex((m) => m.key === failedKey)
+        : messages.length - 1;
+      const failedMsg = idx >= 0 ? messages[idx] : undefined;
+      const userMsg =
+        idx > 0 && messages[idx - 1]?.role === "user"
+          ? messages[idx - 1]
+          : undefined;
+
+      const text = (userMsg?.content ?? lastRequestRef.current?.content ?? "").trim();
+      const files = userMsg ? userMsg.files : lastRequestRef.current?.files;
+      if (!text) return;
+
+      const placeholder: UiMessage = {
+        key: "streaming",
+        role: "assistant",
+        content: "",
+        reason: "",
+        time: null,
+        pending: true,
+      };
+
+      if (failedMsg && idx === messages.length - 1) {
+        setMessages((ms) =>
+          ms.map((m, i) => (i === ms.length - 1 ? placeholder : m)),
+        );
+      } else if (failedMsg && userMsg) {
+        setMessages((ms) => [
+          ...ms.filter((m) => m.key !== userMsg.key && m.key !== failedMsg.key),
+          userMsg,
+          placeholder,
+        ]);
+      } else {
+        send(text, files);
+        return;
+      }
+
+      executeRequest(text, files);
+    },
+    [messages, streaming, modelId, executeRequest, send],
+  );
 
   return {
     init,

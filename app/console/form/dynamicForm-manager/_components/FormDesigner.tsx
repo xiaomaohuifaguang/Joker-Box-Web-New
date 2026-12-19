@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Eye, Save } from "lucide-react";
 import { addDynamicForm, getDynamicFormInfo, getPublishedForms, updateDynamicForm } from "@/lib/api/dynamicForm";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { cn, randomId } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -258,7 +258,7 @@ export function FormDesigner({
         onSaved(newId);
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "保存失败");
+      notifyApiError(err, "保存失败");
     } finally {
       setBusy(false);
     }

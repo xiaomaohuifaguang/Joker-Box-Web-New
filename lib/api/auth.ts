@@ -12,8 +12,8 @@ export async function login(username: string, password: string): Promise<string>
 }
 
 // 获取当前登录用户信息：GET /auth/userInfo，返回 data（User）。
-export async function getUserInfo(): Promise<User> {
-  const { data } = await api.get<User>("/auth/userInfo");
+export async function getUserInfo(opts?: { silent?: boolean }): Promise<User> {
+  const { data } = await api.get<User>("/auth/userInfo", undefined, opts);
   return data;
 }
 

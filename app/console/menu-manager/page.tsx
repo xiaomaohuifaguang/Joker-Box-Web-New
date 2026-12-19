@@ -5,7 +5,7 @@ import { Plus } from "lucide-react";
 import { toast } from "sonner";
 import { useMenuTreeAll } from "@/hooks/useMenuTreeAll";
 import { removeMenu, updateMenu } from "@/lib/api/menuManage";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { MENU_TYPE, MENU_TYPES } from "@/types";
 import type { MenuNode } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -87,7 +87,7 @@ export default function MenuManagerPage() {
       setDeleting(null);
       refresh();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 

@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { updateUserInfo, type Sex } from "@/lib/api/auth";
 import { setUser } from "@/lib/user";
 import { useUser } from "@/hooks/useUser";
@@ -84,7 +84,7 @@ function ProfileFormInner({ user }: { user: User }) {
       });
       toast.success("资料已保存");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "保存失败");
+      notifyApiError(err, "保存失败");
     } finally {
       setLoading(false);
     }

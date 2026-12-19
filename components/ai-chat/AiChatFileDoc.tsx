@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 import { FileText, Loader2 } from "lucide-react";
-import { toast } from "sonner";
 import { downloadChatFile } from "@/lib/api/aiChat";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import type { ChatFileInfo } from "@/types";
 
 function formatSize(bytes: number): string {
@@ -24,7 +23,7 @@ export function AiChatFileDoc({ file }: { file: ChatFileInfo }) {
     try {
       await downloadChatFile(file.id, file.filename);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "下载失败");
+      notifyApiError(err, "下载失败");
     } finally {
       setDownloading(false);
     }

@@ -9,7 +9,7 @@ import {
   testAiChannel,
   updateAiChannel,
 } from "@/lib/api/aiChannel";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { CircleAlert, Plus, Trash2 } from "lucide-react";
 import {
@@ -106,7 +106,7 @@ export function AiChannelFormDialog({
       })
       .catch((error) => {
         if (!cancelled) {
-          toast.error(error instanceof ApiError ? error.message : "加载详情失败");
+          notifyApiError(error, "加载详情失败");
           setInfoError(true);
         }
       })
@@ -236,7 +236,7 @@ export function AiChannelFormDialog({
         models.flatMap((item, index) => responseKeys.has(item.model) ? [] : [index]),
       );
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "获取模型失败");
+      notifyApiError(error, "获取模型失败");
     } finally {
       setModelsLoading(false);
     }
@@ -281,7 +281,7 @@ export function AiChannelFormDialog({
       onOpenChange(false);
       onSuccess();
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "操作失败");
+      notifyApiError(error, "操作失败");
     } finally {
       setBusy(false);
     }

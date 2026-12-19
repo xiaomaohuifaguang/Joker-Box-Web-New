@@ -145,7 +145,7 @@ export function AiChatMessages({
   loading: boolean;
   /** 流式/请求进行中：禁用失败卡的重试钮。 */
   streaming: boolean;
-  onRetry: () => void;
+  onRetry: (failedKey: string) => void;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   // 是否贴着底部（贴底才跟随新消息滚动；用户上翻后不被拽回）。
@@ -248,7 +248,11 @@ export function AiChatMessages({
                   </div>
                 )}
                 {m.error && (
-                  <ErrorCard message={m.error} onRetry={onRetry} disabled={streaming} />
+                  <ErrorCard
+                    message={m.error}
+                    onRetry={() => onRetry(m.key)}
+                    disabled={streaming}
+                  />
                 )}
                 {!m.pending && m.content && <CopyMsgBtn text={m.content} />}
               </div>

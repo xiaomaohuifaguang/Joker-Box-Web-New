@@ -7,7 +7,7 @@ import {
   getSystemPromptInfo,
   updateSystemPrompt,
 } from "@/lib/api/aiSystemPrompt";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -75,7 +75,7 @@ export function AiSystemPromptFormDialog({
       })
       .catch((err) => {
         if (!cancelled) {
-          toast.error(err instanceof ApiError ? err.message : "加载详情失败");
+          notifyApiError(err, "加载详情失败");
           setInfoError(true);
         }
       })
@@ -122,7 +122,7 @@ export function AiSystemPromptFormDialog({
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "操作失败");
+      notifyApiError(err, "操作失败");
     } finally {
       setBusy(false);
     }

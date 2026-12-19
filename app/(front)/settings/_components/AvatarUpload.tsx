@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Camera } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { uploadAvatar } from "@/lib/api/avatar";
 import { useUser } from "@/hooks/useUser";
 import { UserAvatar } from "@/components/UserAvatar";
@@ -61,7 +61,7 @@ export function AvatarUpload() {
       toast.success("头像已更新");
       setFile(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "上传失败");
+      notifyApiError(err, "上传失败");
     } finally {
       setUploading(false);
     }

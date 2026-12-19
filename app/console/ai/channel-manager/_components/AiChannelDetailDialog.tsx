@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { getAiChannelInfo } from "@/lib/api/aiChannel";
 import { Button } from "@/components/ui/button";
 import {
@@ -52,7 +51,7 @@ export function AiChannelDetailDialog({
       })
       .catch((error) => {
         if (!cancelled) {
-          toast.error(error instanceof ApiError ? error.message : "加载详情失败");
+          notifyApiError(error, "加载详情失败");
           setLoadError(true);
         }
       })

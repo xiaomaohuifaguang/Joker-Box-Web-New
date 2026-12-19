@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { changePassword } from "@/lib/api/auth";
 import { PasswordInput } from "@/app/(front)/settings/_components/PasswordInput";
 import { Button } from "@/components/ui/button";
@@ -60,7 +60,7 @@ export function SecurityForm() {
       toast.success("密码已修改");
       form.reset();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "修改失败");
+      notifyApiError(err, "修改失败");
     } finally {
       setLoading(false);
     }

@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, Plus, Trash2, X } from "lucide-react";
-import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {
   getFieldDimensions,
   useDynamicFormFieldTypes,
@@ -110,7 +109,7 @@ export function GatewayConditionEditor({
       .catch((err) => {
         if (cancelled) return;
         setLoadError(true);
-        toast.error(err instanceof ApiError ? err.message : "加载条件字段失败");
+        notifyApiError(err, "加载条件字段失败");
       });
     return () => {
       cancelled = true;

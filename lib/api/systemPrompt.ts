@@ -45,8 +45,14 @@ export async function updateSysPrompt(
 }
 
 // 前台全局公告横幅：GET /systemPrompt/active，无参（白名单接口，未登录可调）→ 生效中的公告列表。
-export async function listActiveSysPrompts(): Promise<SystemPrompt[]> {
-  const { data } = await api.get<SystemPrompt[]>("/systemPrompt/active");
+export async function listActiveSysPrompts(opts?: {
+  silent?: boolean;
+}): Promise<SystemPrompt[]> {
+  const { data } = await api.get<SystemPrompt[]>(
+    "/systemPrompt/active",
+    undefined,
+    opts,
+  );
   return data;
 }
 

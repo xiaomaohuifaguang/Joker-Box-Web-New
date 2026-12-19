@@ -5,7 +5,7 @@ import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
 import { addSysPrompt, updateSysPrompt } from "@/lib/api/systemPrompt";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import type { SystemPrompt } from "@/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -99,7 +99,7 @@ export function SystemPromptFormDialog({
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "操作失败");
+      notifyApiError(err, "操作失败");
     } finally {
       setBusy(false);
     }

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { addPost } from "@/lib/api/ganDaShi";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Container } from "@/components/Container";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,7 +34,7 @@ export function NewPost({ onBack }: { onBack: () => void }) {
       toast.success("已发布");
       onBack();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "发布失败");
+      notifyApiError(err, "发布失败");
     } finally {
       setBusy(false);
     }

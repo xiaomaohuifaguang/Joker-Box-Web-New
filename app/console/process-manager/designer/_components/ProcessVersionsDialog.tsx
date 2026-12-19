@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { Eye, History, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { ApiError, notifyApiError } from "@/lib/api";
 import {
   getProcessDefinitionVersions,
   rollbackProcessDefinition,
@@ -93,7 +93,7 @@ export function ProcessVersionsDialog({
       onOpenChange(false);
       onRolledBack();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "回滚失败");
+      notifyApiError(err, "回滚失败");
     } finally {
       setSubmitting(false);
     }

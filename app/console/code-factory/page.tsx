@@ -17,7 +17,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { downloadCodeZip, generateCode } from "@/lib/api/codeFactory";
 import { cn } from "@/lib/utils";
 import type { CodeGenPreview, CodeGenRequest, CodeGenSide } from "@/types";
@@ -122,7 +122,7 @@ export default function CodeFactoryPage() {
       setGeneratedRequest(req);
       toast.success("生成成功");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "生成失败");
+      notifyApiError(err, "生成失败");
     } finally {
       setLoading(false);
     }
@@ -135,7 +135,7 @@ export default function CodeFactoryPage() {
       await downloadCodeZip(generatedRequest);
       toast.success("压缩包已下载");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "下载失败");
+      notifyApiError(err, "下载失败");
     } finally {
       setDownloading(false);
     }

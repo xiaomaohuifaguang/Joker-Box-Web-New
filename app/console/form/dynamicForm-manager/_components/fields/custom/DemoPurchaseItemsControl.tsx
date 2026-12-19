@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { invokeCustomFieldAction } from "@/lib/api/dynamicForm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -227,7 +227,7 @@ export function DemoPurchaseItemsControl({
         .catch((err) => {
           if (!cancelled) {
             setCatalog([]);
-            toast.error(err instanceof ApiError ? err.message : "加载商品目录失败");
+            notifyApiError(err, "加载商品目录失败");
           }
         })
         .finally(() => {
@@ -315,7 +315,7 @@ export function DemoPurchaseItemsControl({
         toast.success("服务端核价完成，已同步权威金额");
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "服务端核价失败");
+      notifyApiError(err, "服务端核价失败");
     } finally {
       setRecalculating(false);
     }

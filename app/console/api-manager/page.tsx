@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Pencil, RefreshCw, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
 import { useApiPathPage } from "@/hooks/useApiPathPage";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { getRoleSelector, syncApiPaths } from "@/lib/api/apiPath";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -93,7 +93,7 @@ export default function ApiManagerPage() {
       setRefreshKey((k) => k + 1);
       setSyncKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "同步失败");
+      notifyApiError(err, "同步失败");
     } finally {
       setSyncing(false);
     }

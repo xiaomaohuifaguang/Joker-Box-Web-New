@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { addComment } from "@/lib/api/ganDaShi";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { useComments } from "@/hooks/useComments";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -44,7 +44,7 @@ export function CommentSection({ postId }: { postId: string }) {
       setRefreshKey((k) => k + 1);
       setCurrent(1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "评论失败");
+      notifyApiError(err, "评论失败");
     } finally {
       setBusy(false);
     }

@@ -11,9 +11,8 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { invokeCustomFieldAction } from "@/lib/api/dynamicForm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -216,7 +215,7 @@ export function DemoCompanyCardControl({
         .catch((err) => {
           if (!cancelled) {
             setResults([]);
-            toast.error(err instanceof ApiError ? err.message : "企业查询失败");
+            notifyApiError(err, "企业查询失败");
           }
         })
         .finally(() => {
@@ -247,7 +246,7 @@ export function DemoCompanyCardControl({
       onChange(next);
       setManualMode(false);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "拉取企业权威档案失败");
+      notifyApiError(err, "拉取企业权威档案失败");
     } finally {
       setVerifying(false);
     }

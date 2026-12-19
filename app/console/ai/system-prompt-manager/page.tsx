@@ -5,7 +5,7 @@ import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAiSystemPromptPage } from "@/hooks/useAiSystemPromptPage";
 import { deleteSystemPrompt } from "@/lib/api/aiSystemPrompt";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -83,7 +83,7 @@ export default function SystemPromptManagerPage() {
       setDeleting(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 

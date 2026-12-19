@@ -5,7 +5,7 @@ import { ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useOrgPage } from "@/hooks/useOrgPage";
 import { removeOrg } from "@/lib/api/org";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -103,7 +103,7 @@ export function OrgListPanel({
       setDeleting(null);
       onMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 

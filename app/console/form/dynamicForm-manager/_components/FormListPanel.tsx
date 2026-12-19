@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Ban, Eye, Link2, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { deployDynamicForm, removeDynamicForm, stopDynamicForm } from "@/lib/api/dynamicForm";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { useDynamicFormPage } from "@/hooks/useDynamicFormPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -94,7 +94,7 @@ export function FormListPanel({
       setDeleting(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 
@@ -106,7 +106,7 @@ export function FormListPanel({
       setPublishing(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "发布失败");
+      notifyApiError(err, "发布失败");
     }
   }
 
@@ -118,7 +118,7 @@ export function FormListPanel({
       setStopping(null);
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "停用失败");
+      notifyApiError(err, "停用失败");
     }
   }
 

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Ban, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {
   deployProcessDefinition,
   removeProcessDefinition,
@@ -89,7 +89,7 @@ export function ProcessListPanel({
       toast.success("已删除");
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     } finally {
       setDeleting(null);
     }
@@ -101,7 +101,7 @@ export function ProcessListPanel({
       toast.success("已发布");
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "发布失败");
+      notifyApiError(err, "发布失败");
     } finally {
       setPublishing(null);
     }
@@ -113,7 +113,7 @@ export function ProcessListPanel({
       toast.success("已停用");
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "停用失败");
+      notifyApiError(err, "停用失败");
     } finally {
       setStopping(null);
     }

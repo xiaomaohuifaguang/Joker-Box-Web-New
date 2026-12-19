@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { uploadChatFile } from "@/lib/api/aiChat";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { cn, randomId } from "@/lib/utils";
 import type { ChatFileInfo } from "@/types";
 
@@ -134,9 +134,7 @@ export function AiChatInput({
       .then((info) => patchAttachment(key, { status: "done", info }))
       .catch((err) => {
         patchAttachment(key, { status: "error" });
-        toast.error(
-          err instanceof ApiError ? err.message : `「${file.name}」上传失败`,
-        );
+        notifyApiError(err, `「${file.name}」上传失败`);
       });
   }
 

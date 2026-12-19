@@ -1,11 +1,6 @@
-import { api, ApiError, buildQuery, handleUnauthorized } from "@/lib/api";
-import { apiFetch, saveBlob } from "@/lib/api/fetch";
-import { getToken } from "@/lib/auth";
-import { env } from "@/lib/env";
+import { api } from "@/lib/api";
+import { saveBlob } from "@/lib/api/fetch";
 import type { FileItem } from "@/types";
-
-const BASE_URL = env.apiBase;
-const SUCCESS_CODE = 200;
 
 // 文件列表：GET /file/list?parentId=<id>（"0" 查根目录）。
 export async function listFiles(parentId: string): Promise<FileItem[]> {
@@ -14,29 +9,16 @@ export async function listFiles(parentId: string): Promise<FileItem[]> {
 }
 
 // 上传文件：POST /file/upload?parentId=<id>，multipart（仅 uploadFile）。
-// 不用 api.post（它会设 Content-Type: application/json，破坏 multipart boundary）。
+// 经 api.upload 走统一错误解析、X-Trace-Id 与全局 401/429/500 处理。
 export async function uploadFile(file: File, parentId: string): Promise<void> {
   const fd = new FormData();
   fd.append("uploadFile", file);
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const url = BASE_URL + "/file/upload" + buildQuery({ parentId });
-  const res = await apiFetch(url, {
-    method: "POST",
-    headers,
-    body: fd,
+  await api.upload<unknown>("/file/upload", {
+    formData: fd,
+    params: { parentId },
+    allowEmptyBody: true,
+    fallbackMessage: "上传失败",
   });
-  if (!res.ok) throw new ApiError(res.status, `上传失败: ${res.status}`);
-  try {
-    const body = await res.json();
-    handleUnauthorized(body.code, !!token);
-    if (body.code !== SUCCESS_CODE)
-      throw new ApiError(body.code, body.msg || `上传失败: ${body.code}`);
-  } catch (e) {
-    if (e instanceof ApiError) throw e;
-    // 非 JSON 响应，按成功处理
-  }
 }
 
 // 创建文件夹：POST /file/createFolder?parentId=<id>&fileName=<name>。
@@ -69,24 +51,9 @@ export async function downloadFile(
   fileId: string,
   filename: string,
 ): Promise<void> {
-  const headers: Record<string, string> = {};
-  const token = getToken();
-  if (token) headers["Authorization"] = `Bearer ${token}`;
-  const url = BASE_URL + "/file/download" + buildQuery({ fileId });
-  const res = await apiFetch(url, { headers });
-  const contentType = res.headers.get("content-type") ?? "";
-  if (!res.ok || contentType.includes("application/json")) {
-    // 错误响应（JSON）
-    let msg = `下载失败: ${res.status}`;
-    try {
-      const body = await res.json();
-      msg = body.msg || msg;
-      handleUnauthorized(body.code ?? res.status, !!token);
-    } catch {
-      handleUnauthorized(res.status, !!token);
-    }
-    throw new ApiError(res.status, msg);
-  }
-  const blob = await res.blob();
+  const { blob } = await api.blob("/file/download", {
+    params: { fileId },
+    fallbackMessage: "下载失败",
+  });
   await saveBlob(blob, filename);
 }

@@ -29,7 +29,7 @@ import {
   saveProcessDefinition,
 } from "@/lib/api/process";
 import { getPublishedForms } from "@/lib/api/dynamicForm";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { PROCESS_TYPES, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
 import type { DynamicFormPublishedVersion, ProcessRawData, ProcessGatewayConditionNode } from "@/types";
 import { Button } from "@/components/ui/button";
@@ -275,7 +275,7 @@ function DesignerInner({
         setFormVersion(info.globalFormBinding?.formVersion ?? "");
       })
       .catch((err) => {
-        if (!cancelled) toast.error(err instanceof ApiError ? err.message : "加载失败");
+        if (!cancelled) notifyApiError(err, "加载失败");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -318,7 +318,7 @@ function DesignerInner({
         toast.success("已保存");
       }
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "保存失败");
+      notifyApiError(err, "保存失败");
     } finally {
       setSaving(false);
     }

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { toast } from "sonner";
 import { ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -22,7 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { getDynamicFormInfo } from "@/lib/api/dynamicForm";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import type { DynamicFormField, ProcessNodeFieldPermission } from "@/types";
 
 // 字段权限（ProcessNodeFieldPermission.permission）。VISIBLE=默认（不收录入库）。
@@ -90,7 +89,7 @@ export function NodeFieldPermissions({
       .catch((err) => {
         if (cancelled) return;
         setLoadError(true);
-        toast.error(err instanceof ApiError ? err.message : "加载表单字段失败");
+        notifyApiError(err, "加载表单字段失败");
       });
     return () => {
       cancelled = true;

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { addCodeTable, updateCodeTable } from "@/lib/api/codeTable";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -92,7 +92,7 @@ export function CodeTableFormDialog({
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "操作失败");
+      notifyApiError(err, "操作失败");
     } finally {
       setBusy(false);
     }

@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Eye, Trash2 } from "lucide-react";
 import { getPostInfo, removePost } from "@/lib/api/ganDaShi";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { useUser } from "@/hooks/useUser";
 import { Container } from "@/components/Container";
 import { Button } from "@/components/ui/button";
@@ -71,7 +71,7 @@ export function PostDetail({
       setDeleteOpen(false);
       onBack();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     } finally {
       setDeleting(false);
     }
