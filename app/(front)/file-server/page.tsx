@@ -52,7 +52,7 @@ import {
   renameFile,
   uploadFile,
 } from "@/lib/api/file";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import type { FileItem } from "@/types";
 import { FileCard } from "./_components/FileCard";
 import { FileRow } from "./_components/FileRow";
@@ -169,14 +169,14 @@ function FileServer() {
       setDeleteItem(null);
       refresh();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
   async function handleDownload(item: FileItem) {
     try {
       await downloadFile(item.id, item.filename);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "下载失败");
+      notifyApiError(err, "下载失败");
     }
   }
 

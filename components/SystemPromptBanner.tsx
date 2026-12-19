@@ -28,7 +28,7 @@ export function SystemPromptBanner() {
 
   useEffect(() => {
     let cancelled = false;
-    listActiveSysPrompts()
+    listActiveSysPrompts({ silent: true })
       .then((list) => {
         if (cancelled) return;
         // 清掉已不在活跃列表里的已读 id（过期/被删的公告），防止 localStorage 越存越多。

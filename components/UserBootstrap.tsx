@@ -28,7 +28,7 @@ export function UserBootstrap() {
     }
     if (!fetchedRef.current) {
       fetchedRef.current = true;
-      fetchUserInfo().catch(() => {});
+      fetchUserInfo({ silent: true }).catch(() => {});
     }
     const uid = user?.userId != null ? String(user.userId) : null;
     if (uid && mergedRef.current !== uid) {

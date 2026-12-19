@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {
   getProcessInstanceInfo,
   saveProcessDraft,
@@ -125,13 +125,7 @@ export function EditView({
       toast.success(kind === "start" ? "已发起" : "已存草稿");
       onDone(kind);
     } catch (err) {
-      toast.error(
-        err instanceof ApiError
-          ? err.message
-          : kind === "start"
-            ? "发起失败"
-            : "保存失败",
-      );
+      notifyApiError(err, kind === "start" ? "发起失败" : "保存失败");
     } finally {
       setSubmitting(null);
     }

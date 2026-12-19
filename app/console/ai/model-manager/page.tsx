@@ -5,7 +5,7 @@ import { Pencil, Plus, RotateCcw, Search, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useAiModelPage } from "@/hooks/useAiModelPage";
 import { removeAiModel, setDefaultModel, clearDefaultModel } from "@/lib/api/aiModel";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -104,7 +104,7 @@ export default function ModelManagerPage() {
       setDeleting(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 
@@ -116,7 +116,7 @@ export default function ModelManagerPage() {
       setSettingDefault(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "设置默认失败");
+      notifyApiError(err, "设置默认失败");
     }
   }
 
@@ -128,7 +128,7 @@ export default function ModelManagerPage() {
       setClearingDefault(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "解除默认失败");
+      notifyApiError(err, "解除默认失败");
     }
   }
 

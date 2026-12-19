@@ -10,7 +10,7 @@ import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/c
 import {Skeleton} from "@/components/ui/skeleton";
 import {useAiChannelPage} from "@/hooks/useAiChannelPage";
 import {toast} from "sonner";
-import {ApiError} from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {removeAiChannel} from "@/lib/api/aiChannel";
 import {
 AlertDialog,
@@ -79,7 +79,7 @@ export default function AiChannelPage() {
             setDeleting(null);
             handleMutated();
         } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : "删除失败");
+            notifyApiError(err, "删除失败");
         }
     }
 

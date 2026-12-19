@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useRolePage } from "@/hooks/useRolePage";
 import { deleteRole, destroyRole } from "@/lib/api/roleManage";
 import { getRoleSelector } from "@/lib/api/apiPath";
-import { ApiError } from "@/lib/api";
+import { ApiError, notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -96,6 +96,7 @@ export default function RoleManagerPage() {
       setDeleting(null);
       handleMutated();
     } catch (err) {
+      if (err instanceof ApiError && err.handled) return;
       toast.error(
         err instanceof ApiError
           ? `${err.message}（可改用强制删除）`
@@ -111,7 +112,7 @@ export default function RoleManagerPage() {
       setDeleting(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "强制删除失败");
+      notifyApiError(err, "强制删除失败");
     }
   }
 

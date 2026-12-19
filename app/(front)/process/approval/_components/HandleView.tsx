@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {
   getProcessInstanceInfo,
   passProcessTask,
@@ -179,9 +179,7 @@ export function HandleView({
       setConfirmAction(null);
       onDone();
     } catch (err) {
-      toast.error(
-        err instanceof ApiError ? err.message : `${actionLabel}失败`,
-      );
+      notifyApiError(err, `${actionLabel}失败`);
     } finally {
       setSubmitting(false);
     }

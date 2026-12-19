@@ -64,8 +64,8 @@ export function onUserChange(callback: () => void): () => void {
 }
 
 // 拉取并缓存当前用户信息（登录后 / token 存在但无缓存时调用）。
-export async function fetchUserInfo(): Promise<User> {
-  const user = await getUserInfo();
+export async function fetchUserInfo(opts?: { silent?: boolean }): Promise<User> {
+  const user = await getUserInfo(opts);
   setUser(user);
   return user;
 }

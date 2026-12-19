@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Trash2 } from "lucide-react";
 import { addComment, queryCommentPage, removeComment } from "@/lib/api/ganDaShi";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { useUser } from "@/hooks/useUser";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -121,7 +121,7 @@ export function CommentThread({
       refreshReplies();
       onChanged();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "回复失败");
+      notifyApiError(err, "回复失败");
     } finally {
       setBusy(false);
     }
@@ -137,7 +137,7 @@ export function CommentThread({
       if (expanded) refreshReplies();
       onChanged();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     } finally {
       setDeleteBusy(false);
     }

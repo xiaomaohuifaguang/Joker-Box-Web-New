@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useWebsitePage } from "@/hooks/useWebsitePage";
 import { deleteWebsite } from "@/lib/api/websiteManage";
 import { getWebsiteGroups } from "@/lib/api/website";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -109,7 +109,7 @@ export default function WebsiteManagerPage() {
       setDeleting(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 

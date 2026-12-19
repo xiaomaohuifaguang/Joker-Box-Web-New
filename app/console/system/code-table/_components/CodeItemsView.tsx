@@ -9,7 +9,7 @@ import {
   updateCodeItem,
 } from "@/lib/api/codeTable";
 import { buildCodeItemTree } from "@/lib/codeTableTree";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { useCodeItems } from "@/hooks/useCodeItems";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -133,7 +133,7 @@ export function CodeItemsView({
       setDeleting(null);
       handleMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 

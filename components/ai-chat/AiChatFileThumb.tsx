@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { FileWarning, Loader2 } from "lucide-react";
-import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { downloadChatFile, getChatFileObjectUrl } from "@/lib/api/aiChat";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import type { ChatFileInfo } from "@/types";
 
 // 消息气泡里的图片附件缩略图。fileDownload 需带 Authorization 头，<img> 直链发不了，
@@ -40,7 +39,7 @@ export function AiChatFileThumb({ file }: { file: ChatFileInfo }) {
     try {
       await downloadChatFile(file.id, file.filename);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "下载失败");
+      notifyApiError(err, "下载失败");
     }
   }
 

@@ -10,7 +10,7 @@ import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/c
 import {Skeleton} from "@/components/ui/skeleton";
 import {useDynamicFormFieldTemplatePage} from "@/hooks/useDynamicFormFieldTemplatePage";
 import {toast} from "sonner";
-import {ApiError} from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {removeDynamicFormFieldTemplate} from "@/lib/api/dynamicFormFieldTemplate";
 import {
 AlertDialog,
@@ -87,7 +87,7 @@ export default function DynamicFormFieldTemplatePage() {
             setDeleting(null);
             handleMutated();
         } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : "删除失败");
+            notifyApiError(err, "删除失败");
         }
     }
 

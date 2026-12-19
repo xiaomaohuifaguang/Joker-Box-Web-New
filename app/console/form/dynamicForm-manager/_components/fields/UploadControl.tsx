@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { Loader2, Paperclip, Trash2, UploadCloud } from "lucide-react";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { downloadDynamicFormFile, uploadDynamicFormFile } from "@/lib/api/dynamicFormFile";
 import { cn } from "@/lib/utils";
 import type { FileInfo } from "@/types";
@@ -36,7 +36,7 @@ export function UploadControl({ field, value, onChange, disabled }: FieldControl
       const next = [...files, ...uploaded];
       onChange(max === 1 ? next[0] : next);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "上传失败");
+      notifyApiError(err, "上传失败");
     } finally {
       setUploading(false);
     }

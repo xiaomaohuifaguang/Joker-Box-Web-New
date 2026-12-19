@@ -5,7 +5,7 @@ import { ChevronRight, KeyRound, Pencil, RotateCcw, Search, Trash2, Users } from
 import { toast } from "sonner";
 import { useUserPage } from "@/hooks/useUserPage";
 import { deleteUser, resetPassword } from "@/lib/api/user";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -114,7 +114,7 @@ export function UserListPanel({
       toast.success("已重置密码");
       setResetting(null);
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "重置失败");
+      notifyApiError(err, "重置失败");
     }
   }
 
@@ -126,7 +126,7 @@ export function UserListPanel({
       setDeleting(null);
       onMutated();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "删除失败");
+      notifyApiError(err, "删除失败");
     }
   }
 

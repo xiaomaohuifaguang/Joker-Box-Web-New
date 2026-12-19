@@ -6,7 +6,7 @@ import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { toast } from "sonner";
 import { addOrg, updateOrg } from "@/lib/api/org";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -103,7 +103,7 @@ export function OrgFormDialog({
       onOpenChange(false);
       onSuccess();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "操作失败");
+      notifyApiError(err, "操作失败");
     }
   }
 

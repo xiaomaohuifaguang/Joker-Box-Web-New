@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {
   claimProcessTask,
   getProcessInstanceInfo,
@@ -75,7 +75,7 @@ export function DetailView({
       toast.success("认领成功");
       onClaimed?.();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "认领失败");
+      notifyApiError(err, "认领失败");
     } finally {
       setClaiming(false);
     }

@@ -10,7 +10,7 @@ import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/c
 import {Skeleton} from "@/components/ui/skeleton";
 import {useAiProviderPage} from "@/hooks/useAiProviderPage";
 import {toast} from "sonner";
-import {ApiError} from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import {removeAiProvider} from "@/lib/api/aiProvider";
 import {
     AlertDialog,
@@ -77,7 +77,7 @@ export default function AiProviderPage() {
             setDeleting(null);
             handleMutated();
         } catch (err) {
-            toast.error(err instanceof ApiError ? err.message : "删除失败");
+            notifyApiError(err, "删除失败");
         }
     }
 

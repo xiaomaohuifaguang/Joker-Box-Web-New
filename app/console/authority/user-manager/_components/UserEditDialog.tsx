@@ -12,7 +12,7 @@ import {
   removeUserOrg,
   removeUserRole,
 } from "@/lib/api/user";
-import { ApiError } from "@/lib/api";
+import { notifyApiError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -143,7 +143,7 @@ export function UserEditDialog({
       toast.success("已添加角色");
       setRoles(await getUserRoles(userId));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "添加失败");
+      notifyApiError(err, "添加失败");
     } finally {
       setBusy(false);
     }
@@ -157,7 +157,7 @@ export function UserEditDialog({
       toast.success("已移除角色");
       setRoles(await getUserRoles(userId));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "移除失败");
+      notifyApiError(err, "移除失败");
     } finally {
       setBusy(false);
     }
@@ -171,7 +171,7 @@ export function UserEditDialog({
       toast.success("已添加机构");
       setOrgs(await getUserOrgs(userId));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "添加失败");
+      notifyApiError(err, "添加失败");
     } finally {
       setBusy(false);
     }
@@ -185,7 +185,7 @@ export function UserEditDialog({
       toast.success("已移除机构");
       setOrgs(await getUserOrgs(userId));
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "移除失败");
+      notifyApiError(err, "移除失败");
     } finally {
       setBusy(false);
     }
