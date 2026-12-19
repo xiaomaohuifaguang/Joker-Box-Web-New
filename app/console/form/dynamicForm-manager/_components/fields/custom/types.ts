@@ -37,6 +37,8 @@ export interface CustomFieldMeta {
   label: string;
   defaultProps: () => Record<string, unknown>;
   defaultValue: () => unknown;
+  /** 清空提交（如流程 collectAllData）时发给后端的规范空值结构 */
+  emptyValue: (field: DynamicFormField) => unknown;
   Control: (props: CustomFieldControlProps) => ReactNode;
   ConfigPanel: (props: CustomFieldConfigProps) => ReactNode;
 }

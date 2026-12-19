@@ -1,4 +1,7 @@
 import type {
+  DemoCompanyCardProps,
+  DemoPurchaseCurrency,
+  DemoPurchaseItemsProps,
   DynamicFormField,
   OrgSelectorProps,
   OrgUserSelectorProps,
@@ -8,6 +11,14 @@ import { isEmptyValue, type EffectiveFieldState } from "./linkage";
 import { FIELD_REGISTRY } from "./fields/registry";
 import { toNumberArray } from "./fields/custom/OrgSelectorControl";
 import { normalizeOrgUserValue } from "./fields/custom/OrgUserSelectorControl";
+import { normalizeCompanySnapshot } from "./fields/custom/DemoCompanyCardControl";
+import { normalizePurchaseValue } from "./fields/custom/DemoPurchaseItemsControl";
+
+const RISK_LABEL_MAP: Record<string, string> = {
+  LOW: "低风险",
+  MEDIUM: "中风险",
+  HIGH: "高风险",
+};
 
 function validateCustomField(field: DynamicFormField, value: unknown): string | null {
   const required = field.required === "1";
@@ -72,6 +83,77 @@ function validateCustomField(field: DynamicFormField, value: unknown): string | 
     return null;
   }
 
+  if (field.customType === "DEMO_COMPANY_CARD") {
+    const p = (field.props ?? {}) as DemoCompanyCardProps;
+    const snap = normalizeCompanySnapshot(value);
+    if (!snap) {
+      return required ? `请选择或填写${field.title}` : null;
+    }
+    if (p.allowManualInput !== true) {
+      if (!snap.creditCode || !snap.verified) {
+        return `${field.title}需通过查询核验选择权威企业`;
+      }
+    } else if (!snap.verified) {
+      const name = snap.companyName?.trim() ?? "";
+      if (!name) return `请填写${field.title}的企业名称`;
+      if (name.length > 64) return `${field.title}企业名称最多 64 个字符`;
+    }
+    if (p.minCreditScore != null) {
+      if (snap.creditScore == null) {
+        return `${field.title}要求企业信用分不低于 ${p.minCreditScore}，请通过查询核验选择权威企业`;
+      }
+      if (snap.creditScore < p.minCreditScore) {
+        return `${field.title}信用分（${snap.creditScore}）低于最低要求（${p.minCreditScore}）`;
+      }
+    }
+    const blocked = Array.isArray(p.blockRiskLevels) ? p.blockRiskLevels : [];
+    if (blocked.length > 0 && snap.riskLevel != null && blocked.includes(snap.riskLevel)) {
+      return `${field.title}风险等级为「${RISK_LABEL_MAP[snap.riskLevel] ?? snap.riskLevel}」，禁止提交`;
+    }
+    return null;
+  }
+
+  if (field.customType === "DEMO_PURCHASE_ITEMS") {
+    const p = (field.props ?? {}) as DemoPurchaseItemsProps;
+    const currency: DemoPurchaseCurrency = p.currency ?? "CNY";
+    const data = normalizePurchaseValue(value, currency);
+    if (data.items.length === 0) {
+      return required ? `请至少添加 1 条${field.title}明细` : null;
+    }
+    if (p.minRows != null && data.items.length < p.minRows) {
+      return `${field.title}至少需要 ${p.minRows} 条明细`;
+    }
+    if (p.maxRows != null && data.items.length > p.maxRows) {
+      return `${field.title}最多允许 ${p.maxRows} 条明细`;
+    }
+    for (let i = 0; i < data.items.length; i++) {
+      const row = data.items[i];
+      const idx = i + 1;
+      if (p.allowCustomItem === false && !row.skuCode) {
+        return `${field.title}第 ${idx} 行必须从集采目录选品`;
+      }
+      const name = row.itemName.trim();
+      if (!name) return `请填写${field.title}第 ${idx} 行品名`;
+      if (name.length > 64) return `${field.title}第 ${idx} 行品名最多 64 个字符`;
+      if (!Number.isInteger(row.quantity) || row.quantity < 1) {
+        return `${field.title}第 ${idx} 行数量必须为正整数`;
+      }
+      if (!Number.isFinite(row.unitPrice) || row.unitPrice < 0) {
+        return `${field.title}第 ${idx} 行单价不能为负数`;
+      }
+      if (
+        p.allowDiscount === true &&
+        (!Number.isFinite(row.discountRate) || row.discountRate <= 0 || row.discountRate > 1)
+      ) {
+        return `${field.title}第 ${idx} 行折扣率需在 0.01 ~ 1.00 之间`;
+      }
+    }
+    if (p.maxTotalAmount != null && data.totalAmount > p.maxTotalAmount) {
+      return `${field.title}总金额（${data.totalAmount.toFixed(2)}）超出上限（${p.maxTotalAmount}）`;
+    }
+    return null;
+  }
+
   // 未知自定义组件：仅做基础判空校验。
   if (required && isEmptyValue(value)) return `请填写${field.title}`;
   return null;
@@ -89,13 +171,11 @@ export function validateField(field: DynamicFormField, value: unknown): string |
     value === "" ||
     (Array.isArray(value) && value.length === 0);
 
-  // 必填。
   if (field.required === "1" && isEmpty) {
     return `请填写${field.title}`;
   }
-  if (isEmpty) return null; // 非必填且空 -> 跳过后续校验
+  if (isEmpty) return null;
 
-  // 长度（文本类）。
   if (meta?.hasLength && typeof value === "string") {
     if (field.minLength != null && value.length < field.minLength) {
       return `${field.title}至少 ${field.minLength} 个字符`;
@@ -105,7 +185,6 @@ export function validateField(field: DynamicFormField, value: unknown): string |
     }
   }
 
-  // 数值范围（NUMBER/SLIDER/RATE）。
   if (meta?.hasMinMax) {
     const n = Number(value);
     if (!Number.isNaN(n)) {
@@ -114,18 +193,16 @@ export function validateField(field: DynamicFormField, value: unknown): string |
     }
   }
 
-  // 正则（文本类）。
   if (meta?.hasPattern && field.pattern && typeof value === "string") {
     try {
       if (!new RegExp(field.pattern).test(value)) {
         return field.patternTips || `${field.title}格式不正确`;
       }
     } catch {
-      // 非法正则表达式 -> 跳过（设计器侧问题，不算用户输入错）。
+      // 非法正则表达式 -> 跳过
     }
   }
 
-  // 日期范围：必填时两端都要填（控件允许只选一端）；结束不能早于开始（格式固定，字符串比较即可）。
   if (field.type === "DATERANGE" && Array.isArray(value)) {
     const [start, end] = value as [unknown, unknown];
     const s = typeof start === "string" ? start : "";
@@ -141,7 +218,6 @@ export function validateField(field: DynamicFormField, value: unknown): string |
   return null;
 }
 
-// 按联动后的有效状态校验：required/pattern 取有效状态（覆盖字段原配置）。
 export function validateFieldState(
   field: DynamicFormField,
   state: EffectiveFieldState,

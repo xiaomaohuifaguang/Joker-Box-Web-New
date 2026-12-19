@@ -6,12 +6,14 @@ import { ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { useOrgTreeIndex } from "@/lib/org-tree";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import type {
   DynamicFormField,
   DynamicFormFieldGroup,
   DynamicFormLinkageRule,
 } from "@/types";
 import { FIELD_REGISTRY } from "./fields/registry";
+import { getCustomEmptyValue } from "./fields/custom/registry";
 import type { CustomFieldScene } from "./fields/custom/types";
 import { groupKey } from "./designer-state";
 import {
@@ -65,9 +67,14 @@ export const DynamicFormRenderer = forwardRef<
   // 若联动规则含 UNDER_ORG / NOT_UNDER_ORG，按需加载组织树缓存供本地同步求值。
   const needOrgTree = useMemo(() => rulesUseOrgTree(linkageRules), [linkageRules]);
   const { index: orgIndex } = useOrgTreeIndex(needOrgTree);
+  const needFieldTypes = useMemo(
+    () => linkageRules.some((r) => r.enable) && allFields.some((f) => f.type === "CUSTOM"),
+    [linkageRules, allFields],
+  );
+  const { descriptors } = useDynamicFormFieldTypes(needFieldTypes);
   const evalCtx: LinkageEvalContext = useMemo(
-    () => ({ fields: fieldMap, orgParentMap: orgIndex.parentMap }),
-    [fieldMap, orgIndex.parentMap],
+    () => ({ fields: fieldMap, orgParentMap: orgIndex.parentMap, descriptors }),
+    [fieldMap, orgIndex.parentMap, descriptors],
   );
 
   function valueOf(f: DynamicFormField) {
@@ -165,8 +172,7 @@ export const DynamicFormRenderer = forwardRef<
         if (!st || !st.visible || st.disabled) continue;
         const v = valueOf(f);
         if (f.type === "CUSTOM" && (v === undefined || v === null || v === "")) {
-          data[f.fieldId] =
-            f.customType === "ORG_USER_SELECTOR" ? { orgIds: [], userIds: [] } : [];
+          data[f.fieldId] = getCustomEmptyValue(f);
         } else {
           data[f.fieldId] = v === undefined || v === null ? "" : v;
         }

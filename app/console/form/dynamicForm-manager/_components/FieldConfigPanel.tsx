@@ -82,7 +82,9 @@ export function FieldConfigPanel({
   const showPlaceholder =
     meta?.hasPlaceholder ||
     (isCustom &&
-      (field.customType === "ORG_SELECTOR" || field.customType === "USER_SELECTOR"));
+      (field.customType === "ORG_SELECTOR" ||
+        field.customType === "USER_SELECTOR" ||
+        field.customType === "DEMO_COMPANY_CARD"));
   // checkStrictly 存 props.checkStrictly（true=可任选层级，默认 false=仅叶子）。
   const checkStrictly = field.props?.checkStrictly === true;
 
