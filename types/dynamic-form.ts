@@ -27,7 +27,9 @@ export type DynamicFormFieldType =
 export type BuiltinCustomFieldType =
   | "ORG_SELECTOR"
   | "USER_SELECTOR"
-  | "ORG_USER_SELECTOR";
+  | "ORG_USER_SELECTOR"
+  | "DEMO_COMPANY_CARD"
+  | "DEMO_PURCHASE_ITEMS";
 
 // 可比较维度值类型（17 项，对应 GET /dynamicForm/fieldTypes）。
 export type FieldValueType =
@@ -57,6 +59,8 @@ export interface ComparableDimension {
   label: string;
   /** 维度值类型 */
   valueType: FieldValueType;
+  /** 可选固定枚举候选项（如风险等级/经营状态；联动与网关条件自动渲染下拉/多选） */
+  options?: DynamicFormOption[];
   /** 支持的运算符列表 */
   operators: DynamicFormLinkageCondition[];
 }
@@ -152,6 +156,93 @@ export interface OrgUserSelectorProps {
   autoClearUserOnOrgChange?: boolean;
   validateRelation?: boolean;
   defaultValueMode?: "NONE" | "STATIC" | "CURRENT_USER_AND_ORG";
+}
+
+// ---- Demo 自定义组件类型（参考模板：DEMO_COMPANY_CARD / DEMO_PURCHASE_ITEMS）----
+
+export type DemoRiskLevel = "LOW" | "MEDIUM" | "HIGH";
+export type DemoCompanyStatus = "ACTIVE" | "ABNORMAL" | "REVOKED";
+export type DemoRiskTone = "success" | "warning" | "danger" | "neutral";
+
+export interface DemoCompanyCardProps {
+  allowManualInput?: boolean;
+  minCreditScore?: number | null;
+  blockRiskLevels?: DemoRiskLevel[];
+  showRiskTags?: boolean;
+  showRegisteredCapital?: boolean;
+}
+
+export interface DemoCompanySnapshot {
+  creditCode?: string | null;
+  companyName?: string | null;
+  legalPerson?: string | null;
+  registeredCapital?: string | null;
+  establishDate?: string | null;
+  status?: DemoCompanyStatus | null;
+  creditScore?: number | null;
+  riskLevel?: DemoRiskLevel | null;
+  riskTags?: string[];
+  verified?: boolean;
+  verifiedAt?: string | null;
+}
+
+export interface DemoCompanyDisplayValue extends DemoCompanySnapshot {
+  statusLabel?: string | null;
+  riskLevelLabel?: string | null;
+  riskTone?: DemoRiskTone | null;
+}
+
+export type DemoPurchaseCurrency = "CNY" | "USD" | "EUR";
+
+export interface DemoPurchaseItemsProps {
+  currency?: DemoPurchaseCurrency;
+  minRows?: number | null;
+  maxRows?: number | null;
+  maxTotalAmount?: number | null;
+  allowCustomItem?: boolean;
+  allowDiscount?: boolean;
+}
+
+export interface DemoCatalogItem {
+  skuCode: string;
+  itemName: string;
+  category: string;
+  spec: string;
+  unit: string;
+  unitPrice: number;
+  tag?: string;
+}
+
+export interface DemoPurchaseItemRow {
+  skuCode?: string;
+  itemName: string;
+  spec?: string;
+  unit?: string;
+  quantity: number;
+  unitPrice: number;
+  discountRate: number;
+  subtotal: number;
+  remark?: string;
+}
+
+export interface DemoPurchaseItemsValue {
+  currency: DemoPurchaseCurrency;
+  items: DemoPurchaseItemRow[];
+  itemCount: number;
+  totalQuantity: number;
+  totalAmount: number;
+  maxUnitPrice: number;
+}
+
+export interface DemoPurchaseItemsDisplayValue {
+  currency: DemoPurchaseCurrency;
+  currencySymbol: string;
+  itemCount: number;
+  totalQuantity: number;
+  totalAmount: number;
+  formattedTotalAmount: string;
+  maxUnitPrice: number;
+  itemsPreview?: string[];
 }
 
 // 选项（label/value，children 预留给级联，第一版平铺不用）。visible=false 时该选项在预览/填表时隐藏（默认 true）。

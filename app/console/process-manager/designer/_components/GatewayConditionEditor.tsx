@@ -357,6 +357,28 @@ function ConditionRow({
       onChange({ ...node, operator: cd, value: nextVal });
       return;
     }
+    if (
+      (currentDim?.options?.length ?? 0) > 0 ||
+      (current?.field?.type === "CUSTOM" && vt === "STRING")
+    ) {
+      const isMulti = cd === "IN" || cd === "NOT_IN";
+      if (isMulti) {
+        const nextVal = Array.isArray(node.value)
+          ? node.value
+          : typeof node.value === "string" && node.value
+            ? [node.value]
+            : [];
+        onChange({ ...node, operator: cd, value: nextVal });
+        return;
+      }
+      const nextVal = Array.isArray(node.value)
+        ? (node.value[0] ?? "")
+        : typeof node.value === "string"
+          ? node.value
+          : "";
+      onChange({ ...node, operator: cd, value: nextVal });
+      return;
+    }
     onChange({ ...node, operator: cd });
   }
 
@@ -479,6 +501,87 @@ function ConditionValueInput({
         relaxScope
         disabled={readOnly}
         placeholder={single ? "选择目标人员" : "选择目标人员（可多选）"}
+      />
+    );
+  }
+
+  // 维度自带固定枚举 options（如风险等级/经营状态）：EQ/NE 单选下拉，IN/NOT_IN 标签多选。
+  if (dimension?.options && dimension.options.length > 0) {
+    if (operator === "IN" || operator === "NOT_IN") {
+      return (
+        <OptionMultiSelect
+          options={dimension.options}
+          value={Array.isArray(value) ? (value as string[]) : []}
+          readOnly={readOnly}
+          onChange={onChange}
+        />
+      );
+    }
+    return (
+      <Select
+        value={typeof value === "string" ? value : ""}
+        onValueChange={onChange}
+        disabled={readOnly}
+      >
+        <SelectTrigger className="h-8 w-full">
+          <SelectValue placeholder={`选择${dimension.label}`} />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {dimension.options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  }
+
+  // CUSTOM 字段的 NUMBER / STRING 子维度（不复用整卡/整表组件本体）。
+  if (field.type === "CUSTOM" && dimension?.valueType === "NUMBER") {
+    return (
+      <Input
+        type="number"
+        step="any"
+        value={value == null ? "" : String(value)}
+        disabled={readOnly}
+        onChange={(e) => {
+          const raw = e.target.value;
+          onChange(raw === "" ? undefined : Number(raw));
+        }}
+        placeholder={`输入${dimension.label}`}
+        className="h-8 tabular-nums"
+      />
+    );
+  }
+
+  if (field.type === "CUSTOM" && dimension?.valueType === "STRING") {
+    if (operator === "IN" || operator === "NOT_IN") {
+      const arr = Array.isArray(value) ? (value as string[]) : [];
+      return (
+        <Input
+          value={arr.join(",")}
+          disabled={readOnly}
+          onChange={(e) =>
+            onChange(
+              e.target.value
+                .split(",")
+                .map((x) => x.trim())
+                .filter(Boolean),
+            )
+          }
+          placeholder="多个值用英文逗号分隔"
+          className="h-8 font-mono"
+        />
+      );
+    }
+    return (
+      <Input
+        value={typeof value === "string" ? value : ""}
+        disabled={readOnly}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={`输入${dimension.label}`}
+        className="h-8"
       />
     );
   }

@@ -130,9 +130,17 @@ function valLabel(
   labels: Map<string, string>,
   valueType?: string,
   entityLabels?: RuleSummaryEntityLabels,
+  dimOptions?: DynamicFormOption[],
 ): string {
   if (valueType === "ORG_ID_LIST") return formatIdValue(v, entityLabels?.orgs, "部门");
   if (valueType === "USER_ID_LIST") return formatIdValue(v, entityLabels?.users, "用户");
+  if (dimOptions && dimOptions.length > 0) {
+    const dimMap = new Map(dimOptions.map((o) => [o.value, o.label]));
+    if (typeof v === "string") return dimMap.get(v) ?? v;
+    if (Array.isArray(v)) {
+      return `[${v.map((x) => (typeof x === "string" ? (dimMap.get(x) ?? x) : String(x))).join("、")}]`;
+    }
+  }
   if (v && typeof v === "object" && !Array.isArray(v)) {
     const obj = v as Record<string, unknown>;
     if ("orgIds" in obj || "userIds" in obj) {
@@ -151,7 +159,7 @@ function fieldPathTitleOf(
   fields: DynamicFormField[],
   fieldPath: string | undefined,
   descriptors: FieldTypeDescriptor[],
-): { title: string; valueType?: string } {
+): { title: string; valueType?: string; options?: DynamicFormOption[] } {
   const { rootFieldId, subKey } = splitFieldPath(fieldPath);
   const f = fields.find((x) => x.fieldId === rootFieldId);
   const baseTitle = f?.title ?? rootFieldId ?? "";
@@ -159,7 +167,7 @@ function fieldPathTitleOf(
   const dims = getFieldDimensions(f, descriptors);
   const dim = dims.find((d) => d.subKey === subKey) ?? dims[0];
   const title = subKey && dim ? `${baseTitle} · ${dim.label}` : baseTitle;
-  return { title, valueType: dim?.valueType };
+  return { title, valueType: dim?.valueType, options: dim?.options };
 }
 
 function condText(
@@ -169,10 +177,12 @@ function condText(
   descriptors: FieldTypeDescriptor[],
   entityLabels?: RuleSummaryEntityLabels,
 ): string {
-  const { title, valueType } = fieldPathTitleOf(fields, c.triggerFieldId, descriptors);
+  const { title, valueType, options } = fieldPathTitleOf(fields, c.triggerFieldId, descriptors);
   const cond = c.triggerCondition ?? "EQ";
   return `${title} ${COND_LABEL[cond] ?? cond}${
-    NO_VALUE_CONDS.includes(cond) ? "" : ` ${valLabel(c.triggerValue, labels, valueType, entityLabels)}`
+    NO_VALUE_CONDS.includes(cond)
+      ? ""
+      : ` ${valLabel(c.triggerValue, labels, valueType, entityLabels, options)}`
   }`;
 }
 
@@ -666,6 +676,25 @@ function ConditionRow({
       onChange({ ...node, triggerCondition: cd, triggerValue: nextVal });
       return;
     }
+    if ((currentDim?.options?.length ?? 0) > 0 || (tf?.type === "CUSTOM" && vt === "STRING")) {
+      const isMulti = cd === "IN" || cd === "NOT_IN";
+      if (isMulti) {
+        const nextVal = Array.isArray(node.triggerValue)
+          ? node.triggerValue
+          : typeof node.triggerValue === "string" && node.triggerValue
+            ? [node.triggerValue]
+            : [];
+        onChange({ ...node, triggerCondition: cd, triggerValue: nextVal });
+        return;
+      }
+      const nextVal = Array.isArray(node.triggerValue)
+        ? (node.triggerValue[0] ?? "")
+        : typeof node.triggerValue === "string"
+          ? node.triggerValue
+          : "";
+      onChange({ ...node, triggerCondition: cd, triggerValue: nextVal });
+      return;
+    }
     onChange({ ...node, triggerCondition: cd });
   }
 
@@ -822,6 +851,82 @@ function ConditionValueInput({
         showOrg
         relaxScope
         placeholder={single ? "选择目标人员" : "选择目标人员（可多选）"}
+      />
+    );
+  }
+
+  // 维度自带固定枚举 options（如风险等级/经营状态）：EQ/NE 单选下拉，IN/NOT_IN 标签多选。
+  if (dimension?.options && dimension.options.length > 0) {
+    if (condition === "IN" || condition === "NOT_IN") {
+      return (
+        <OptionMultiSelect
+          options={dimension.options}
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onChange={onChange}
+        />
+      );
+    }
+    return (
+      <Select
+        value={typeof value === "string" ? value : ""}
+        onValueChange={onChange}
+      >
+        <SelectTrigger className="h-8 w-56">
+          <SelectValue placeholder={`选择${dimension.label}`} />
+        </SelectTrigger>
+        <SelectContent position="popper">
+          {dimension.options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    );
+  }
+
+  // CUSTOM 字段的 NUMBER / STRING 子维度（不复用整卡/整表组件本体）。
+  if (field.type === "CUSTOM" && dimension?.valueType === "NUMBER") {
+    return (
+      <Input
+        type="number"
+        step="any"
+        value={value == null ? "" : String(value)}
+        onChange={(e) => {
+          const raw = e.target.value;
+          onChange(raw === "" ? undefined : Number(raw));
+        }}
+        placeholder={`输入${dimension.label}`}
+        className="h-8 w-44 tabular-nums"
+      />
+    );
+  }
+
+  if (field.type === "CUSTOM" && dimension?.valueType === "STRING") {
+    if (condition === "IN" || condition === "NOT_IN") {
+      const arr = Array.isArray(value) ? (value as string[]) : [];
+      return (
+        <Input
+          value={arr.join(",")}
+          onChange={(e) =>
+            onChange(
+              e.target.value
+                .split(",")
+                .map((x) => x.trim())
+                .filter(Boolean),
+            )
+          }
+          placeholder="多个值用英文逗号分隔"
+          className="h-8 font-mono"
+        />
+      );
+    }
+    return (
+      <Input
+        value={typeof value === "string" ? value : ""}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={`输入${dimension.label}`}
+        className="h-8"
       />
     );
   }
