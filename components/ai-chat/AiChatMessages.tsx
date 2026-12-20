@@ -25,10 +25,13 @@ function isImageFile(f: ChatFileInfo): boolean {
 // reason 逐字往外冒 + 跟随光标；正文 content 一出现自动折叠（可手开）。
 function ReasonBlock({
   reason,
+  statusText,
   thinking,
   hasContent,
 }: {
   reason: string;
+  /** 后端推送的阶段状态文案（如读取附件、解析文档、等待模型响应）。 */
+  statusText?: string;
   /** 仍在思考（流式且无 content）。 */
   thinking: boolean;
   /** 已开始输出正文 content。 */
@@ -65,22 +68,30 @@ function ReasonBlock({
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-muted-foreground"
       >
-        <Terminal className="h-3 w-3 text-brand-2" />
-        <span className="tracking-wide">
-          {thinking ? `思考中 · ${elapsed}s` : "思考过程"}
+        <Terminal className="h-3 w-3 shrink-0 text-brand-2" />
+        <span className="min-w-0 truncate tracking-wide">
+          {thinking ? (statusText || "思考中") : "思考过程"}
         </span>
-        {thinking && <Loader2 className="h-3 w-3 animate-spin text-brand-2" />}
-        <ChevronDown className={cn("ml-auto h-3 w-3 transition-transform", open && "rotate-180")} />
+        {thinking && (
+          <span className="shrink-0 tabular-nums">· {elapsed}s</span>
+        )}
+        {thinking && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand-2" />}
+        <ChevronDown className={cn("ml-auto h-3 w-3 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div className="whitespace-pre-wrap px-2.5 pb-2.5 pt-0.5 leading-relaxed text-muted-foreground/90">
           {reason}
+          {thinking && reason && statusText && (
+            <div className="mt-1 text-muted-foreground/70">{statusText}</div>
+          )}
+          {thinking && !reason && (
+            <span className="text-muted-foreground/60">
+              {statusText || "正在整理思路…"}
+            </span>
+          )}
           {thinking && (
             // 跟随光标：文字逐字增长时贴在末尾，营造打字机感。
             <span className="ml-0.5 inline-block h-3 w-[2px] animate-pulse bg-brand-2 align-middle" />
-          )}
-          {thinking && !reason && (
-            <span className="text-muted-foreground/60">正在整理思路…</span>
           )}
         </div>
       )}
@@ -398,6 +409,7 @@ export function AiChatMessages({
                   // pending 即渲染（静默期也亮卡计时）；历史/完成后只在有 reason 时显示。
                   <ReasonBlock
                     reason={m.reason}
+                    statusText={m.statusText}
                     thinking={!!m.pending && !m.content}
                     hasContent={!!m.content}
                   />
@@ -408,6 +420,12 @@ export function AiChatMessages({
                     {m.pending && (
                       <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-current align-middle" />
                     )}
+                  </div>
+                )}
+                {m.pending && m.content && m.statusText && (
+                  <div className="mt-1.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand-2" />
+                    <span className="min-w-0 break-words">{m.statusText}</span>
                   </div>
                 )}
                 {m.error && (

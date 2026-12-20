@@ -13,6 +13,8 @@ import type {
   ChatSession,
   ChatSessionCursorParam,
   ChatSessionPageParam,
+  ChatStreamMeta,
+  ChatStreamStatus,
   CursorPage,
   Page,
 } from "@/types";
@@ -113,26 +115,35 @@ export async function chatOnce(
 }
 
 export interface ChatStreamHandlers {
+  /** 建连首帧元信息（event: meta，精简裸 JSON）。 */
+  onMeta?: (meta: ChatStreamMeta) => void;
+  /** 耗时阶段状态提示（event: status，精简裸 JSON）。 */
+  onStatus?: (status: ChatStreamStatus) => void;
   /** 每个增量帧（已 JSON.parse 的 HttpResult<ChatMessage>，data 为增量片段）。 */
   onChunk: (chunk: Partial<ChatMessage>) => void;
-  /** 结束帧 [DONE] 或流自然结束时回调（拿到最终 sessionId 用）。 */
+  /** 仅收到 [DONE] 结束帧时回调（正常完成，可锁定新会话 sessionId）。 */
   onDone: () => void;
+  /** 流前失败、流内错误帧、超时、网络中断或未收到 [DONE] 提前 EOF 时回调。 */
   onError: (err: Error) => void;
 }
 
 /**
  * 流式聊天：POST /ai/completions/chat（stream=true），SSE 增量。
  * - 阶段 1（流建立前失败）：由 streamSSE 按 HttpResult JSON 解析并回调 onError(ApiError)。
- * - 阶段 2（流建立后）：每帧解析 HttpResult<ChatMessage>；data === "[DONE]" 判结束；
- *   frame.code !== 200 时透出 frame.msg 回调 onError（且抑制后续流关闭触发 onDone）。
+ * - 阶段 2（流建立后）：
+ *   - event: meta / status 解析精简裸 JSON，分别回调 onMeta / onStatus；
+ *   - 默认事件（message）解析 HttpResult<ChatMessage>：data === "[DONE]" 判正常完成；
+ *     frame.code !== 200 时透出 frame.msg 回调 onError；
+ *   - 流自然 EOF 但未收到 [DONE]（且未收到错误帧）按意外中断回调 onError，避免静默截断/空白完成。
  * 返回 abort 函数（停止生成）。
  */
 export function chatStream(
   param: Omit<ChatRequestParam, "stream">,
   handlers: ChatStreamHandlers,
 ): () => void {
-  // [DONE] 帧、错误帧与流自然结束互斥去重，保证收尾回调（onDone 或 onError）至多触发一次。
+  // [DONE] 帧、错误帧与提前 EOF 互斥去重，保证收尾回调（onDone 或 onError）至多触发一次。
   let ended = false;
+  let receivedDone = false;
   const fireDone = () => {
     if (ended) return;
     ended = true;
@@ -150,12 +161,39 @@ export function chatStream(
       onMessage: (msg: SSEMessage) => {
         if (ended) return;
         try {
+          if (msg.event === "ping") return;
+
+          if (msg.event === "meta") {
+            const meta = JSON.parse(msg.data) as Partial<ChatStreamMeta>;
+            if (meta && typeof meta.sessionId === "string") {
+              handlers.onMeta?.({
+                sessionId: meta.sessionId,
+                messageId: typeof meta.messageId === "string" ? meta.messageId : "",
+                isNewSession: Boolean(meta.isNewSession),
+              });
+            }
+            return;
+          }
+
+          if (msg.event === "status") {
+            const status = JSON.parse(msg.data) as Partial<ChatStreamStatus>;
+            if (status && typeof status.message === "string") {
+              handlers.onStatus?.({
+                stage: typeof status.stage === "string" ? status.stage : "",
+                message: status.message,
+                detail: typeof status.detail === "string" ? status.detail : undefined,
+              });
+            }
+            return;
+          }
+
           const frame = JSON.parse(msg.data) as {
             code: number;
             msg?: string;
             data?: Partial<ChatMessage> | string;
           };
           if (frame.data === "[DONE]") {
+            receivedDone = true;
             fireDone();
             return;
           }
@@ -180,7 +218,22 @@ export function chatStream(
         }
       },
       onError: fireError,
-      onDone: fireDone,
+      onDone: () => {
+        if (ended) return;
+        if (receivedDone) {
+          fireDone();
+          return;
+        }
+        // 未收到 [DONE] 且未收到流内错误帧即关闭流 -> 判定连接意外中断。
+        fireError(
+          new ApiError({
+            code: 0,
+            httpStatus: 0,
+            message: "连接意外中断，请重试",
+            isNetworkError: true,
+          }),
+        );
+      },
     },
     getToken(),
   );

@@ -104,3 +104,21 @@ export interface ChatRequestParam {
   /** 附件 id 列表（fileUpload 返回的 id；无附件不传）。 */
   fileIds?: string[];
 }
+
+/** SSE 建连首帧元信息（event: meta，精简裸 JSON）。 */
+export interface ChatStreamMeta {
+  sessionId: string;
+  messageId: string;
+  /** 是否为本次请求隐式新建的会话（true 时仅在收到 [DONE] 后锁定会话态）。 */
+  isNewSession: boolean;
+}
+
+/** SSE 阶段状态提示（event: status，精简裸 JSON）。 */
+export interface ChatStreamStatus {
+  /** 阶段枚举（宽松 string 兼容，常见：PREPARING / READING_ATTACHMENTS / PARSING_FILE / CALLING_TOOL / WAITING_MODEL）。 */
+  stage: string;
+  /** 面向用户可直接展示的阶段文案。 */
+  message: string;
+  /** 可选补充信息（如文件名、工具名、模型名）。 */
+  detail?: string;
+}

@@ -21,7 +21,7 @@
 - 已重构模块的读接口（详情/树/选择器/列表）统一走 `GET query`，写接口多为 `POST body`；部分尚未重构模块仍为 `POST`。
 - 部分是 **POST 却用 query 传参**（如 `/org/remove`、`/menu/remove`、`/file/upload` 的 `parentId`、dynamicForm 的 `remove` 传 `id` / `deploy`、`stop` 传 `formId`）——写新接口时对齐后端，别默认全走 body。
 - 文件上传/下载（`file.ts`、`dynamicFormFile.ts`、`aiChat.ts`、`codeFactory.ts`、`avatar.ts`）：统一走 `api.upload` / `api.blob` + `saveBlob`，复用 `client.ts` 的鉴权与错误解析通道。
-- `aiChat.ts` 流式例外：`chatStream`（SSE）经 `lib/sse.ts` 的 `streamSSE`（内部走 `apiFetch`）读 `body.getReader()` 解 `data:` 帧。**双阶段错误契约**：阶段 1（流建立前失败）按 `!res.ok || !contentType.includes("text/event-stream")` 经 `parseErrorResponse` 归一化为 `ApiError`；阶段 2（流建立后中途异常）服务端推送 `frame.code !== 200` 错误帧，前端透出 `frame.msg` 落入失败气泡。
+- `aiChat.ts` 流式例外：`chatStream`（SSE）经 `lib/sse.ts` 的 `streamSSE`（内部走 `apiFetch`）读 `body.getReader()` 解析标准 SSE 帧（支持 `event:` 命名事件、多行 `data:` 与 `: ping` 心跳注释行，自带 45s 首响应头超时与 45s 空闲 Watchdog，按 `controller.signal.aborted` 兼容 Tauri 取消）。**双阶段错误契约**：阶段 1（流建立前失败）按 `!res.ok || !contentType.includes("text/event-stream")` 经 `parseErrorResponse` 归一化为 `ApiError`；阶段 2（流建立后）`event: meta` / `status` 为精简裸 JSON，默认事件沿用 `HttpResult`，仅 `[DONE]` 判正常完成（未收 `[DONE]` 提前 EOF 按连接意外中断回调 `onError`），服务端推送 `frame.code !== 200` 错误帧透出 `frame.msg` 落入失败气泡。
 
 ## 文件 → 后端模块
 
