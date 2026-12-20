@@ -31,7 +31,13 @@ const nextConfig: NextConfig = {
 // 开发期把 /joker-box/* 代理到后端（同源、无 CORS）。
 // 生产是静态导出、无 Next 服务器，rewrites 不生效（由 nginx 反代），
 // 故仅开发时挂上 rewrites 键，避免生产构建告警。
+// 同时把开发代理空闲超时（默认 30s）放宽至 20 分钟，与后端 SSE / MinerU 超时对齐，
+// 防止 AI 长耗时流式/非流式请求被内置 http-proxy 单方面断连导致浏览器流挂起。
 if (process.env.NODE_ENV === 'development') {
+  nextConfig.experimental = {
+    ...nextConfig.experimental,
+    proxyTimeout: 1_200_000,
+  };
   nextConfig.rewrites = async () => [
     {
       // 匹配所有以 /joker-box 开头的请求，转发到真实后端地址

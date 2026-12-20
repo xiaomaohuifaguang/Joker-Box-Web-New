@@ -30,6 +30,8 @@ export interface UiMessage {
   files?: ChatFileInfo[];
   /** 请求失败原因（assistant 消息；与已生成的部分 content/reason 并存）。 */
   error?: string;
+  /** 流式等待阶段的实时提示文案（如读取附件、解析文档、等待模型响应）。 */
+  statusText?: string;
   /** 流式中的 assistant 消息（未完成）。 */
   pending?: boolean;
 }
@@ -355,7 +357,9 @@ export function useAiChat() {
     // key==="streaming"，onChunk 会同时往两条追加、onError 会误删这条已停的旧消息）。
     setMessages((ms) =>
       ms.map((m) =>
-        m.pending ? { ...m, pending: false, key: `a-${Date.now()}` } : m,
+        m.pending
+          ? { ...m, pending: false, statusText: undefined, key: `a-${Date.now()}` }
+          : m,
       ),
     );
   }, []);
@@ -376,7 +380,13 @@ export function useAiChat() {
         setMessages((ms) =>
           ms.map((m) =>
             m.key === "streaming"
-              ? { ...m, pending: false, key: `e-${Date.now()}`, error: msg }
+              ? {
+                  ...m,
+                  pending: false,
+                  statusText: undefined,
+                  key: `e-${Date.now()}`,
+                  error: msg,
+                }
               : m,
           ),
         );
@@ -419,6 +429,10 @@ export function useAiChat() {
         return;
       }
 
+      // 新会话的 sessionId 仅在收到 [DONE]（后端已完成事务落库）后才锁定到当前会话态，
+      // 避免首轮失败/中止后重试带着未落库的 sessionId 触发「会话无效」。
+      let pendingNewSessionId: string | null = null;
+
       abortRef.current = chatStream(
         {
           modelId,
@@ -427,12 +441,30 @@ export function useAiChat() {
           fileIds,
         },
         {
-          onChunk: (chunk) => {
-            // 隐式建会话：首帧带回新 sessionId。
-            if (!sidAtSend && chunk.sessionId) {
-              sessionIdRef.current = chunk.sessionId;
-              setSessionId(chunk.sessionId);
+          onMeta: (meta) => {
+            if (!meta.sessionId) return;
+            if (meta.isNewSession || !sidAtSend) {
+              pendingNewSessionId = meta.sessionId;
+            } else {
+              sessionIdRef.current = meta.sessionId;
+              setSessionId(meta.sessionId);
             }
+          },
+          onStatus: (status) => {
+            const statusMsg = status.message.trim();
+            if (!statusMsg) return;
+            setMessages((ms) =>
+              ms.map((m) =>
+                m.key === "streaming" ? { ...m, statusText: statusMsg } : m,
+              ),
+            );
+          },
+          onChunk: (chunk) => {
+            // 新会话同样暂存 sessionId，待 [DONE] 后统一锁定。
+            if (!sidAtSend && chunk.sessionId) {
+              pendingNewSessionId = chunk.sessionId;
+            }
+            const hasDelta = Boolean(chunk.content || chunk.reasonContent);
             setMessages((ms) =>
               ms.map((m) =>
                 m.key === "streaming"
@@ -440,6 +472,7 @@ export function useAiChat() {
                       ...m,
                       content: m.content + (chunk.content ?? ""),
                       reason: m.reason + (chunk.reasonContent ?? ""),
+                      statusText: hasDelta ? undefined : m.statusText,
                     }
                   : m,
               ),
@@ -448,10 +481,19 @@ export function useAiChat() {
           onDone: () => {
             abortRef.current = null;
             setStreaming(false);
+            if (!sidAtSend && pendingNewSessionId) {
+              sessionIdRef.current = pendingNewSessionId;
+              setSessionId(pendingNewSessionId);
+            }
             setMessages((ms) =>
               ms.map((m) =>
                 m.key === "streaming"
-                  ? { ...m, pending: false, key: `a-${Date.now()}` }
+                  ? {
+                      ...m,
+                      pending: false,
+                      statusText: undefined,
+                      key: `a-${Date.now()}`,
+                    }
                   : m,
               ),
             );
