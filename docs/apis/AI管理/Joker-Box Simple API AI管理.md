@@ -1285,6 +1285,418 @@ _无请求体_
 
 # AI 对话接口
 
+## 分页查询当前用户会话列表
+
+**POST** `/ai/completions/sessions`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `PageQuery` · **必填:** 否
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "size": 10,
+  "current": 1,
+  "search": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultChatSessionVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultChatSessionVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultChatSessionVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ChatSessionVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ChatSessionVO | 否 | AI 对话会话视图对象 |
+| `data.records[].id` | integer/int32 | 否 | 主键 ID |
+| `data.records[].sessionId` | string | 否 | 会话唯一标识（UUID） |
+| `data.records[].userId` | string | 否 | 所属用户 ID |
+| `data.records[].title` | string | 否 | 会话标题 |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 最后更新时间 |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "sessionId": "",
+        "userId": "",
+        "title": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 游标分页查询当前用户会话列表
+
+**POST** `/ai/completions/sessions/cursorPage`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `CursorQuery` · **必填:** 否
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `cursor` | string | 否 | 游标令牌（首次查询不传；后续翻页原样回传上次响应的 nextCursor） |
+| `size` | integer/int32 | 否 | 每页条数（1~100，默认 20） |
+| `search` | string | 否 | 通用搜索关键字 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "cursor": "",
+  "size": 20,
+  "search": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultCursorResultChatSessionVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultCursorResultChatSessionVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | CursorResultChatSessionVO | 否 | 响应数据 游标分页响应结果 |
+| `data.records` | ChatSessionVO[] | 否 | 当前页数据列表（无数据时为空数组） |
+| `data.records[]` | ChatSessionVO | 否 | AI 对话会话视图对象 |
+| `data.records[].id` | integer/int32 | 否 | 主键 ID |
+| `data.records[].sessionId` | string | 否 | 会话唯一标识（UUID） |
+| `data.records[].userId` | string | 否 | 所属用户 ID |
+| `data.records[].title` | string | 否 | 会话标题 |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 最后更新时间 |
+| `data.hasMore` | boolean | 否 | 是否还有下一页数据 |
+| `data.nextCursor` | string | 否 | 下一页游标令牌（无更多数据时为空） |
+| `data.size` | integer/int32 | 否 | 本次查询页大小 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "sessionId": "",
+        "userId": "",
+        "title": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "hasMore": true,
+    "nextCursor": "",
+    "size": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 分页查询会话历史消息（页间倒序取最新第 N 页、页内正序返回）
+
+**POST** `/ai/completions/messages`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ChatMessageQueryDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `sessionId` | string | 是 | 会话唯一标识（UUID） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "sessionId": "a",
+  "size": 10,
+  "current": 1,
+  "search": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultChatMessageVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultChatMessageVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultChatMessageVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ChatMessageVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ChatMessageVO | 否 | AI 对话消息视图对象 |
+| `data.records[].id` | integer/int32 | 否 | 主键 ID |
+| `data.records[].messageId` | string | 否 | 消息唯一标识（UUID） |
+| `data.records[].sessionId` | string | 否 | 会话唯一标识（UUID） |
+| `data.records[].role` | string | 否 | 角色（SYSTEM / USER / ASSISTANT / TOOL） |
+| `data.records[].content` | string | 否 | 消息正文内容 |
+| `data.records[].files` | FileInfoVO[] | 否 | 消息附带文件列表 |
+| `data.records[].files[]` | FileInfoVO | 否 | 文件信息视图对象 |
+| `data.records[].files[].id` | string | 否 | 文件唯一 ID |
+| `data.records[].files[].filename` | string | 否 | 文件名或文件夹名 |
+| `data.records[].files[].contentType` | string | 否 | MIME 类型 |
+| `data.records[].files[].type` | string | 否 | 类型（file-文件，folder-文件夹） |
+| `data.records[].files[].parentId` | string | 否 | 父级文件夹 ID（根目录为 0） |
+| `data.records[].files[].size` | integer/int64 | 否 | 文件大小（字节） |
+| `data.records[].files[].userId` | integer/int32 | 否 | 创建人 ID |
+| `data.records[].files[].createTime` | string | 否 | 创建时间 |
+| `data.records[].files[].updateTime` | string | 否 | 更新时间 |
+| `data.records[].reasonContent` | string | 否 | 深度思考/推理过程内容 |
+| `data.records[].tokenCount` | integer/int32 | 否 | 该条消息消耗的 Token 总数 |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "messageId": "",
+        "sessionId": "",
+        "role": "",
+        "content": "",
+        "files": [
+          {
+            "id": "",
+            "filename": "",
+            "contentType": "",
+            "type": "",
+            "parentId": "",
+            "size": 0,
+            "userId": 0,
+            "createTime": "2025-01-01 12:00:00",
+            "updateTime": "2025-01-01 12:00:00"
+          }
+        ],
+        "reasonContent": "",
+        "tokenCount": 0,
+        "createTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 游标分页查询会话历史消息（按最新倒序截断后正序返回）
+
+**POST** `/ai/completions/messages/cursorPage`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ChatMessageCursorQueryDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `cursor` | string | 否 | 游标令牌（首次查询不传；后续翻页原样回传上次响应的 nextCursor） |
+| `size` | integer/int32 | 否 | 每页条数（1~100，默认 20） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `sessionId` | string | 是 | 会话唯一标识（UUID） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "sessionId": "a",
+  "cursor": "",
+  "size": 20,
+  "search": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultCursorResultChatMessageVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultCursorResultChatMessageVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | CursorResultChatMessageVO | 否 | 响应数据 游标分页响应结果 |
+| `data.records` | ChatMessageVO[] | 否 | 当前页数据列表（无数据时为空数组） |
+| `data.records[]` | ChatMessageVO | 否 | AI 对话消息视图对象 |
+| `data.records[].id` | integer/int32 | 否 | 主键 ID |
+| `data.records[].messageId` | string | 否 | 消息唯一标识（UUID） |
+| `data.records[].sessionId` | string | 否 | 会话唯一标识（UUID） |
+| `data.records[].role` | string | 否 | 角色（SYSTEM / USER / ASSISTANT / TOOL） |
+| `data.records[].content` | string | 否 | 消息正文内容 |
+| `data.records[].files` | FileInfoVO[] | 否 | 消息附带文件列表 |
+| `data.records[].files[]` | FileInfoVO | 否 | 文件信息视图对象 |
+| `data.records[].files[].id` | string | 否 | 文件唯一 ID |
+| `data.records[].files[].filename` | string | 否 | 文件名或文件夹名 |
+| `data.records[].files[].contentType` | string | 否 | MIME 类型 |
+| `data.records[].files[].type` | string | 否 | 类型（file-文件，folder-文件夹） |
+| `data.records[].files[].parentId` | string | 否 | 父级文件夹 ID（根目录为 0） |
+| `data.records[].files[].size` | integer/int64 | 否 | 文件大小（字节） |
+| `data.records[].files[].userId` | integer/int32 | 否 | 创建人 ID |
+| `data.records[].files[].createTime` | string | 否 | 创建时间 |
+| `data.records[].files[].updateTime` | string | 否 | 更新时间 |
+| `data.records[].reasonContent` | string | 否 | 深度思考/推理过程内容 |
+| `data.records[].tokenCount` | integer/int32 | 否 | 该条消息消耗的 Token 总数 |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.hasMore` | boolean | 否 | 是否还有下一页数据 |
+| `data.nextCursor` | string | 否 | 下一页游标令牌（无更多数据时为空） |
+| `data.size` | integer/int32 | 否 | 本次查询页大小 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "messageId": "",
+        "sessionId": "",
+        "role": "",
+        "content": "",
+        "files": [
+          {
+            "id": "",
+            "filename": "",
+            "contentType": "",
+            "type": "",
+            "parentId": "",
+            "size": 0,
+            "userId": 0,
+            "createTime": "2025-01-01 12:00:00",
+            "updateTime": "2025-01-01 12:00:00"
+          }
+        ],
+        "reasonContent": "",
+        "tokenCount": 0,
+        "createTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "hasMore": true,
+    "nextCursor": "",
+    "size": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 上传对话附件（图片或文档）
 
 **POST** `/ai/completions/fileUpload`
@@ -1415,66 +1827,6 @@ _无请求参数_
 
 ---
 
-## 当前用户会话列表
-
-**GET** `/ai/completions/sessions`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultListChatSessionVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultListChatSessionVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | ChatSessionVO[] | 否 | 响应数据 |
-| `data[]` | ChatSessionVO | 否 | AI 对话会话视图对象 |
-| `data[].id` | integer/int32 | 否 | 主键 ID |
-| `data[].sessionId` | string | 否 | 会话唯一标识（UUID） |
-| `data[].userId` | string | 否 | 所属用户 ID |
-| `data[].title` | string | 否 | 会话标题 |
-| `data[].createTime` | string | 否 | 创建时间 |
-| `data[].updateTime` | string | 否 | 最后更新时间 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 0,
-      "sessionId": "",
-      "userId": "",
-      "title": "",
-      "createTime": "2025-01-01 12:00:00",
-      "updateTime": "2025-01-01 12:00:00"
-    }
-  ],
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
 ## 可用对话模型列表
 
 **GET** `/ai/completions/models`
@@ -1552,106 +1904,6 @@ _无请求体_
       "providerBaseUrl": "",
       "channelName": "",
       "channelBaseUrl": ""
-    }
-  ],
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 会话消息列表
-
-**GET** `/ai/completions/messages`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `sessionId` | query | string | 是 | 会话 UUID |
-
-#### 请求参数 `sessionId`
-
-**类型:** `string`
-
-##### 请求示例
-
-```
-a
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultListChatMessageVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultListChatMessageVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | ChatMessageVO[] | 否 | 响应数据 |
-| `data[]` | ChatMessageVO | 否 | AI 对话消息视图对象 |
-| `data[].id` | integer/int32 | 否 | 主键 ID |
-| `data[].messageId` | string | 否 | 消息唯一标识（UUID） |
-| `data[].sessionId` | string | 否 | 会话唯一标识（UUID） |
-| `data[].role` | string | 否 | 角色（SYSTEM / USER / ASSISTANT / TOOL） |
-| `data[].content` | string | 否 | 消息正文内容 |
-| `data[].files` | FileInfoVO[] | 否 | 消息附带文件列表 |
-| `data[].files[]` | FileInfoVO | 否 | 文件信息视图对象 |
-| `data[].files[].id` | string | 否 | 文件唯一 ID |
-| `data[].files[].filename` | string | 否 | 文件名或文件夹名 |
-| `data[].files[].contentType` | string | 否 | MIME 类型 |
-| `data[].files[].type` | string | 否 | 类型（file-文件，folder-文件夹） |
-| `data[].files[].parentId` | string | 否 | 父级文件夹 ID（根目录为 0） |
-| `data[].files[].size` | integer/int64 | 否 | 文件大小（字节） |
-| `data[].files[].userId` | integer/int32 | 否 | 创建人 ID |
-| `data[].files[].createTime` | string | 否 | 创建时间 |
-| `data[].files[].updateTime` | string | 否 | 更新时间 |
-| `data[].reasonContent` | string | 否 | 深度思考/推理过程内容 |
-| `data[].tokenCount` | integer/int32 | 否 | 该条消息消耗的 Token 总数 |
-| `data[].createTime` | string | 否 | 创建时间 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 0,
-      "messageId": "",
-      "sessionId": "",
-      "role": "",
-      "content": "",
-      "files": [
-        {
-          "id": "",
-          "filename": "",
-          "contentType": "",
-          "type": "",
-          "parentId": "",
-          "size": 0,
-          "userId": 0,
-          "createTime": "2025-01-01 12:00:00",
-          "updateTime": "2025-01-01 12:00:00"
-        }
-      ],
-      "reasonContent": "",
-      "tokenCount": 0,
-      "createTime": "2025-01-01 12:00:00"
     }
   ],
   "msg": "请求成功",

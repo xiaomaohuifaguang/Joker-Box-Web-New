@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { Eye, Plus, RotateCcw, Search } from "lucide-react";
 import { usePostPage } from "@/hooks/usePostPage";
 import { Container } from "@/components/Container";
+import { LoadMoreTrigger } from "@/components/LoadMoreTrigger";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { DataPagination } from "@/components/DataPagination";
 
-// 帖子列表：搜索 + 分页 + 帖子卡（标题/digest/作者/时间/浏览）。点击进详情。
+// 帖子列表：防抖搜索 + 游标无限滚动/兜底加载更多 + 帖子卡（标题/digest/作者/时间/浏览）。点击进详情。
 export function PostList({
   onOpen,
   onNew,
@@ -19,21 +19,17 @@ export function PostList({
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [current, setCurrent] = useState(1);
-  const [size, setSize] = useState(10);
   const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     const t = setTimeout(() => {
-      setSearch(searchInput);
-      setCurrent(1);
+      setSearch(searchInput.trim());
     }, 300);
     return () => clearTimeout(t);
   }, [searchInput]);
 
-  const { page, loading } = usePostPage({ search, current, size, refreshKey });
-  const records = page?.records ?? [];
-  const total = page?.total ?? 0;
+  const { records, loading, loadingMore, hasMore, error, loadMore } =
+    usePostPage({ search, size: 20, refreshKey });
 
   return (
     <Container className="py-8 md:py-12">
@@ -49,7 +45,7 @@ export function PostList({
       {/* 搜索 */}
       <div className="mb-4 flex items-center gap-2">
         <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="absolute top-1/2 left-2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
@@ -63,7 +59,6 @@ export function PostList({
           onClick={() => {
             setSearchInput("");
             setSearch("");
-            setCurrent(1);
             setRefreshKey((k) => k + 1);
           }}
           className="text-muted-foreground"
@@ -81,11 +76,29 @@ export function PostList({
           ))
         ) : records.length === 0 ? (
           <div className="flex flex-col items-center gap-2 py-24 text-center text-sm text-muted-foreground">
-            <p>还没有帖子，来发第一篇。</p>
-            <Button onClick={onNew} size="sm" variant="outline">
-              <Plus className="h-4 w-4" />
-              发帖
-            </Button>
+            {error ? (
+              <>
+                <p>加载帖子失败，请稍后重试。</p>
+                <Button
+                  onClick={() => setRefreshKey((k) => k + 1)}
+                  size="sm"
+                  variant="outline"
+                >
+                  <RotateCcw className="h-4 w-4" />
+                  重试
+                </Button>
+              </>
+            ) : search ? (
+              <p>没有找到匹配的帖子。</p>
+            ) : (
+              <>
+                <p>还没有帖子，来发第一篇。</p>
+                <Button onClick={onNew} size="sm" variant="outline">
+                  <Plus className="h-4 w-4" />
+                  发帖
+                </Button>
+              </>
+            )}
           </div>
         ) : (
           records.map((post) => (
@@ -118,18 +131,16 @@ export function PostList({
         )}
       </div>
 
-      {/* 分页 */}
+      {/* 游标无限加载 + 手动兜底按钮 */}
       {records.length > 0 && (
-        <DataPagination
-          current={current}
-          size={size}
-          total={total}
-          onCurrentChange={setCurrent}
-          onSizeChange={(s) => {
-            setSize(s);
-            setCurrent(1);
-          }}
-          className="mt-6"
+        <LoadMoreTrigger
+          hasMore={hasMore}
+          loading={loadingMore}
+          error={error}
+          onLoadMore={loadMore}
+          label="加载更多帖子"
+          endLabel="已经到底啦"
+          className="mt-4"
         />
       )}
     </Container>

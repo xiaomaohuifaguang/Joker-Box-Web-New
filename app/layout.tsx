@@ -4,6 +4,7 @@ import "./globals.css";
 import { UserBootstrap } from "@/components/UserBootstrap";
 import { DesktopGuard } from "@/components/DesktopGuard";
 import { DesktopUpdater } from "@/components/DesktopUpdater";
+import { AiChatProvider } from "@/components/ai-chat/AiChatProvider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 
@@ -54,7 +55,9 @@ export default function RootLayout({
         <UserBootstrap />
         <DesktopGuard />
         <DesktopUpdater />
-        <TooltipProvider>{children}</TooltipProvider>
+        <TooltipProvider>
+          <AiChatProvider>{children}</AiChatProvider>
+        </TooltipProvider>
         <Toaster position="top-right" />
       </body>
     </html>

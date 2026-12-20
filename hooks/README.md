@@ -16,7 +16,7 @@
 ## 业务分页 / 数据（一模块一 hook）
 `useOrgTree` `useOrgPage` `useUserPage` `useRolePage` `useApiPathPage` `useCodeTablePage` `useCodeItems` `useWebsiteGroups` `useWebsitePage` `useMailPage` `usePostPage` `useComments` `useDynamicFormPage` `useFileList`
 
-约定：分页 hook 通常收 `{ search, current, size, refreshKey }` 返回 `{ page, loading }`；增删改后父组件 `setRefreshKey(k=>k+1)` 触发重拉。
+约定：页码分页 hook 通常收 `{ search, current, size, refreshKey }` 返回 `{ page, loading }`；增删改后父组件 `setRefreshKey(k=>k+1)` 触发重拉。游标分页 hook（`usePostPage`、`useComments`、`useAiChat` 的会话/消息）基于 `CursorPage<T>`，筛选/搜索变化时清空 cursor 重拉首屏，续拉按 `id`/`sessionId`/`messageId` 去重并返回 `{ records, loading, loadingMore, hasMore, error, loadMore }`。
 
 ## 其它
 - `use-mobile.ts`(`useIsMobile`)：断点检测，Console sidebar 移动端自动 `Sheet` 抽屉用。

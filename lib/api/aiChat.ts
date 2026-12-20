@@ -7,8 +7,14 @@ import type {
   ChatChannel,
   ChatFileInfo,
   ChatMessage,
+  ChatMessageCursorParam,
+  ChatMessagePageParam,
   ChatRequestParam,
   ChatSession,
+  ChatSessionCursorParam,
+  ChatSessionPageParam,
+  CursorPage,
+  Page,
 } from "@/types";
 
 // AI 会话接口（/ai/completions/*）。非流式走 api.*；流式 /chat 走 streamSSE（lib/sse.ts）；
@@ -22,20 +28,78 @@ export async function getChatChannelsWithModels(): Promise<ChatChannel[]> {
   return data ?? [];
 }
 
-/** 会话列表：GET /ai/completions/sessions，无参（全量）。 */
-export async function getChatSessions(): Promise<ChatSession[]> {
-  const { data } = await api.get<ChatSession[]>("/ai/completions/sessions");
-  return data ?? [];
+/** 分页查询会话列表：POST /ai/completions/sessions。 */
+export async function getChatSessions(
+  param: ChatSessionPageParam = {},
+): Promise<Page<ChatSession>> {
+  const { data } = await api.post<Page<ChatSession>>("/ai/completions/sessions", {
+    body: {
+      current: param.current,
+      size: param.size,
+      search: param.search || undefined,
+    },
+  });
+  return data;
 }
 
-/** 会话消息：GET /ai/completions/messages?sessionId=，query 传参（全量）。 */
+/** 游标分页查询会话列表：POST /ai/completions/sessions/cursorPage（首次省略 cursor）。 */
+export async function getChatSessionsCursor(
+  param: ChatSessionCursorParam = {},
+): Promise<CursorPage<ChatSession>> {
+  const { data } = await api.post<CursorPage<ChatSession>>(
+    "/ai/completions/sessions/cursorPage",
+    {
+      body: {
+        cursor: param.cursor || undefined,
+        size: param.size ?? 20,
+        search: param.search || undefined,
+      },
+    },
+  );
+  return {
+    records: data?.records ?? [],
+    hasMore: !!data?.hasMore,
+    nextCursor: data?.nextCursor || undefined,
+    size: data?.size ?? param.size ?? 20,
+  };
+}
+
+/** 分页查询会话消息：POST /ai/completions/messages（页间倒序、页内正序）。 */
 export async function getChatMessages(
-  sessionId: string,
-): Promise<ChatMessage[]> {
-  const { data } = await api.get<ChatMessage[]>("/ai/completions/messages", {
-    sessionId,
+  param: ChatMessagePageParam,
+): Promise<Page<ChatMessage>> {
+  const { data } = await api.post<Page<ChatMessage>>("/ai/completions/messages", {
+    body: {
+      sessionId: param.sessionId,
+      current: param.current,
+      size: param.size,
+      search: param.search || undefined,
+    },
   });
-  return data ?? [];
+  return data;
+}
+
+/** 游标分页查询会话消息：POST /ai/completions/messages/cursorPage（最新倒序截断后正序返回）。 */
+export async function getChatMessagesCursor(
+  param: ChatMessageCursorParam,
+): Promise<CursorPage<ChatMessage>> {
+  const { data } = await api.post<CursorPage<ChatMessage>>(
+    "/ai/completions/messages/cursorPage",
+    {
+      body: {
+        sessionId: param.sessionId,
+        cursor: param.cursor || undefined,
+        size: param.size ?? 20,
+        search: param.search || undefined,
+      },
+    },
+  );
+  return {
+    records: data?.records ?? [],
+    hasMore: !!data?.hasMore,
+    nextCursor: data?.nextCursor || undefined,
+    size: data?.size ?? param.size ?? 20,
+  };
 }
 
 /** 非流式聊天：POST /ai/completions/chat（stream=false），返回完整 ChatMessage。 */

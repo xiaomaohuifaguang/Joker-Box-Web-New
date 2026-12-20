@@ -1,33 +1,38 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { addComment } from "@/lib/api/ganDaShi";
 import { notifyApiError } from "@/lib/api";
 import { useComments } from "@/hooks/useComments";
+import { LoadMoreTrigger } from "@/components/LoadMoreTrigger";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { RichTextEditor, type RichTextEditorHandle } from "./RichTextEditor";
 import { CommentThread } from "./CommentThread";
 
-// 评论区：根评论分页 + 根评论表单 + 各根评论的回复线程。
+// 评论区：一级主评倒序游标加载（触底自动 + 兜底按钮）+ 根评论表单 + 各主评二级回复线程。
 export function CommentSection({ postId }: { postId: string }) {
-  const [current, setCurrent] = useState(1);
-  const [size] = useState(10);
   const [refreshKey, setRefreshKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
 
-  const { page, loading } = useComments({
+  const {
+    records,
+    loading,
+    loadingMore,
+    hasMore,
+    error,
+    loadMore,
+    prepend,
+    removeById,
+    adjustReplayCount,
+  } = useComments({
     postId,
-    parentId: "",
-    current,
-    size,
+    size: 20,
     refreshKey,
   });
-  const records = page?.records ?? [];
-  const total = page?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / size));
 
   async function submitComment() {
     const html = editorRef.current?.getHTML() ?? "";
@@ -38,11 +43,20 @@ export function CommentSection({ postId }: { postId: string }) {
     }
     setBusy(true);
     try {
-      await addComment({ postId, parentId: "", replayId: "", comment: html });
+      const created = await addComment({
+        postId,
+        parentId: "",
+        replayId: "",
+        comment: html,
+      });
       toast.success("已评论");
       editorRef.current?.clear();
-      setRefreshKey((k) => k + 1);
-      setCurrent(1);
+      // 主评倒序：新评论直接本地头插，无需打断已加载游标列表。
+      if (created && created.id != null) {
+        prepend(created);
+      } else {
+        setRefreshKey((k) => k + 1);
+      }
     } catch (err) {
       notifyApiError(err, "评论失败");
     } finally {
@@ -52,9 +66,7 @@ export function CommentSection({ postId }: { postId: string }) {
 
   return (
     <section className="border-t pt-6">
-      <h2 className="font-display mb-4 text-lg font-semibold">
-        评论（{total}）
-      </h2>
+      <h2 className="font-display mb-4 text-lg font-semibold">评论</h2>
 
       {/* 根评论表单 */}
       <div className="mb-6 flex flex-col gap-2">
@@ -74,45 +86,47 @@ export function CommentSection({ postId }: { postId: string }) {
           ))}
         </div>
       ) : records.length === 0 ? (
-        <p className="py-8 text-center text-sm text-muted-foreground">
-          暂无评论，来抢沙发。
-        </p>
+        error ? (
+          <div className="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
+            <p>评论加载失败</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setRefreshKey((k) => k + 1)}
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              重试
+            </Button>
+          </div>
+        ) : (
+          <p className="py-8 text-center text-sm text-muted-foreground">
+            暂无评论，来抢沙发。
+          </p>
+        )
       ) : (
-        <div className="flex flex-col gap-4">
-          {records.map((c) => (
-            <CommentThread
-              key={c.id}
-              comment={c}
-              postId={postId}
-              onChanged={() => setRefreshKey((k) => k + 1)}
-            />
-          ))}
-        </div>
-      )}
+        <>
+          <div className="flex flex-col gap-4">
+            {records.map((c) => (
+              <CommentThread
+                key={c.id}
+                comment={c}
+                postId={postId}
+                onRootDeleted={() => removeById(c.id)}
+                onReplayCountDelta={(delta) => adjustReplayCount(c.id, delta)}
+              />
+            ))}
+          </div>
 
-      {/* 分页 */}
-      {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-center gap-3 text-sm text-muted-foreground">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={current <= 1}
-            onClick={() => setCurrent((c) => c - 1)}
-          >
-            上一页
-          </Button>
-          <span>
-            {current} / {totalPages}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={current >= totalPages}
-            onClick={() => setCurrent((c) => c + 1)}
-          >
-            下一页
-          </Button>
-        </div>
+          <LoadMoreTrigger
+            hasMore={hasMore}
+            loading={loadingMore}
+            error={error}
+            onLoadMore={loadMore}
+            label="加载更多评论"
+            endLabel="已显示全部评论"
+            className="mt-4"
+          />
+        </>
       )}
     </section>
   );

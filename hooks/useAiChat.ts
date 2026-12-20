@@ -6,12 +6,19 @@ import {
   chatOnce,
   chatStream,
   getChatChannelsWithModels,
-  getChatMessages,
-  getChatSessions,
+  getChatMessagesCursor,
+  getChatSessionsCursor,
 } from "@/lib/api/aiChat";
 import { getApiErrorMessage, notifyApiError } from "@/lib/api";
 import { getDefaultModelSettings } from "@/lib/api/aiModel";
-import type { ChatChannel, ChatFileInfo, ChatModel, ChatRole, ChatSession } from "@/types";
+import type {
+  ChatChannel,
+  ChatFileInfo,
+  ChatMessage,
+  ChatModel,
+  ChatRole,
+  ChatSession,
+} from "@/types";
 
 export interface UiMessage {
   key: string;
@@ -19,7 +26,7 @@ export interface UiMessage {
   content: string;
   reason: string;
   time: string | null;
-  /** 附件（用户消息的图片，用于气泡内联缩略图）。 */
+  /** 附件（用户消息的图片/文档，用于气泡内联展示）。 */
   files?: ChatFileInfo[];
   /** 请求失败原因（assistant 消息；与已生成的部分 content/reason 并存）。 */
   error?: string;
@@ -27,21 +34,59 @@ export interface UiMessage {
   pending?: boolean;
 }
 
+const SESSION_PAGE_SIZE = 20;
+const MESSAGE_PAGE_SIZE = 20;
+
 // 后端 role 大写 -> 前端小写；空/未知归 assistant。
 function normRole(role: string | null | undefined): ChatRole {
   const r = (role ?? "").toLowerCase();
   return r === "user" || r === "system" || r === "tool" ? r : "assistant";
 }
 
-// AI 会话状态机：模型/会话/消息/流式。sessionId=null 表示未建（首发 /chat 后端自动建）。
+function toUiMessage(m: ChatMessage, fallbackKey: string): UiMessage {
+  return {
+    key: m.messageId || (m.id != null ? `id-${m.id}` : fallbackKey),
+    role: normRole(m.role),
+    content: m.content ?? "",
+    reason: m.reasonContent ?? "",
+    time: m.createTime ?? null,
+    files: m.files ?? undefined,
+  };
+}
+
+// AI 会话状态机：模型 / 游标会话列表（支持服务端搜索）/ 游标历史消息（上拉加载更早）/ 流式对话。
+// sessionId=null 表示未建（首发 /chat 后端自动建）。
 export function useAiChat() {
   const [channels, setChannels] = useState<ChatChannel[]>([]);
   const models: ChatModel[] = channels.flatMap((channel) => channel.models ?? []);
   const [modelId, setModelId] = useState("");
   const [loadingModels, setLoadingModels] = useState(false);
+
+  // 会话列表（游标分页 + 服务端搜索）
   const [sessions, setSessions] = useState<ChatSession[]>([]);
+  const [sessionSearch, setSessionSearch] = useState("");
+  const [loadingSessions, setLoadingSessions] = useState(false);
+  const [loadingMoreSessions, setLoadingMoreSessions] = useState(false);
+  const [sessionsHasMore, setSessionsHasMore] = useState(false);
+  const [sessionsError, setSessionsError] = useState(false);
+  const sessionSearchRef = useRef("");
+  const sessionsNextCursorRef = useRef<string | undefined>(undefined);
+  const sessionsSeqRef = useRef(0);
+  const loadingMoreSessionsRef = useRef(false);
+
+  // 当前会话与消息（游标分页：首屏最新 20 条正序，顶部上拉加载更早消息）
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionTitle, setSessionTitle] = useState<string | null>(null);
   const [messages, setMessages] = useState<UiMessage[]>([]);
+  const [loadingMessages, setLoadingMessages] = useState(false);
+  const [loadingOlderMessages, setLoadingOlderMessages] = useState(false);
+  const [hasOlderMessages, setHasOlderMessages] = useState(false);
+  const [olderMessagesError, setOlderMessagesError] = useState(false);
+  const messagesNextCursorRef = useRef<string | undefined>(undefined);
+  const messagesSeqRef = useRef(0);
+  const loadingOlderRef = useRef(false);
+  const sessionIdRef = useRef<string | null>(null);
+
   const [streaming, setStreaming] = useState(false);
   // 流式/非流式偏好，localStorage 持久化（默认流式）。惰性初始化避免 effect 同步 setState；
   // window 仅在客户端（组件已 useMounted 守卫）访问。
@@ -57,14 +102,12 @@ export function useAiChat() {
       // 隐私模式写失败忽略（保持当次会话内状态）。
     }
   }, []);
-  const [loadingMessages, setLoadingMessages] = useState(false);
+
   const abortRef = useRef<(() => void) | null>(null);
   // 最后一次发送的入参：失败卡片的「重试」按它原样重发。
   const lastRequestRef = useRef<{ content: string; files?: ChatFileInfo[] } | null>(null);
 
-  // 懒加载：首挂不拉取，首次打开面板时由外部调 init()（initedRef 保证只拉一次）。
-  // 拉渠道模型 + 默认模型配置 + 会话列表。优先保留当前有效选中项；否则选 CHAT 默认模型，
-  // 未配置/不可用/默认配置加载失败时回退首个可用模型。渠道模型失败需提示（否则 send 被静默禁用）。
+  // 懒加载：首挂不拉取，首次打开面板或进 /chat 时由外部调 init()（initedRef 保证只拉一次）。
   const initedRef = useRef(false);
   const loadingModelsRef = useRef(false);
 
@@ -114,50 +157,194 @@ export function useAiChat() {
       });
   }, []);
 
+  // 拉取会话首屏（不传 cursor；切换搜索词或刷新时重置游标）。
+  const fetchSessionsFirstPage = useCallback((searchText: string) => {
+    const seq = ++sessionsSeqRef.current;
+    sessionsNextCursorRef.current = undefined;
+    loadingMoreSessionsRef.current = false;
+    setLoadingMoreSessions(false);
+    setLoadingSessions(true);
+    setSessionsError(false);
+
+    getChatSessionsCursor({
+      size: SESSION_PAGE_SIZE,
+      search: searchText || undefined,
+    })
+      .then((page) => {
+        if (seq !== sessionsSeqRef.current) return;
+        setSessions(page.records);
+        sessionsNextCursorRef.current = page.nextCursor;
+        setSessionsHasMore(page.hasMore && !!page.nextCursor);
+        // 若当前选中会话在新列表中，顺带同步标题（如首轮对话后后端自动生成了标题）。
+        const curSid = sessionIdRef.current;
+        if (curSid) {
+          const hit = page.records.find((s) => s.sessionId === curSid);
+          if (hit?.title) setSessionTitle(hit.title);
+        }
+      })
+      .catch(() => {
+        if (seq !== sessionsSeqRef.current) return;
+        setSessionsError(true);
+      })
+      .finally(() => {
+        if (seq === sessionsSeqRef.current) setLoadingSessions(false);
+      });
+  }, []);
+
+  const refreshSessions = useCallback(() => {
+    fetchSessionsFirstPage(sessionSearchRef.current);
+  }, [fetchSessionsFirstPage]);
+
+  const searchSessions = useCallback(
+    (keyword: string) => {
+      const normalized = keyword.trim();
+      if (normalized === sessionSearchRef.current) return;
+      sessionSearchRef.current = normalized;
+      setSessionSearch(normalized);
+      fetchSessionsFirstPage(normalized);
+    },
+    [fetchSessionsFirstPage],
+  );
+
+  const loadMoreSessions = useCallback(() => {
+    const cursor = sessionsNextCursorRef.current;
+    if (loadingMoreSessionsRef.current || !cursor) return;
+    const seq = sessionsSeqRef.current;
+    loadingMoreSessionsRef.current = true;
+    setLoadingMoreSessions(true);
+    setSessionsError(false);
+
+    getChatSessionsCursor({
+      cursor,
+      size: SESSION_PAGE_SIZE,
+      search: sessionSearchRef.current || undefined,
+    })
+      .then((page) => {
+        if (seq !== sessionsSeqRef.current) return;
+        setSessions((prev) => {
+          const existing = new Set(prev.map((s) => s.sessionId));
+          const fresh = page.records.filter((s) => !existing.has(s.sessionId));
+          return fresh.length > 0 ? [...prev, ...fresh] : prev;
+        });
+        sessionsNextCursorRef.current = page.nextCursor;
+        setSessionsHasMore(page.hasMore && !!page.nextCursor);
+      })
+      .catch(() => {
+        if (seq !== sessionsSeqRef.current) return;
+        setSessionsError(true);
+      })
+      .finally(() => {
+        if (seq === sessionsSeqRef.current) {
+          loadingMoreSessionsRef.current = false;
+          setLoadingMoreSessions(false);
+        }
+      });
+  }, []);
+
   const init = useCallback(() => {
     if (initedRef.current) return;
     initedRef.current = true;
     loadModels({ initial: true });
-    getChatSessions()
-      .then(setSessions)
-      .catch(() => {});
-  }, [loadModels]);
+    fetchSessionsFirstPage(sessionSearchRef.current);
+  }, [loadModels, fetchSessionsFirstPage]);
 
   const refreshModels = useCallback(() => {
     loadModels();
   }, [loadModels]);
 
-  const refreshSessions = useCallback(() => {
-    getChatSessions().then(setSessions).catch(() => {});
+  // 切换会话：游标首屏拉最新 20 条（后端已反转为由旧到新正序）。
+  const selectSession = useCallback((sid: string, titleHint?: string) => {
+    abortRef.current?.();
+    abortRef.current = null;
+    setStreaming(false);
+    sessionIdRef.current = sid;
+    setSessionId(sid);
+    if (titleHint !== undefined) {
+      setSessionTitle(titleHint || null);
+    }
+    const seq = ++messagesSeqRef.current;
+    messagesNextCursorRef.current = undefined;
+    loadingOlderRef.current = false;
+    setLoadingOlderMessages(false);
+    setHasOlderMessages(false);
+    setOlderMessagesError(false);
+    setLoadingMessages(true);
+
+    getChatMessagesCursor({ sessionId: sid, size: MESSAGE_PAGE_SIZE })
+      .then((page) => {
+        if (seq !== messagesSeqRef.current) return;
+        setMessages(page.records.map((m, i) => toUiMessage(m, `m-${i}`)));
+        messagesNextCursorRef.current = page.nextCursor;
+        setHasOlderMessages(page.hasMore && !!page.nextCursor);
+      })
+      .catch((err) => {
+        if (seq !== messagesSeqRef.current) return;
+        notifyApiError(err, "加载消息失败");
+      })
+      .finally(() => {
+        if (seq === messagesSeqRef.current) setLoadingMessages(false);
+      });
   }, []);
 
-  const selectSession = useCallback((sid: string) => {
-    abortRef.current?.();
-    setStreaming(false);
-    setSessionId(sid);
-    setLoadingMessages(true);
-    getChatMessages(sid)
-      .then((list) => {
-        setMessages(
-          list.map((m, i) => ({
-            key: m.messageId || `m-${i}`,
-            role: normRole(m.role),
-            content: m.content ?? "",
-            reason: m.reasonContent ?? "",
-            time: m.createTime ?? null,
-            files: m.files ?? undefined,
-          })),
-        );
-      })
-      .catch((err) => notifyApiError(err, "加载消息失败"))
-      .finally(() => setLoadingMessages(false));
+  // 顶部上拉/点击加载更早消息：向头部拼接 [...older, ...prev]，按 messageId 去重兜底。
+  // nextCursor 编码的是当前页最旧一条消息的主键 id，用户续聊产生新消息不影响原游标。
+  const loadOlderMessages = useCallback(async (): Promise<boolean> => {
+    const sid = sessionIdRef.current;
+    const cursor = messagesNextCursorRef.current;
+    if (!sid || !cursor || loadingOlderRef.current) return false;
+
+    const seq = messagesSeqRef.current;
+    loadingOlderRef.current = true;
+    setLoadingOlderMessages(true);
+    setOlderMessagesError(false);
+
+    try {
+      const page = await getChatMessagesCursor({
+        sessionId: sid,
+        cursor,
+        size: MESSAGE_PAGE_SIZE,
+      });
+      if (seq !== messagesSeqRef.current) return false;
+      const older = page.records.map((m, i) =>
+        toUiMessage(m, `older-${seq}-${i}`),
+      );
+      setMessages((prev) => {
+        const existing = new Set(prev.map((m) => m.key));
+        const fresh = older.filter((m) => !existing.has(m.key));
+        return fresh.length > 0 ? [...fresh, ...prev] : prev;
+      });
+      messagesNextCursorRef.current = page.nextCursor;
+      setHasOlderMessages(page.hasMore && !!page.nextCursor);
+      return true;
+    } catch (err) {
+      if (seq === messagesSeqRef.current) {
+        setOlderMessagesError(true);
+        notifyApiError(err, "加载更早消息失败");
+      }
+      return false;
+    } finally {
+      if (seq === messagesSeqRef.current) {
+        loadingOlderRef.current = false;
+        setLoadingOlderMessages(false);
+      }
+    }
   }, []);
 
   const newSession = useCallback(() => {
     abortRef.current?.();
+    abortRef.current = null;
+    messagesSeqRef.current++;
+    messagesNextCursorRef.current = undefined;
+    loadingOlderRef.current = false;
+    sessionIdRef.current = null;
     setStreaming(false);
     setSessionId(null);
+    setSessionTitle(null);
     setMessages([]);
+    setLoadingMessages(false);
+    setLoadingOlderMessages(false);
+    setHasOlderMessages(false);
+    setOlderMessagesError(false);
   }, []);
 
   const stop = useCallback(() => {
@@ -180,7 +367,7 @@ export function useAiChat() {
       lastRequestRef.current = { content: text, files };
       setStreaming(true);
 
-      const sidAtSend = sessionId;
+      const sidAtSend = sessionIdRef.current;
 
       // 失败不落空：把占位的 assistant 消息落成「失败态」（保留流式已生成的部分内容），
       // 对话里永久可见（toast 几秒就消失，用户感知不到）；普通业务错同步弹 toast（已全局处理的 401/429/500 自动跳过防双弹）。
@@ -205,7 +392,10 @@ export function useAiChat() {
           fileIds,
         })
           .then((msg) => {
-            if (!sidAtSend && msg.sessionId) setSessionId(msg.sessionId);
+            if (!sidAtSend && msg.sessionId) {
+              sessionIdRef.current = msg.sessionId;
+              setSessionId(msg.sessionId);
+            }
             setMessages((ms) =>
               ms.map((m) =>
                 m.key === "streaming"
@@ -239,7 +429,10 @@ export function useAiChat() {
         {
           onChunk: (chunk) => {
             // 隐式建会话：首帧带回新 sessionId。
-            if (!sidAtSend && chunk.sessionId) setSessionId(chunk.sessionId);
+            if (!sidAtSend && chunk.sessionId) {
+              sessionIdRef.current = chunk.sessionId;
+              setSessionId(chunk.sessionId);
+            }
             setMessages((ms) =>
               ms.map((m) =>
                 m.key === "streaming"
@@ -262,7 +455,7 @@ export function useAiChat() {
                   : m,
               ),
             );
-            refreshSessions(); // 新会话/标题落库后刷新会话列表
+            refreshSessions(); // 新会话/标题落库后刷新会话首屏
           },
           onError: (err) => {
             abortRef.current = null;
@@ -272,7 +465,7 @@ export function useAiChat() {
         },
       );
     },
-    [modelId, sessionId, stream, refreshSessions],
+    [modelId, stream, refreshSessions],
   );
 
   const send = useCallback(
@@ -362,17 +555,29 @@ export function useAiChat() {
     loadingModels,
     refreshModels,
     sessions,
+    sessionSearch,
+    loadingSessions,
+    loadingMoreSessions,
+    sessionsHasMore,
+    sessionsError,
+    refreshSessions,
+    searchSessions,
+    loadMoreSessions,
     sessionId,
+    sessionTitle,
     messages,
+    loadingMessages,
+    loadingOlderMessages,
+    hasOlderMessages,
+    olderMessagesError,
+    loadOlderMessages,
     streaming,
     stream,
     setStream,
-    loadingMessages,
     send,
     retry,
     stop,
     newSession,
     selectSession,
-    refreshSessions,
   };
 }

@@ -2,7 +2,13 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import Link from "next/link";
-import { AiChatWidget } from "@/components/ai-chat/AiChatWidget";
+import { usePathname } from "next/navigation";
+import {
+  AiChatDockPanel,
+  AiSidebarAutoCollapse,
+} from "@/components/ai-chat/AiChatDockPanel";
+import { AI_CHAT_ROUTE } from "@/components/ai-chat/AiChatProvider";
+import { AiChatTrigger } from "@/components/ai-chat/AiChatTrigger";
 import { AppearanceMenu } from "@/components/AppearanceMenu";
 import { CommandMenu } from "@/components/CommandMenu";
 import { SystemPromptBanner } from "@/components/SystemPromptBanner";
@@ -16,23 +22,27 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useAuth } from "@/hooks/useAuth";
 import { useFrontLayout } from "@/hooks/useFrontLayout";
 import { useMounted } from "@/hooks/useMounted";
+import { cn } from "@/lib/utils";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { FrontSidebar } from "./FrontSidebar";
 import { UserMenu } from "./UserMenu";
 
 // 前台外壳：两种布局模式可切换（lib/front-layout 持久化，LayoutToggle 切换）：
-// - top（默认）：Header + 公告横幅 + main（文档流滚动）+ Footer + AI 助手。
-// - side：仿后台 app-shell（SidebarProvider + FrontSidebar + SidebarInset），
-//   inset 顶栏放触发钮/搜索/外观/用户入口，主区内部容器滚动，Footer 在滚动区底部。
+// - top（默认）：横向 Flex（左主列 Header + 公告横幅 + main + Footer，右停靠 AI 面板 sticky h-svh）。
+// - side：仿后台 app-shell（SidebarProvider + FrontSidebar + SidebarInset + 右停靠 AI 面板），
+//   inset 顶栏放触发钮/搜索/AI/外观/用户入口，主区内部容器滚动，Footer 在滚动区底部。
+// 独立全屏对话页（/chat）下隐藏 Footer、锁满剩余视口高度，且右侧伴随面板与顶栏开关自动隐藏。
 // 切换入口在外观菜单（AppearanceMenu），供 (front)/layout.tsx 与 NotFoundPage 共用。
 // useMounted 门控：布局存 localStorage（client-only），首帧渲染占位避免顶栏->侧栏跳变。
 // --front-chrome-h：顶栏模式 sticky/scroll 偏移 = Header 高（4rem）；侧栏模式 inset 顶栏
 // 在滚动区外，sticky 相对容器顶只需小缓冲（0.5rem）。供 website 等页使用。
 export function FrontShell({ children }: { children: ReactNode }) {
   const mounted = useMounted();
+  const pathname = usePathname();
   const { layout } = useFrontLayout();
   const { authenticated } = useAuth();
+  const isChatPage = pathname === AI_CHAT_ROUTE;
 
   if (!mounted) {
     return <div className="min-h-screen" />;
@@ -45,7 +55,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
         style={{ "--front-chrome-h": "0.5rem" } as CSSProperties}
       >
         <FrontSidebar />
-        <SidebarInset className="flex flex-col overflow-hidden">
+        <SidebarInset className="flex min-w-0 flex-col overflow-hidden">
           <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -55,6 +65,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
             </Tooltip>
             <div className="ml-auto flex items-center gap-2">
               <CommandMenu />
+              <AiChatTrigger />
               <AppearanceMenu showLayout />
               {authenticated ? (
                 <UserMenu />
@@ -71,27 +82,45 @@ export function FrontShell({ children }: { children: ReactNode }) {
             </div>
           </header>
           <SystemPromptBanner />
-          <div className="flex flex-1 flex-col overflow-y-auto">
-            <main className="flex flex-1 flex-col">{children}</main>
-            <Footer />
-          </div>
+          {isChatPage ? (
+            <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {children}
+            </main>
+          ) : (
+            <div className="flex flex-1 flex-col overflow-y-auto">
+              <main className="flex flex-1 flex-col">{children}</main>
+              <Footer />
+            </div>
+          )}
         </SidebarInset>
-        {/* raised：侧栏模式主区内滚动，FAB 抬高与后台保持一致。 */}
-        <AiChatWidget raised />
+        <AiSidebarAutoCollapse />
+        <AiChatDockPanel variant="shell" />
       </SidebarProvider>
     );
   }
 
   return (
     <div
-      className="flex min-h-screen flex-col"
+      className={cn(
+        "flex w-full",
+        isChatPage ? "h-svh overflow-hidden" : "min-h-screen",
+      )}
       style={{ "--front-chrome-h": "4rem" } as CSSProperties}
     >
-      <Header />
-      <SystemPromptBanner />
-      <main className="flex flex-1 flex-col">{children}</main>
-      <Footer />
-      <AiChatWidget />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <Header />
+        <SystemPromptBanner />
+        <main
+          className={cn(
+            "flex flex-1 flex-col",
+            isChatPage && "min-h-0 overflow-hidden",
+          )}
+        >
+          {children}
+        </main>
+        {!isChatPage && <Footer />}
+      </div>
+      <AiChatDockPanel variant="front-top" />
     </div>
   );
 }

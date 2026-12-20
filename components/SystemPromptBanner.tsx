@@ -57,7 +57,10 @@ export function SystemPromptBanner() {
   if (visible.length === 0) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 top-16 z-40 mt-2 flex justify-center">
+    <div
+      className="pointer-events-none fixed left-0 top-16 z-40 mt-2 flex justify-center transition-[right] duration-200"
+      style={{ right: "var(--ai-panel-w, 0px)" }}
+    >
       <div className="flex max-h-[40vh] w-[85%] max-w-[1600px] flex-col gap-2 overflow-auto">
         {visible.map((p) => (
           <div

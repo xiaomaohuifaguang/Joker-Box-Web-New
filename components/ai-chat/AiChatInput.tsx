@@ -58,7 +58,7 @@ function extOf(name: string): string {
 // 左下「+」下拉：上传图片（仅 vision 模型，缩略图预览）/ 上传文件（任意模型，图标卡片）。
 // 附件排在 textarea 上方，选中即传（fileUpload），发送只带 fileIds；有上传中/失败附件时禁发（失败项点击重试）。
 export function AiChatInput({
-  streaming, disabled, vision, onSend, onStop,
+  streaming, disabled, vision, onSend, onStop, centered = false,
 }: {
   streaming: boolean;
   disabled: boolean;
@@ -66,6 +66,8 @@ export function AiChatInput({
   vision: boolean;
   onSend: (content: string, files?: ChatFileInfo[]) => void;
   onStop: () => void;
+  /** 独立全屏页开启：居中限宽 max-w-3xl 与消息流对齐。 */
+  centered?: boolean;
 }) {
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -193,13 +195,14 @@ export function AiChatInput({
   }
 
   return (
-    <div className="p-3 pt-1">
+    <div className={cn("p-3 pt-1", centered && "px-4 pb-4 pt-2")}>
       {/* 作曲卡：边框+底是一个整体；focus-within 把环落在卡上，内部 textarea 去边框去环。 */}
       <div
         className={cn(
           "rounded-xl border border-input bg-muted/40 shadow-xs transition-[box-shadow,border-color]",
           "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
           disabled && "opacity-60",
+          centered && "mx-auto w-full max-w-3xl",
         )}
       >
         {/* 附件排：图片缩略图 / 文件卡片；uploading 转圈遮罩，error 红罩点击重试，hover 浮 × 移除。 */}
