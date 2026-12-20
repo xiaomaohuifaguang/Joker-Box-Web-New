@@ -61,6 +61,36 @@ export interface ChatMessage {
   files?: ChatFileInfo[] | null;
 }
 
+/** /ai/completions/sessions body（页码分页）。 */
+export interface ChatSessionPageParam {
+  current?: number;
+  size?: number;
+  search?: string;
+}
+
+/** /ai/completions/sessions/cursorPage body（游标分页）。 */
+export interface ChatSessionCursorParam {
+  cursor?: string;
+  size?: number;
+  search?: string;
+}
+
+/** /ai/completions/messages body（页码分页）。 */
+export interface ChatMessagePageParam {
+  sessionId: string;
+  current?: number;
+  size?: number;
+  search?: string;
+}
+
+/** /ai/completions/messages/cursorPage body（游标分页）。 */
+export interface ChatMessageCursorParam {
+  sessionId: string;
+  cursor?: string;
+  size?: number;
+  search?: string;
+}
+
 /** /ai/completions/chat body。 */
 export interface ChatRequestParam {
   /** 模型 id（选填；不传回退至默认 CHAT 模型） */

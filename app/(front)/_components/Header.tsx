@@ -7,6 +7,7 @@ import { ChevronRight, Menu, Palette } from "lucide-react";
 import { AppearanceMenu } from "@/components/AppearanceMenu";
 import { AppearancePanel } from "@/components/AppearancePanel";
 import { CommandMenu } from "@/components/CommandMenu";
+import { AiChatTrigger } from "@/components/ai-chat/AiChatTrigger";
 import { Container } from "@/components/Container";
 import { LogoMark } from "@/components/LogoMark";
 import { MenuIcon } from "@/components/menuIcons";
@@ -170,6 +171,7 @@ export function Header() {
 
         <div className="flex flex-1 items-center justify-end gap-2">
           <CommandMenu />
+          <AiChatTrigger />
           <div className="hidden items-center gap-2 md:flex">
             <AppearanceMenu showLayout />
             {authenticated ? (

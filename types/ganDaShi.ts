@@ -31,6 +31,15 @@ export interface GanDaShiPostPageParam {
   size: number;
 }
 
+/** /ganDaShiPost/cursorPage body。 */
+export interface GanDaShiPostCursorParam {
+  cursor?: string;
+  size?: number;
+  search?: string;
+  createUsername?: string;
+  userId?: string;
+}
+
 /** 评论。parentId 为空=根评论；非空=该根下的子评论。replayId 为空=回复根，非空=回复某子评论。 */
 export interface GanDaShiComment {
   id: number;
@@ -58,4 +67,13 @@ export interface GanDaShiCommentPageParam {
   search?: string;
   current: number;
   size: number;
+}
+
+/** /ganDaShiComment/cursorPage body。parentId 为空查一级主评（倒序），非空查二级回复（正序）。 */
+export interface GanDaShiCommentCursorParam {
+  postId: string;
+  parentId?: string;
+  search?: string;
+  cursor?: string;
+  size?: number;
 }

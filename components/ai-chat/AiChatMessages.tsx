@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Check, ChevronDown, CircleAlert, Copy, Loader2, RotateCcw, Terminal } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -137,50 +137,178 @@ function ErrorCard({
   );
 }
 
-// 消息流：user 右 / assistant 左；滚动容器，新消息自动滚到底。
+// 消息流：user 右 / assistant 左；滚动容器，新消息自动滚到底；
+// 支持顶部游标上拉加载更早消息（滚到顶部自动触发 + 兜底按钮）并在头部拼接后保持视口位置不跳动。
 export function AiChatMessages({
-  messages, loading, streaming, onRetry,
+  messages,
+  loading,
+  streaming,
+  onRetry,
+  centered = false,
+  sessionKey = null,
+  hasOlder = false,
+  loadingOlder = false,
+  olderError = false,
+  onLoadOlder,
 }: {
   messages: UiMessage[];
   loading: boolean;
   /** 流式/请求进行中：禁用失败卡的重试钮。 */
   streaming: boolean;
   onRetry: (failedKey: string) => void;
+  /** 独立全屏页开启：居中限宽 max-w-3xl 提升长文阅读舒适度。 */
+  centered?: boolean;
+  /** 当前会话标识，用于切换会话时复位滚动与顶部触发门控。 */
+  sessionKey?: string | null;
+  /** 是否还有更早的历史消息。 */
+  hasOlder?: boolean;
+  /** 是否正在加载更早历史消息。 */
+  loadingOlder?: boolean;
+  /** 更早消息加载失败标记（暂停自动触发，保留手动重试）。 */
+  olderError?: boolean;
+  /** 加载更早一页消息回调。 */
+  onLoadOlder?: () => void | Promise<unknown>;
 }) {
   const bottomRef = useRef<HTMLDivElement>(null);
   // 是否贴着底部（贴底才跟随新消息滚动；用户上翻后不被拽回）。
   const stickToBottomRef = useRef(true);
+  // 头部拼接前记录 viewport 高度与滚动位置，提交 DOM 后同步补差值防视口跳动。
+  const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+  const prevFirstKeyRef = useRef<string | null>(null);
+  const prevScrollTopRef = useRef(0);
+  // 首屏定位到底部前不武装顶部自动加载，防止刚进会话瞬间误触发上翻。
+  const topArmedRef = useRef(false);
+  const needInstantBottomRef = useRef(true);
   const [showBackToBottom, setShowBackToBottom] = useState(false);
 
-  // 新消息到达平滑滚到底；流式追加（pending）用 auto 避免叠加动画（effect 只操作 DOM，不 setState）。
-  // 仅在贴底时跟随——用户上翻阅读历史时不强拉到底。
-  const anyPending = messages.some((m) => m.pending);
+  const loadOlderStateRef = useRef({
+    hasOlder,
+    loadingOlder,
+    olderError,
+    onLoadOlder,
+  });
   useEffect(() => {
-    if (!stickToBottomRef.current) return;
-    bottomRef.current?.scrollIntoView({
-      behavior: anyPending ? "auto" : "smooth",
-      block: "end",
-    });
-  }, [messages, anyPending]);
+    loadOlderStateRef.current = { hasOlder, loadingOlder, olderError, onLoadOlder };
+  }, [hasOlder, loadingOlder, olderError, onLoadOlder]);
 
-  // 监听 ScrollArea viewport 滚动，更新贴底标记 + 回到底部浮钮显隐。
-  // setState 只在 scroll 事件回调里（异步），不违反 set-state-in-effect。
-  // 依赖 loading/有无消息：loading 态与空态提前 return，viewport 会随之卸载/重建，需重新绑定。
-  const hasMessages = messages.length > 0;
+  const getViewport = useCallback(
+    () =>
+      bottomRef.current?.closest<HTMLElement>(
+        '[data-slot="scroll-area-viewport"]',
+      ) ?? null,
+    [],
+  );
+
+  // 触发加载更早消息：在发请求前先拍下当前滚动高度快照。
+  const triggerLoadOlder = useCallback(() => {
+    const {
+      hasOlder: more,
+      loadingOlder: busy,
+      onLoadOlder: load,
+    } = loadOlderStateRef.current;
+    if (!more || busy || !load) return;
+    const viewport = getViewport();
+    if (viewport) {
+      prependAnchorRef.current = {
+        scrollHeight: viewport.scrollHeight,
+        scrollTop: viewport.scrollTop,
+      };
+    }
+    stickToBottomRef.current = false;
+    void load();
+  }, [getViewport]);
+
+  // 切换会话或进入加载态时，重置滚动状态（只动 ref，不触发额外重渲染）。
   useEffect(() => {
-    const viewport = bottomRef.current?.closest<HTMLElement>(
-      '[data-slot="scroll-area-viewport"]',
-    );
+    stickToBottomRef.current = true;
+    prependAnchorRef.current = null;
+    prevFirstKeyRef.current = null;
+    topArmedRef.current = false;
+    needInstantBottomRef.current = true;
+  }, [sessionKey, loading]);
+
+  // 加载更早消息若失败（未新增条目），清掉锚点防止污染下次滚动。
+  useEffect(() => {
+    if (!loadingOlder && olderError) {
+      prependAnchorRef.current = null;
+    }
+  }, [loadingOlder, olderError]);
+
+  const anyPending = messages.some((m) => m.pending);
+  const hasMessages = messages.length > 0;
+  const firstKey = messages[0]?.key ?? null;
+
+  // 在浏览器绘制前同步修正滚动位置：
+  // 1) 若刚头部拼接了更早消息，按 scrollHeight 增量回填 scrollTop，肉眼完全静止不跳动；
+  // 2) 否则在贴底态跟随新消息滚到底部（首屏立即落底并武装顶部上拉触发）。
+  useLayoutEffect(() => {
+    if (loading || !hasMessages) return;
+    const viewport = getViewport();
+    if (!viewport) return;
+
+    const anchor = prependAnchorRef.current;
+    if (anchor && firstKey !== prevFirstKeyRef.current) {
+      const delta = viewport.scrollHeight - anchor.scrollHeight;
+      viewport.scrollTop = anchor.scrollTop + Math.max(0, delta);
+      prependAnchorRef.current = null;
+      prevScrollTopRef.current = viewport.scrollTop;
+      prevFirstKeyRef.current = firstKey;
+      return;
+    }
+
+    prevFirstKeyRef.current = firstKey;
+
+    if (stickToBottomRef.current) {
+      if (needInstantBottomRef.current) {
+        viewport.scrollTop = viewport.scrollHeight;
+        needInstantBottomRef.current = false;
+        prevScrollTopRef.current = viewport.scrollTop;
+        if (viewport.scrollTop > 80) {
+          topArmedRef.current = true;
+        }
+      } else {
+        bottomRef.current?.scrollIntoView({
+          behavior: anyPending ? "auto" : "smooth",
+          block: "end",
+        });
+        prevScrollTopRef.current = viewport.scrollTop;
+        if (viewport.scrollTop > 80) {
+          topArmedRef.current = true;
+        }
+      }
+    }
+  }, [messages, loading, hasMessages, anyPending, firstKey, getViewport]);
+
+  // 监听 ScrollArea viewport 滚动：更新贴底标记、回到底部浮钮显隐、以及上滚触顶自动加载更早消息。
+  useEffect(() => {
+    const viewport = getViewport();
     if (!viewport) return;
     const onScroll = () => {
+      const top = viewport.scrollTop;
       const nearBottom =
-        viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight < 80;
+        viewport.scrollHeight - top - viewport.clientHeight < 80;
       stickToBottomRef.current = nearBottom;
       setShowBackToBottom(!nearBottom);
+
+      if (top > 80) {
+        topArmedRef.current = true;
+      }
+
+      const scrollingUp = top < prevScrollTopRef.current;
+      prevScrollTopRef.current = top;
+
+      const {
+        hasOlder: more,
+        loadingOlder: busy,
+        olderError: err,
+      } = loadOlderStateRef.current;
+      if (topArmedRef.current && scrollingUp && top < 60 && more && !busy && !err) {
+        triggerLoadOlder();
+      }
     };
     viewport.addEventListener("scroll", onScroll, { passive: true });
     return () => viewport.removeEventListener("scroll", onScroll);
-  }, [loading, hasMessages]);
+  }, [loading, hasMessages, getViewport, triggerLoadOlder]);
 
   if (loading) {
     return (
@@ -207,7 +335,42 @@ export function AiChatMessages({
         {/* min-w-0：flex 容器/项默认 min-width:auto，会被宽代码卡(<pre> 超长行)顶破、
             把超出部分顶到 viewport(overflowX:hidden)被裁 → 显示不全。补 0 让链收缩，
             宽内容交给代码卡 <pre> 内部 overflow-x-auto 滚动。 */}
-        <div className="flex min-w-0 flex-col gap-3">
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-3",
+            centered && "mx-auto w-full max-w-3xl gap-5 py-3",
+          )}
+        >
+        {/* 顶部：更早历史消息加载态 / 兜底手动按钮 */}
+        {hasOlder && (
+          <div className="flex justify-center pb-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={loadingOlder}
+              onClick={triggerLoadOlder}
+              className={cn(
+                "h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground",
+                olderError && "text-error hover:text-error",
+              )}
+            >
+              {loadingOlder ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  正在加载更早消息…
+                </>
+              ) : olderError ? (
+                <>
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  加载失败，点击重试
+                </>
+              ) : (
+                "加载更早消息"
+              )}
+            </Button>
+          </div>
+        )}
         {messages.map((m) => (
           <div key={m.key} className={cn("flex min-w-0", m.role === "user" ? "justify-end" : "justify-start")}>
             {m.role === "user" ? (

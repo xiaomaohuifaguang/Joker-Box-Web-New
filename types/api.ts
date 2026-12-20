@@ -26,3 +26,16 @@ export interface Page<T> {
   /** 总页数 */
   pages?: number;
 }
+
+// 游标分页响应（对应后端 CursorResult<T>）。
+// hasMore 为 false 时后端通过 @JsonInclude(NON_NULL) 省略 nextCursor；无数据时 records 始终为 []。
+export interface CursorPage<T> {
+  /** 当前页数据列表 */
+  records: T[];
+  /** 是否还有下一页 */
+  hasMore: boolean;
+  /** 下一页游标令牌（不透明 Base64URL；无更多数据时省略） */
+  nextCursor?: string;
+  /** 本次查询页大小 */
+  size: number;
+}
