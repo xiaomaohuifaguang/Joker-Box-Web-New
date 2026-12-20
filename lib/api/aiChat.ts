@@ -2,19 +2,26 @@ import { api, ApiError, SUCCESS_CODE } from "@/lib/api";
 import { saveBlob } from "@/lib/api/fetch";
 import { getToken } from "@/lib/auth";
 import { env } from "@/lib/env";
-import { streamSSE, type SSEMessage } from "@/lib/sse";
+import { streamSSE, type SSEMessage, type SSEOptions } from "@/lib/sse";
 import type {
+  ChatActiveRun,
   ChatChannel,
   ChatFileInfo,
   ChatMessage,
   ChatMessageCursorParam,
   ChatMessagePageParam,
   ChatRequestParam,
+  ChatResumeParam,
+  ChatRetryParam,
   ChatSession,
   ChatSessionCursorParam,
   ChatSessionPageParam,
+  ChatStopParam,
+  ChatStopResult,
+  ChatStreamFinished,
   ChatStreamMeta,
   ChatStreamStatus,
+  ChatStreamStopped,
   CursorPage,
   Page,
 } from "@/types";
@@ -107,41 +114,51 @@ export async function getChatMessagesCursor(
 /** 非流式聊天：POST /ai/completions/chat（stream=false），返回完整 ChatMessage。 */
 export async function chatOnce(
   param: Omit<ChatRequestParam, "stream">,
+  opts?: { signal?: AbortSignal },
 ): Promise<ChatMessage> {
   const { data } = await api.post<ChatMessage>("/ai/completions/chat", {
     body: { ...param, stream: false },
+    signal: opts?.signal,
   });
   return data;
 }
 
 export interface ChatStreamHandlers {
-  /** 建连首帧元信息（event: meta，精简裸 JSON）。 */
+  /** 每帧携带的 SSE 事件 ID（Redis Stream Entry ID，供断线续传记录 lastEventId）。 */
+  onEventId?: (eventId: string) => void;
+  /** 建连首帧元信息（event: meta，精简裸 JSON；预落库已完成）。 */
   onMeta?: (meta: ChatStreamMeta) => void;
   /** 耗时阶段状态提示（event: status，精简裸 JSON）。 */
   onStatus?: (status: ChatStreamStatus) => void;
   /** 每个增量帧（已 JSON.parse 的 HttpResult<ChatMessage>，data 为增量片段）。 */
   onChunk: (chunk: Partial<ChatMessage>) => void;
-  /** 仅收到 [DONE] 结束帧时回调（正常完成，可锁定新会话 sessionId）。 */
+  /** 竞态已完工单帧（event: finished，精简裸 JSON，前端全量覆盖占位气泡，随后收到 [DONE]）。 */
+  onFinished?: (finished: ChatStreamFinished) => void;
+  /** 主动停止广播帧（event: stopped，精简裸 JSON；收尾后不再触发 onDone / onError）。 */
+  onStopped?: (stopped: ChatStreamStopped) => void;
+  /** 仅收到 [DONE] 结束帧时回调（正常完成）。 */
   onDone: () => void;
   /** 流前失败、流内错误帧、超时、网络中断或未收到 [DONE] 提前 EOF 时回调。 */
   onError: (err: Error) => void;
 }
 
 /**
- * 流式聊天：POST /ai/completions/chat（stream=true），SSE 增量。
+ * 统一 AI 对话 SSE 订阅管道（供 /chat、/chat/resume、/chat/retry 共用）。
  * - 阶段 1（流建立前失败）：由 streamSSE 按 HttpResult JSON 解析并回调 onError(ApiError)。
  * - 阶段 2（流建立后）：
- *   - event: meta / status 解析精简裸 JSON，分别回调 onMeta / onStatus；
+ *   - 解析 id: 行并通过 onEventId 透出 lastEventId；
+ *   - event: meta / status / finished / stopped 解析精简裸 JSON；
  *   - 默认事件（message）解析 HttpResult<ChatMessage>：data === "[DONE]" 判正常完成；
  *     frame.code !== 200 时透出 frame.msg 回调 onError；
- *   - 流自然 EOF 但未收到 [DONE]（且未收到错误帧）按意外中断回调 onError，避免静默截断/空白完成。
- * 返回 abort 函数（停止生成）。
+ *   - 流自然 EOF 但未收到 [DONE] / stopped / 错误帧时按意外中断回调 onError。
  */
-export function chatStream(
-  param: Omit<ChatRequestParam, "stream">,
+function subscribeChatStream(
+  path: string,
+  body: unknown,
   handlers: ChatStreamHandlers,
+  options?: SSEOptions,
 ): () => void {
-  // [DONE] 帧、错误帧与提前 EOF 互斥去重，保证收尾回调（onDone 或 onError）至多触发一次。
+  // [DONE] 帧、stopped 帧、错误帧与提前 EOF 互斥去重，保证收尾回调至多触发一次。
   let ended = false;
   let receivedDone = false;
   const fireDone = () => {
@@ -154,12 +171,19 @@ export function chatStream(
     ended = true;
     handlers.onError(err);
   };
+  const fireStopped = (stopped: ChatStreamStopped) => {
+    if (ended) return;
+    ended = true;
+    handlers.onStopped?.(stopped);
+  };
+
   return streamSSE(
-    `${BASE}/ai/completions/chat`,
-    { ...param, stream: true },
+    `${BASE}${path}`,
+    body,
     {
       onMessage: (msg: SSEMessage) => {
         if (ended) return;
+        if (msg.id) handlers.onEventId?.(msg.id);
         try {
           if (msg.event === "ping") return;
 
@@ -168,8 +192,14 @@ export function chatStream(
             if (meta && typeof meta.sessionId === "string") {
               handlers.onMeta?.({
                 sessionId: meta.sessionId,
+                askMessageId:
+                  typeof meta.askMessageId === "string"
+                    ? meta.askMessageId
+                    : undefined,
                 messageId: typeof meta.messageId === "string" ? meta.messageId : "",
+                runId: typeof meta.runId === "string" ? meta.runId : undefined,
                 isNewSession: Boolean(meta.isNewSession),
+                title: typeof meta.title === "string" ? meta.title : undefined,
               });
             }
             return;
@@ -182,6 +212,46 @@ export function chatStream(
                 stage: typeof status.stage === "string" ? status.stage : "",
                 message: status.message,
                 detail: typeof status.detail === "string" ? status.detail : undefined,
+              });
+            }
+            return;
+          }
+
+          if (msg.event === "finished") {
+            const fin = JSON.parse(msg.data) as Partial<ChatStreamFinished>;
+            if (fin && typeof fin.sessionId === "string") {
+              handlers.onFinished?.({
+                sessionId: fin.sessionId,
+                messageId: typeof fin.messageId === "string" ? fin.messageId : "",
+                parentMessageId: fin.parentMessageId ?? null,
+                runId: fin.runId ?? null,
+                modelId: fin.modelId ?? null,
+                content: typeof fin.content === "string" ? fin.content : "",
+                reasonContent: fin.reasonContent ?? null,
+                tokenCount: fin.tokenCount ?? null,
+                status: fin.status ?? "COMPLETED",
+                createTime: fin.createTime ?? null,
+                updateTime: fin.updateTime ?? null,
+              });
+            }
+            return;
+          }
+
+          if (msg.event === "stopped") {
+            const stopped = JSON.parse(msg.data) as Partial<ChatStreamStopped>;
+            if (stopped && typeof stopped.sessionId === "string") {
+              fireStopped({
+                sessionId: stopped.sessionId,
+                messageId:
+                  typeof stopped.messageId === "string"
+                    ? stopped.messageId
+                    : undefined,
+                parentMessageId:
+                  typeof stopped.parentMessageId === "string"
+                    ? stopped.parentMessageId
+                    : undefined,
+                runId: typeof stopped.runId === "string" ? stopped.runId : undefined,
+                sessionDeleted: Boolean(stopped.sessionDeleted),
               });
             }
             return;
@@ -224,7 +294,7 @@ export function chatStream(
           fireDone();
           return;
         }
-        // 未收到 [DONE] 且未收到流内错误帧即关闭流 -> 判定连接意外中断。
+        // 未收到 [DONE] / stopped / 错误帧即关闭流 -> 判定连接意外中断。
         fireError(
           new ApiError({
             code: 0,
@@ -236,7 +306,97 @@ export function chatStream(
       },
     },
     getToken(),
+    options,
   );
+}
+
+/** 流式聊天：POST /ai/completions/chat（stream=true），返回 detach 函数。 */
+export function chatStream(
+  param: Omit<ChatRequestParam, "stream">,
+  handlers: ChatStreamHandlers,
+  options?: SSEOptions,
+): () => void {
+  return subscribeChatStream(
+    "/ai/completions/chat",
+    { ...param, stream: true },
+    handlers,
+    options,
+  );
+}
+
+/** 断线/刷新续接流式对话：POST /ai/completions/chat/resume，返回 detach 函数。 */
+export function chatResume(
+  param: ChatResumeParam,
+  handlers: ChatStreamHandlers,
+  options?: SSEOptions,
+): () => void {
+  return subscribeChatStream(
+    "/ai/completions/chat/resume",
+    {
+      sessionId: param.sessionId,
+      runId: param.runId || undefined,
+      lastEventId: param.lastEventId || undefined,
+    },
+    handlers,
+    options,
+  );
+}
+
+/** 原地重试末尾失败消息（流式）：POST /ai/completions/chat/retry（stream=true），返回 detach 函数。 */
+export function chatRetryStream(
+  param: Omit<ChatRetryParam, "stream">,
+  handlers: ChatStreamHandlers,
+  options?: SSEOptions,
+): () => void {
+  return subscribeChatStream(
+    "/ai/completions/chat/retry",
+    {
+      sessionId: param.sessionId,
+      messageId: param.messageId,
+      modelId: param.modelId || undefined,
+      stream: true,
+    },
+    handlers,
+    options,
+  );
+}
+
+/** 原地重试末尾失败消息（非流式）：POST /ai/completions/chat/retry（stream=false）。 */
+export async function chatRetryOnce(
+  param: Omit<ChatRetryParam, "stream">,
+  opts?: { signal?: AbortSignal },
+): Promise<ChatMessage> {
+  const { data } = await api.post<ChatMessage>("/ai/completions/chat/retry", {
+    body: {
+      sessionId: param.sessionId,
+      messageId: param.messageId,
+      modelId: param.modelId || undefined,
+      stream: false,
+    },
+    signal: opts?.signal,
+  });
+  return data;
+}
+
+/** 主动停止流式生成（跨节点取消上游、删除本轮预插记录并回滚记忆）：POST /ai/completions/chat/stop。 */
+export async function chatStop(param: ChatStopParam): Promise<ChatStopResult> {
+  const { data } = await api.post<ChatStopResult>("/ai/completions/chat/stop", {
+    body: {
+      sessionId: param.sessionId,
+      runId: param.runId || undefined,
+    },
+  });
+  return data;
+}
+
+/** 查询当前用户后台正在生成的活跃会话任务列表：GET /ai/completions/chat/activeRuns（静默失败不扰民）。 */
+export async function getActiveRuns(): Promise<ChatActiveRun[]> {
+  const { data } = await api.get<ChatActiveRun[]>(
+    "/ai/completions/chat/activeRuns",
+    undefined,
+    { silent: true },
+  );
+  return data ?? [];
 }
 
 // ─── 附件（图片上传/下载）─────────────────────────────────────────────

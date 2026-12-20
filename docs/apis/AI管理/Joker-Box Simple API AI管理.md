@@ -1337,6 +1337,7 @@ _无请求参数_
 | `data.records[].title` | string | 否 | 会话标题 |
 | `data.records[].createTime` | string | 否 | 创建时间 |
 | `data.records[].updateTime` | string | 否 | 最后更新时间 |
+| `data.records[].generating` | boolean | 否 | 该会话当前是否正在后台生成回复（由 Redis 活跃态水合，非持久化字段） |
 | `data.total` | integer/int64 | 否 | 总记录数 |
 | `data.size` | integer/int64 | 否 | 每页条数 |
 | `data.current` | integer/int64 | 否 | 当前页码 |
@@ -1359,7 +1360,8 @@ _无请求参数_
         "userId": "",
         "title": "",
         "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00"
+        "updateTime": "2025-01-01 12:00:00",
+        "generating": true
       }
     ],
     "total": 0,
@@ -1426,6 +1428,7 @@ _无请求参数_
 | `data.records[].title` | string | 否 | 会话标题 |
 | `data.records[].createTime` | string | 否 | 创建时间 |
 | `data.records[].updateTime` | string | 否 | 最后更新时间 |
+| `data.records[].generating` | boolean | 否 | 该会话当前是否正在后台生成回复（由 Redis 活跃态水合，非持久化字段） |
 | `data.hasMore` | boolean | 否 | 是否还有下一页数据 |
 | `data.nextCursor` | string | 否 | 下一页游标令牌（无更多数据时为空） |
 | `data.size` | integer/int32 | 否 | 本次查询页大小 |
@@ -1447,7 +1450,8 @@ _无请求参数_
         "userId": "",
         "title": "",
         "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00"
+        "updateTime": "2025-01-01 12:00:00",
+        "generating": true
       }
     ],
     "hasMore": true,
@@ -1527,7 +1531,13 @@ _无请求参数_
 | `data.records[].files[].updateTime` | string | 否 | 更新时间 |
 | `data.records[].reasonContent` | string | 否 | 深度思考/推理过程内容 |
 | `data.records[].tokenCount` | integer/int32 | 否 | 该条消息消耗的 Token 总数 |
+| `data.records[].status` | string | 否 | 消息状态（STREAMING / COMPLETED / FAILED） |
+| `data.records[].errorMsg` | string | 否 | 失败提示文案（仅 status=FAILED 时返回） |
+| `data.records[].parentMessageId` | string | 否 | 关联提问消息 ID（仅 ASSISTANT 消息返回） |
+| `data.records[].runId` | string | 否 | 流式生成任务 ID（仅 ASSISTANT 消息返回） |
+| `data.records[].modelId` | string | 否 | 使用的模型 ID（仅 ASSISTANT 消息返回） |
 | `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 最后更新时间 |
 | `data.total` | integer/int64 | 否 | 总记录数 |
 | `data.size` | integer/int64 | 否 | 每页条数 |
 | `data.current` | integer/int64 | 否 | 当前页码 |
@@ -1565,7 +1575,13 @@ _无请求参数_
         ],
         "reasonContent": "",
         "tokenCount": 0,
-        "createTime": "2025-01-01 12:00:00"
+        "status": "",
+        "errorMsg": "",
+        "parentMessageId": "",
+        "runId": "",
+        "modelId": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00"
       }
     ],
     "total": 0,
@@ -1646,7 +1662,13 @@ _无请求参数_
 | `data.records[].files[].updateTime` | string | 否 | 更新时间 |
 | `data.records[].reasonContent` | string | 否 | 深度思考/推理过程内容 |
 | `data.records[].tokenCount` | integer/int32 | 否 | 该条消息消耗的 Token 总数 |
+| `data.records[].status` | string | 否 | 消息状态（STREAMING / COMPLETED / FAILED） |
+| `data.records[].errorMsg` | string | 否 | 失败提示文案（仅 status=FAILED 时返回） |
+| `data.records[].parentMessageId` | string | 否 | 关联提问消息 ID（仅 ASSISTANT 消息返回） |
+| `data.records[].runId` | string | 否 | 流式生成任务 ID（仅 ASSISTANT 消息返回） |
+| `data.records[].modelId` | string | 否 | 使用的模型 ID（仅 ASSISTANT 消息返回） |
 | `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 最后更新时间 |
 | `data.hasMore` | boolean | 否 | 是否还有下一页数据 |
 | `data.nextCursor` | string | 否 | 下一页游标令牌（无更多数据时为空） |
 | `data.size` | integer/int32 | 否 | 本次查询页大小 |
@@ -1683,7 +1705,13 @@ _无请求参数_
         ],
         "reasonContent": "",
         "tokenCount": 0,
-        "createTime": "2025-01-01 12:00:00"
+        "status": "",
+        "errorMsg": "",
+        "parentMessageId": "",
+        "runId": "",
+        "modelId": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00"
       }
     ],
     "hasMore": true,
@@ -1827,6 +1855,183 @@ _无请求参数_
 
 ---
 
+## 主动停止流式生成（跨节点取消上游、删除本轮预插记录并回滚记忆）
+
+**POST** `/ai/completions/chat/stop`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ChatStopDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `sessionId` | string | 是 | 会话唯一标识（UUID） |
+| `runId` | string | 否 | 目标生成任务 ID（可选，不传时停止当前会话进行中的任务） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "sessionId": "a",
+  "runId": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultChatStopVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultChatStopVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ChatStopVO | 否 | 响应数据 AI 流式对话主动停止响应对象 |
+| `data.stopped` | boolean | 否 | 是否成功执行了停止操作 |
+| `data.sessionDeleted` | boolean | 否 | 新会话因删除本轮预插记录后变空而同步删除时为 true |
+| `data.sessionId` | string | 否 | 会话唯一标识（UUID） |
+| `data.messageId` | string | 否 | 已停止并清理的助手消息 ID |
+| `data.parentMessageId` | string | 否 | 一并清理的关联用户提问消息 ID |
+| `data.runId` | string | 否 | 已停止的生成任务 ID |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "stopped": true,
+    "sessionDeleted": true,
+    "sessionId": "",
+    "messageId": "",
+    "parentMessageId": "",
+    "runId": ""
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 原地重试当前会话末尾失败的助手消息（复用原提问，支持切换模型）
+
+**POST** `/ai/completions/chat/retry`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ChatRetryDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `sessionId` | string | 是 | 会话唯一标识（UUID） |
+| `messageId` | string | 是 | 当前会话末尾失败的助手消息 ID（messageId） |
+| `modelId` | string | 否 | 本次重试选用的模型 ID（可选，不传时回退原消息模型或默认 CHAT 模型） |
+| `stream` | boolean | 否 | 是否使用 SSE 流式响应（默认 true） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "messageId": "a",
+  "sessionId": "a",
+  "modelId": "",
+  "stream": true
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | object |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{}
+```
+
+---
+
+## 断线/刷新续接流式对话（静态路由，任意集群节点可接续）
+
+**POST** `/ai/completions/chat/resume`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ChatResumeDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `sessionId` | string | 是 | 会话唯一标识（UUID） |
+| `runId` | string | 否 | 目标生成任务 ID（可选，不传时按会话当前最新任务自动定位） |
+| `lastEventId` | string | 否 | 上次已消费的 SSE 事件 ID（Redis Stream Entry ID，不传时从头回放） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "sessionId": "a",
+  "runId": "",
+  "lastEventId": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | SseEmitter |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `SseEmitter`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `timeout` | string | 否 |  |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "timeout": ""
+}
+```
+
+---
+
 ## 可用对话模型列表
 
 **GET** `/ai/completions/models`
@@ -1942,6 +2147,68 @@ _无请求体_
 | 状态码 | 说明 | Schema |
 | --- | --- | --- |
 | 200 | OK |  |
+
+---
+
+## 查询当前用户后台正在生成的活跃会话任务列表
+
+**GET** `/ai/completions/chat/activeRuns`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListChatActiveRunVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListChatActiveRunVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ChatActiveRunVO[] | 否 | 响应数据 |
+| `data[]` | ChatActiveRunVO | 否 | AI 活跃生成任务摘要对象 |
+| `data[].sessionId` | string | 否 | 会话唯一标识（UUID） |
+| `data[].runId` | string | 否 | 本轮生成任务 ID |
+| `data[].messageId` | string | 否 | 助手占位消息 ID |
+| `data[].title` | string | 否 | 会话标题 |
+| `data[].stage` | string | 否 | 当前执行阶段 |
+| `data[].statusText` | string | 否 | 当前阶段中文提示文案 |
+| `data[].startTime` | string | 否 | 任务启动时间 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "sessionId": "",
+      "runId": "",
+      "messageId": "",
+      "title": "",
+      "stage": "",
+      "statusText": "",
+      "startTime": "2025-01-01 12:00:00"
+    }
+  ],
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
 
 ---
 

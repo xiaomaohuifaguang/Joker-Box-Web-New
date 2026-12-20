@@ -324,6 +324,7 @@ type RequestOptions = {
   body?: unknown;
   params?: QueryParams;
   silent?: boolean;
+  signal?: AbortSignal;
 };
 
 async function performFetch(
@@ -334,7 +335,16 @@ async function performFetch(
   try {
     return await apiFetch(url, init);
   } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") throw err;
+    // 兼容浏览器 AbortError 与 Tauri plugin-http 取消异常（Request cancelled）。
+    if (
+      init.signal?.aborted ||
+      (err instanceof Error && err.name === "AbortError")
+    ) {
+      if (err instanceof Error && err.name === "AbortError") throw err;
+      const abortErr = new Error("Aborted");
+      abortErr.name = "AbortError";
+      throw abortErr;
+    }
     throw normalizeNetworkError(err, { silent });
   }
 }
@@ -414,6 +424,7 @@ async function request<T>(
       method: opts.method,
       headers,
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+      signal: opts.signal,
     },
     opts.silent,
   );
@@ -525,6 +536,7 @@ export const api = {
       body?: unknown;
       params?: QueryParams;
       silent?: boolean;
+      signal?: AbortSignal;
     },
   ) =>
     request<T>(path, {
@@ -532,6 +544,7 @@ export const api = {
       body: opts?.body,
       params: opts?.params,
       silent: opts?.silent,
+      signal: opts?.signal,
     }),
 
   put: <T>(

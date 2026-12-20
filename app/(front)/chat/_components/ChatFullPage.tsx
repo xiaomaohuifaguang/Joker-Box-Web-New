@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { PanelLeft, SquarePen } from "lucide-react";
 import { AiChatHeader } from "@/components/ai-chat/AiChatHeader";
 import { AiChatInput } from "@/components/ai-chat/AiChatInput";
@@ -13,6 +13,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { readLastChatSessionId } from "@/hooks/useAiChat";
 import { cn } from "@/lib/utils";
 import { ChatSessionSidebar } from "./ChatSessionSidebar";
 
@@ -23,12 +24,76 @@ export function ChatFullPage() {
   const ctx = useAiChatContext();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSessionsOpen, setMobileSessionsOpen] = useState(false);
+  const restoredRef = useRef(false);
+  const fromPopstateRef = useRef(false);
 
-  // 进入全屏页时确保模型与会话已初始化（initedRef 保证只初始化一次）。
-  const init = ctx?.chat.init;
+  // 进入全屏页时初始化，并从 URL ?sessionId=（兜底 sessionStorage）恢复会话并自动 resume。
+  const chatRef = useRef(ctx?.chat ?? null);
   useEffect(() => {
-    init?.();
-  }, [init]);
+    chatRef.current = ctx?.chat ?? null;
+  });
+
+  const hasCtx = !!ctx;
+  useEffect(() => {
+    const chat = chatRef.current;
+    if (!hasCtx || !chat) return;
+    chat.init();
+    if (restoredRef.current) return;
+    restoredRef.current = true;
+
+    const params = new URLSearchParams(window.location.search);
+    const urlSid = params.get("sessionId")?.trim() || null;
+    const targetSid = urlSid ?? (!chat.sessionId ? readLastChatSessionId() : null);
+    if (targetSid && targetSid !== chat.sessionId) {
+      chat.selectSession(targetSid, undefined, { silentOnRestore: true });
+    }
+  }, [hasCtx]);
+
+  // 静态导出下用 history.replaceState / pushState 同步 /chat?sessionId=<id>（同 path 不用 router.push）。
+  const activeSessionId = ctx?.chat.sessionId ?? null;
+  useEffect(() => {
+    if (!hasCtx || !restoredRef.current) return;
+    if (fromPopstateRef.current) {
+      fromPopstateRef.current = false;
+      return;
+    }
+    const url = new URL(window.location.href);
+    const currentUrlSid = url.searchParams.get("sessionId");
+    if ((currentUrlSid || null) === activeSessionId) return;
+
+    if (activeSessionId) {
+      url.searchParams.set("sessionId", activeSessionId);
+    } else {
+      url.searchParams.delete("sessionId");
+    }
+    const nextHref = `${url.pathname}${url.search}${url.hash}`;
+    // 从已有会话切换到另一个会话用 pushState（支持浏览器后退）；新会话落位或清空用 replaceState。
+    if (currentUrlSid && activeSessionId) {
+      window.history.pushState(null, "", nextHref);
+    } else {
+      window.history.replaceState(null, "", nextHref);
+    }
+  }, [hasCtx, activeSessionId]);
+
+  // 监听浏览器前进/后退同步当前会话。
+  useEffect(() => {
+    if (!hasCtx) return;
+    const onPopState = () => {
+      const chat = chatRef.current;
+      if (!chat) return;
+      const params = new URLSearchParams(window.location.search);
+      const sid = params.get("sessionId")?.trim() || null;
+      if (sid === chat.sessionId) return;
+      fromPopstateRef.current = true;
+      if (sid) {
+        chat.selectSession(sid, undefined, { silentOnRestore: true });
+      } else {
+        chat.newSession();
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [hasCtx]);
 
   if (!ctx) return null;
   const { chat } = ctx;
@@ -180,7 +245,7 @@ export function ChatFullPage() {
           sessionKey={chat.sessionId}
           messages={chat.messages}
           loading={chat.loadingMessages}
-          streaming={chat.streaming}
+          streaming={chat.streaming || chat.stopping}
           hasOlder={chat.hasOlderMessages}
           loadingOlder={chat.loadingOlderMessages}
           olderError={chat.olderMessagesError}
@@ -190,6 +255,7 @@ export function ChatFullPage() {
         <AiChatInput
           centered
           streaming={chat.streaming}
+          stopping={chat.stopping}
           disabled={!chat.modelId || chat.loadingMessages}
           vision={vision}
           onSend={chat.send}

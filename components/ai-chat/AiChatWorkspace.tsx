@@ -58,7 +58,7 @@ export function AiChatWorkspace() {
             sessionKey={chat.sessionId}
             messages={chat.messages}
             loading={chat.loadingMessages}
-            streaming={chat.streaming}
+            streaming={chat.streaming || chat.stopping}
             hasOlder={chat.hasOlderMessages}
             loadingOlder={chat.loadingOlderMessages}
             olderError={chat.olderMessagesError}
@@ -67,6 +67,7 @@ export function AiChatWorkspace() {
           />
           <AiChatInput
             streaming={chat.streaming}
+            stopping={chat.stopping}
             disabled={!chat.modelId || chat.loadingMessages}
             vision={vision}
             onSend={chat.send}

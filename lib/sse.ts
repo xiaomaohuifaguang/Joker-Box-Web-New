@@ -13,6 +13,8 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 45_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 45_000;
 
 export interface SSEMessage {
+  /** SSE 事件 ID（来自 id: 行，对应 Redis Stream Entry ID，供断线续传）。 */
+  id?: string;
   /** SSE 事件名（未指定 event: 行时默认为 "message"）。 */
   event: string;
   /** data: 后面的文本内容（同帧多行 data: 按 SSE 规范以 \n 拼接）。 */
@@ -24,18 +26,29 @@ export interface SSEOptions {
   connectTimeoutMs?: number;
   /** 流空闲读超时 Watchdog（毫秒，默认 45_000；每次收到任意非空字节重置；<=0 关闭）。 */
   idleTimeoutMs?: number;
+  /** 是否抑制网络/超时层的全局 toast（供上层自动重连场景自行决定何时提示）。 */
+  silentNetworkError?: boolean;
 }
 
 function emitRawFrame(
   rawFrame: string,
   onMessage: (msg: SSEMessage) => void,
 ): void {
+  let id: string | undefined;
   let event = "message";
   const dataLines: string[] = [];
 
   for (const line of rawFrame.split(/\r?\n/)) {
     // 空行或 SSE 注释行（如 : ping 心跳）跳过；注释行已在 reader.read() 阶段刷新过 Watchdog。
     if (!line || line.startsWith(":")) continue;
+
+    if (line.startsWith("id:")) {
+      const rawId = line.slice(3);
+      const value = (rawId.startsWith(" ") ? rawId.slice(1) : rawId).trim();
+      // 按 SSE 规范忽略含 NUL 的 id。
+      if (value && !value.includes("\0")) id = value;
+      continue;
+    }
 
     if (line.startsWith("event:")) {
       const value = line.slice(6).replace(/^ /, "").trim();
@@ -51,7 +64,7 @@ function emitRawFrame(
   }
 
   if (dataLines.length > 0) {
-    onMessage({ event, data: dataLines.join("\n") });
+    onMessage({ id, event, data: dataLines.join("\n") });
   }
 }
 
@@ -78,6 +91,7 @@ export function streamSSE(
   const connectTimeoutMs =
     options?.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS;
   const idleTimeoutMs = options?.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS;
+  const silentNetworkError = options?.silentNetworkError ?? false;
 
   const controller = new AbortController();
   const headers = new Headers({
@@ -113,7 +127,12 @@ export function streamSSE(
       reason === "connect"
         ? "请求响应超时，请稍后重试"
         : "响应超时，连接可能已断开，请重试";
-    handlers.onError?.(normalizeNetworkError(err, { fallbackMessage }));
+    handlers.onError?.(
+      normalizeNetworkError(err, {
+        fallbackMessage,
+        silent: silentNetworkError,
+      }),
+    );
   };
 
   (async () => {
@@ -198,7 +217,10 @@ export function streamSSE(
         return;
       }
       handlers.onError?.(
-        normalizeNetworkError(err, { fallbackMessage: "连接中断，请重试" }),
+        normalizeNetworkError(err, {
+          fallbackMessage: "连接中断，请重试",
+          silent: silentNetworkError,
+        }),
       );
     } finally {
       clearTimer();
