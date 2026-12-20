@@ -60,6 +60,9 @@ export function RoleFormDialog({
   const [loading, setLoading] = useState(false);
   const [apiTree, setApiTree] = useState<MenuApiPathServer[] | null>(null);
   const [apiSelected, setApiSelected] = useState<Set<string>>(new Set());
+  const [apiInitialSelected, setApiInitialSelected] = useState<Set<string>>(
+    new Set(),
+  );
   const [frontTree, setFrontTree] = useState<MenuNode[]>([]);
   const [frontSelected, setFrontSelected] = useState<Set<number>>(new Set());
   const [consoleTree, setConsoleTree] = useState<MenuNode[]>([]);
@@ -83,6 +86,7 @@ export function RoleFormDialog({
         setLoading(true);
         setApiTree(null);
         setApiSelected(new Set());
+        setApiInitialSelected(new Set());
         setFrontTree([]);
         setFrontSelected(new Set());
         setConsoleTree([]);
@@ -114,6 +118,7 @@ export function RoleFormDialog({
             for (const ap of grp.apiPaths)
               if (ap.roleBind) sel.add(apiPathKey(ap.server, ap.path));
         setApiSelected(sel);
+        setApiInitialSelected(new Set(sel));
         setFrontTree(frontT);
         setConsoleTree(consoleT);
         setFrontSelected(new Set(frontChoose));
@@ -160,7 +165,7 @@ export function RoleFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={isEdit ? "sm:max-w-2xl" : "sm:max-w-md"}>
+      <DialogContent className={isEdit ? "sm:max-w-5xl" : "sm:max-w-md"}>
         <DialogHeader>
           <DialogTitle>{isEdit ? "编辑角色" : "新增角色"}</DialogTitle>
           <DialogDescription>
@@ -170,55 +175,63 @@ export function RoleFormDialog({
 
         <div className="flex flex-col gap-4 py-1">
           {/* 字段 */}
-          <div className="grid grid-cols-[72px_1fr] items-center gap-x-4 gap-y-3">
-            <Label className="text-sm text-muted-foreground">角色名称</Label>
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="如 管理员"
-            />
-
-            {isEdit ? (
-              <>
+          {isEdit ? (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+              <div className="flex flex-1 items-center gap-3">
+                <Label className="w-16 shrink-0 text-sm text-muted-foreground">
+                  角色名称
+                </Label>
+                <Input
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="如 管理员"
+                  className="max-w-xs"
+                />
+              </div>
+              <div className="flex items-center gap-2.5">
                 <Label className="text-sm text-muted-foreground">后台管理</Label>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    checked={admin === "1"}
-                    onCheckedChange={(c) => setAdmin(c ? "1" : "0")}
-                  />
-                  <span className="text-xs text-muted-foreground">
-                    标记为后台管理的角色可进入后台
-                  </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <Label className="text-sm text-muted-foreground">复制权限自</Label>
-                <Select
-                  value={withRole === undefined ? "__none" : String(withRole)}
-                  onValueChange={(v) =>
-                    setWithRole(v === "__none" ? undefined : Number(v))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="不复制" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none">（不复制）</SelectItem>
-                    {roles.map((r) => (
-                      <SelectItem key={r.key} value={r.key}>
-                        {r.value}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </>
-            )}
-          </div>
+                <Switch
+                  checked={admin === "1"}
+                  onCheckedChange={(c) => setAdmin(c ? "1" : "0")}
+                />
+                <span className="text-xs text-muted-foreground">
+                  标记为后台管理的角色可进入后台
+                </span>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-[72px_1fr] items-center gap-x-4 gap-y-3">
+              <Label className="text-sm text-muted-foreground">角色名称</Label>
+              <Input
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="如 管理员"
+              />
+              <Label className="text-sm text-muted-foreground">复制权限自</Label>
+              <Select
+                value={withRole === undefined ? "__none" : String(withRole)}
+                onValueChange={(v) =>
+                  setWithRole(v === "__none" ? undefined : Number(v))
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="不复制" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none">（不复制）</SelectItem>
+                  {roles.map((r) => (
+                    <SelectItem key={r.key} value={r.key}>
+                      {r.value}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           {/* 权限（仅编辑）：三 tab - apiPath / 前台菜单 / 后台菜单 */}
-          {isEdit && (
-            <div className="flex flex-col gap-2 border-t pt-4">
+          {isEdit && editing && (
+            <div className="flex flex-col gap-2 border-t pt-3">
               <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
                 <TabsList>
                   <TabsTrigger value="api">
@@ -240,41 +253,67 @@ export function RoleFormDialog({
                     </span>
                   </TabsTrigger>
                 </TabsList>
-                <div className="mt-2 rounded-lg border bg-surface">
-                  <div className="max-h-72 overflow-y-auto p-2">
-                    {loading ? (
-                      <div className="flex flex-col gap-2">
-                        {Array.from({ length: 5 }).map((_, i) => (
-                          <Skeleton key={i} className="h-6 w-full" />
-                        ))}
-                      </div>
-                    ) : (
-                      <>
-                        <TabsContent value="api" className="mt-0">
-                          <ApiPathBindingTree
-                            tree={apiTree}
-                            loading={false}
-                            selected={apiSelected}
-                            onSelectedChange={setApiSelected}
-                          />
-                        </TabsContent>
-                        <TabsContent value="front" className="mt-0">
-                          <MenuCheckboxTree
-                            tree={frontTree}
-                            selected={frontSelected}
-                            onSelectedChange={setFrontSelected}
-                          />
-                        </TabsContent>
-                        <TabsContent value="console" className="mt-0">
-                          <MenuCheckboxTree
-                            tree={consoleTree}
-                            selected={consoleSelected}
-                            onSelectedChange={setConsoleSelected}
-                          />
-                        </TabsContent>
-                      </>
-                    )}
-                  </div>
+
+                <div className="mt-2 h-[58vh] min-h-[380px] max-h-[620px]">
+                  <TabsContent
+                    value="api"
+                    forceMount
+                    className="mt-0 h-full data-[state=inactive]:hidden"
+                  >
+                    <ApiPathBindingTree
+                      key={editing.id}
+                      tree={apiTree}
+                      loading={loading}
+                      selected={apiSelected}
+                      initialSelected={apiInitialSelected}
+                      onSelectedChange={setApiSelected}
+                      className="h-full"
+                    />
+                  </TabsContent>
+
+                  <TabsContent
+                    value="front"
+                    forceMount
+                    className="mt-0 h-full data-[state=inactive]:hidden"
+                  >
+                    <div className="h-full overflow-y-auto rounded-lg border bg-surface p-3">
+                      {loading ? (
+                        <div className="flex flex-col gap-2">
+                          {Array.from({ length: 6 }).map((_, i) => (
+                            <Skeleton key={i} className="h-6 w-full" />
+                          ))}
+                        </div>
+                      ) : (
+                        <MenuCheckboxTree
+                          tree={frontTree}
+                          selected={frontSelected}
+                          onSelectedChange={setFrontSelected}
+                        />
+                      )}
+                    </div>
+                  </TabsContent>
+
+                  <TabsContent
+                    value="console"
+                    forceMount
+                    className="mt-0 h-full data-[state=inactive]:hidden"
+                  >
+                    <div className="h-full overflow-y-auto rounded-lg border bg-surface p-3">
+                      {loading ? (
+                        <div className="flex flex-col gap-2">
+                          {Array.from({ length: 6 }).map((_, i) => (
+                            <Skeleton key={i} className="h-6 w-full" />
+                          ))}
+                        </div>
+                      ) : (
+                        <MenuCheckboxTree
+                          tree={consoleTree}
+                          selected={consoleSelected}
+                          onSelectedChange={setConsoleSelected}
+                        />
+                      )}
+                    </div>
+                  </TabsContent>
                 </div>
               </Tabs>
             </div>
