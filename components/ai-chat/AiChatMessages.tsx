@@ -121,29 +121,36 @@ function CopyMsgBtn({ text }: { text: string }) {
   );
 }
 
-// 请求失败卡：永久留在对话里（toast 几秒就消失），语义色 error 淡底 + 原因 + 重试。
+// 请求失败卡：永久留在对话里（toast 几秒就消失），语义色 error 淡底 + 原因 + 重试（仅会话末尾失败消息开放重试）。
 // 流式中途失败时已生成的部分内容照常显示在本卡上方。
 function ErrorCard({
-  message, onRetry, disabled,
+  message,
+  onRetry,
+  disabled,
+  showRetry = true,
 }: {
   message: string;
   onRetry: () => void;
   disabled: boolean;
+  /** 仅会话末尾的 FAILED 消息开放「重试」，历史中间失败气泡仅展示错误原因。 */
+  showRetry?: boolean;
 }) {
   return (
     <div className="mt-1 flex items-center gap-2 rounded-md border border-error/35 bg-error/10 px-3 py-2 text-xs text-error">
       <CircleAlert className="h-4 w-4 shrink-0" />
       <span className="min-w-0 flex-1 break-words">{message}</span>
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 shrink-0 gap-1 border-error/35 px-2 text-xs text-error hover:bg-error/10 hover:text-error"
-        onClick={onRetry}
-        disabled={disabled}
-      >
-        <RotateCcw className="h-3 w-3" />
-        重试
-      </Button>
+      {showRetry && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 shrink-0 gap-1 border-error/35 px-2 text-xs text-error hover:bg-error/10 hover:text-error"
+          onClick={onRetry}
+          disabled={disabled}
+        >
+          <RotateCcw className="h-3 w-3" />
+          重试
+        </Button>
+      )}
     </div>
   );
 }
@@ -382,7 +389,7 @@ export function AiChatMessages({
             </Button>
           </div>
         )}
-        {messages.map((m) => (
+        {messages.map((m, idx) => (
           <div key={m.key} className={cn("flex min-w-0", m.role === "user" ? "justify-end" : "justify-start")}>
             {m.role === "user" ? (
               // 用户：唯一实心气泡（brand），右侧。图片附件排在文字上方（内联缩略图，点击下载原图）。
@@ -433,6 +440,7 @@ export function AiChatMessages({
                     message={m.error}
                     onRetry={() => onRetry(m.key)}
                     disabled={streaming}
+                    showRetry={idx === messages.length - 1}
                   />
                 )}
                 {!m.pending && m.content && <CopyMsgBtn text={m.content} />}

@@ -58,9 +58,17 @@ function extOf(name: string): string {
 // 左下「+」下拉：上传图片（仅 vision 模型，缩略图预览）/ 上传文件（任意模型，图标卡片）。
 // 附件排在 textarea 上方，选中即传（fileUpload），发送只带 fileIds；有上传中/失败附件时禁发（失败项点击重试）。
 export function AiChatInput({
-  streaming, disabled, vision, onSend, onStop, centered = false,
+  streaming,
+  stopping = false,
+  disabled,
+  vision,
+  onSend,
+  onStop,
+  centered = false,
 }: {
   streaming: boolean;
+  /** 正在向后端提交停止生成指令。 */
+  stopping?: boolean;
   disabled: boolean;
   /** 当前模型是否支持图像理解（false 时隐藏「上传图片」、移除已选图片；文件附件不受影响）。 */
   vision: boolean;
@@ -92,6 +100,7 @@ export function AiChatInput({
   const canSend =
     !disabled &&
     !streaming &&
+    !stopping &&
     !uploading &&
     !hasError &&
     value.trim().length > 0;
@@ -287,7 +296,7 @@ export function AiChatInput({
                   size="icon"
                   variant="ghost"
                   className="h-8 w-8 shrink-0 rounded-full text-muted-foreground"
-                  disabled={disabled || streaming}
+                  disabled={disabled || streaming || stopping}
                   aria-label="添加附件"
                   title="添加附件"
                 >
@@ -337,16 +346,21 @@ export function AiChatInput({
               <kbd className="font-sans">Enter</kbd> 发送 · <kbd className="font-sans">Shift+Enter</kbd> 换行
             </p>
           </div>
-          {streaming ? (
+          {streaming || stopping ? (
             <Button
               size="icon"
               variant="outline"
               className="h-8 w-8 shrink-0 rounded-full"
               onClick={onStop}
-              aria-label="停止"
-              title="停止生成"
+              disabled={stopping}
+              aria-label={stopping ? "正在停止" : "停止"}
+              title={stopping ? "正在停止…" : "停止生成"}
             >
-              <Square className="h-3.5 w-3.5 fill-current" />
+              {stopping ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Square className="h-3.5 w-3.5 fill-current" />
+              )}
             </Button>
           ) : (
             <Button

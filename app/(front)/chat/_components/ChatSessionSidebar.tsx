@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MessageSquare, RefreshCw, Search, SquarePen, X } from "lucide-react";
+import { Loader2, MessageSquare, RefreshCw, Search, SquarePen, X } from "lucide-react";
 import { LoadMoreTrigger } from "@/components/LoadMoreTrigger";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -166,12 +166,14 @@ export function ChatSessionSidebar({
                   </div>
                   {grp.items.map((s) => {
                     const active = s.sessionId === activeId;
+                    const generating = Boolean(s.generating);
+                    const label = s.title || "未命名会话";
                     return (
                       <button
                         key={s.sessionId}
                         type="button"
                         onClick={() => onSelect(s.sessionId, s.title)}
-                        title={s.title || "未命名会话"}
+                        title={generating ? `${label}（生成中）` : label}
                         className={cn(
                           "flex items-center gap-2 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
                           active
@@ -179,10 +181,18 @@ export function ChatSessionSidebar({
                             : "text-foreground/85 hover:bg-accent",
                         )}
                       >
-                        <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <span className="min-w-0 flex-1 truncate">
-                          {s.title || "未命名会话"}
-                        </span>
+                        {generating ? (
+                          <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-brand" />
+                        ) : (
+                          <MessageSquare className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">{label}</span>
+                        {generating && (
+                          <span
+                            className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-brand"
+                            aria-label="生成中"
+                          />
+                        )}
                       </button>
                     );
                   })}

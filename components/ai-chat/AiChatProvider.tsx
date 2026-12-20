@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { usePathname } from "next/navigation";
-import { useAiChat } from "@/hooks/useAiChat";
+import { readLastChatSessionId, useAiChat } from "@/hooks/useAiChat";
 import { useAuth } from "@/hooks/useAuth";
 import { useMenuTree } from "@/hooks/useMenuTree";
 import { useMounted } from "@/hooks/useMounted";
@@ -141,32 +141,47 @@ function AiChatAuthedProvider({ children }: { children: ReactNode }) {
     };
   }, [dockActive, effectiveWidth]);
 
-  // 卸载（如退出登录）时中止可能仍在进行的流式请求。
-  const stopRef = useRef(chat.stop);
+  // 卸载（如刷新/退出登录）时仅本地 detach 断开 SSE，严禁调 chat/stop，保证后台任务持续生成。
+  const detachRef = useRef(chat.detach);
   useEffect(() => {
-    stopRef.current = chat.stop;
-  }, [chat.stop]);
+    detachRef.current = chat.detach;
+  }, [chat.detach]);
   useEffect(() => {
     return () => {
-      stopRef.current();
+      detachRef.current();
     };
   }, []);
 
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  const restorePanelSessionIfNeeded = useCallback(() => {
+    if (isChatRoute || chat.sessionId) return;
+    const savedSid = readLastChatSessionId();
+    if (savedSid) {
+      chat.selectSession(savedSid, undefined, { silentOnRestore: true });
+    }
+  }, [isChatRoute, chat]);
+
   const openPanel = useCallback(() => {
     chat.init();
+    restorePanelSessionIfNeeded();
     setOpen(true);
-  }, [chat]);
+  }, [chat, restorePanelSessionIfNeeded]);
 
   const closePanel = useCallback(() => {
     setOpen(false);
   }, []);
 
   const togglePanel = useCallback(() => {
-    setOpen((prev) => {
-      if (!prev) chat.init();
-      return !prev;
-    });
-  }, [chat]);
+    if (!openRef.current) {
+      chat.init();
+      restorePanelSessionIfNeeded();
+    }
+    setOpen((prev) => !prev);
+  }, [chat, restorePanelSessionIfNeeded]);
 
   const setMode = useCallback((next: AiPanelMode) => {
     setModeState(next);

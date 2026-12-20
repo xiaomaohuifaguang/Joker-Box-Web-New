@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MessageSquare, Search, X } from "lucide-react";
+import { Loader2, MessageSquare, Search, X } from "lucide-react";
 import { LoadMoreTrigger } from "@/components/LoadMoreTrigger";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -89,23 +89,37 @@ export function AiChatSessionList({
             </div>
           ) : (
             <>
-              {sessions.map((s) => (
-                <button
-                  key={s.sessionId}
-                  type="button"
-                  onClick={() => onSelect(s.sessionId, s.title)}
-                  className={cn(
-                    "flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent",
-                    s.sessionId === activeId && "bg-brand/15 font-medium hover:bg-brand/20",
-                  )}
-                >
-                  <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground" />
-                  <span className="flex-1 truncate">{s.title || "未命名会话"}</span>
-                  <span className="shrink-0 text-xs text-muted-foreground">
-                    {s.updateTime?.slice(5, 16)}
-                  </span>
-                </button>
-              ))}
+              {sessions.map((s) => {
+                const generating = Boolean(s.generating);
+                return (
+                  <button
+                    key={s.sessionId}
+                    type="button"
+                    onClick={() => onSelect(s.sessionId, s.title)}
+                    className={cn(
+                      "flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-accent",
+                      s.sessionId === activeId && "bg-brand/15 font-medium hover:bg-brand/20",
+                    )}
+                  >
+                    {generating ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
+                    ) : (
+                      <MessageSquare className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    )}
+                    <span className="flex-1 truncate">{s.title || "未命名会话"}</span>
+                    {generating ? (
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-brand">
+                        <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-brand" />
+                        生成中
+                      </span>
+                    ) : (
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {s.updateTime?.slice(5, 16)}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
               <LoadMoreTrigger
                 hasMore={hasMore}
                 loading={loadingMore}
