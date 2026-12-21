@@ -66,16 +66,25 @@ export function OrgUserSelectorControl({
   // 仅在编辑态启用组织树索引，供精准过滤已选人员归属。
   const { index } = useOrgTreeIndex(!disabled && autoClear);
 
+  function handleMetaHydrated(items: UserDisplayItem[]) {
+    for (const item of items) {
+      userMetaRef.current.set(item.id, item);
+    }
+  }
+
   function handleOrgChange(nextOrgIds: number[]) {
     let nextUserIds = userIds;
     if (autoClear && userIds.length > 0) {
       if (nextOrgIds.length === 0) {
         nextUserIds = [];
       } else {
+        const nextOrgSet = new Set(nextOrgIds);
+        const isSuperset = orgIds.every((id) => nextOrgSet.has(id));
         nextUserIds = userIds.filter((uid) => {
           const meta = getUserMeta(uid);
-          const uOrgs = meta?.orgIds;
-          if (!uOrgs || uOrgs.length === 0 || meta?.deleted) return false;
+          if (!meta) return isSuperset;
+          const uOrgs = meta.orgIds;
+          if (!uOrgs || uOrgs.length === 0 || meta.deleted) return false;
           return uOrgs.some((oid) =>
             isOrgInScope(oid, nextOrgIds, includeSubOrg, index.parentMap),
           );
@@ -86,9 +95,7 @@ export function OrgUserSelectorControl({
   }
 
   function handleUserChange(nextUserIds: number[], items: UserDisplayItem[]) {
-    for (const item of items) {
-      userMetaRef.current.set(item.id, item);
-    }
+    handleMetaHydrated(items);
     onChange({ orgIds, userIds: nextUserIds });
   }
 
@@ -116,6 +123,7 @@ export function OrgUserSelectorControl({
         <UserPicker
           value={userIds}
           onChange={handleUserChange}
+          onMetaHydrated={handleMetaHydrated}
           multiple={props.userMultiple === true}
           scopeType="ORG"
           scopeIds={orgIds}

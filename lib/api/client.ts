@@ -16,6 +16,8 @@ export interface ApiErrorOptions {
   httpStatus: number;
   /** 面向用户的错误消息。 */
   message: string;
+  /** 后端错误响应体中的结构化 data（如表单提交校验的 fieldErrors）。 */
+  data?: unknown;
   /** 后端全链路追踪 ID（来自响应头 X-Trace-Id）。 */
   traceId?: string;
   /** 限流建议等待秒数（来自响应头 Retry-After，纯正整数秒）。 */
@@ -33,6 +35,8 @@ export class ApiError extends Error {
   code: number;
   /** HTTP 状态码（网络异常为 0）。 */
   httpStatus: number;
+  /** 后端错误响应体中的结构化 data（可选）。 */
+  data?: unknown;
   /** 响应头 X-Trace-Id。 */
   traceId?: string;
   /** 响应头 Retry-After（秒）。 */
@@ -58,6 +62,7 @@ export class ApiError extends Error {
     this.status = opts.code;
     this.code = opts.code;
     this.httpStatus = opts.httpStatus;
+    this.data = opts.data;
     this.traceId = opts.traceId;
     this.retryAfter = opts.retryAfter;
     this.handled = Boolean(opts.handled);
@@ -256,6 +261,7 @@ export async function parseErrorResponse(
     code,
     httpStatus: res.status,
     message,
+    data: parsed?.data,
     traceId,
     retryAfter,
   });
@@ -398,6 +404,7 @@ async function parseJsonSuccessOrThrow<T>(
         code: body.code,
         httpStatus: res.status,
         message,
+        data: body.data,
         traceId,
         retryAfter,
       }),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { getDynamicFormFieldTypes } from "@/lib/api/dynamicForm";
 import { getToken } from "@/lib/auth";
 import type {
@@ -25,7 +25,7 @@ const TEXT_ACTIONS: DynamicFormLinkageActionType[] = [...BASE_ACTIONS, "SET_PATT
 const OPTION_ACTIONS: DynamicFormLinkageActionType[] = [...BASE_ACTIONS, "OPTION"];
 
 // 内置兜底元数据（与后端 GET /dynamicForm/fieldTypes 契约对齐，接口未返回或离线时兜底）。
-export const FALLBACK_FIELD_DESCRIPTORS: FieldTypeDescriptor[] = [
+const FALLBACK_FIELD_DESCRIPTORS: FieldTypeDescriptor[] = [
   {
     type: "INPUT",
     customType: null,
@@ -348,7 +348,7 @@ let cachedToken: string | null = null;
 let cachedDescriptors: FieldTypeDescriptor[] | null = null;
 let inflight: Promise<FieldTypeDescriptor[]> | null = null;
 
-export async function loadDynamicFormFieldTypes(): Promise<FieldTypeDescriptor[]> {
+async function loadDynamicFormFieldTypes(): Promise<FieldTypeDescriptor[]> {
   const token = getToken() ?? "";
   if (cachedToken === token && cachedDescriptors) return cachedDescriptors;
   if (cachedToken === token && inflight) return inflight;
@@ -379,6 +379,23 @@ export function useDynamicFormFieldTypes(enabled = true): {
     () => hit ?? FALLBACK_FIELD_DESCRIPTORS,
   );
   const [loading, setLoading] = useState<boolean>(() => enabled && hit == null);
+  const fetchKey = `${enabled ? 1 : 0}|${token}`;
+  const [prevKey, setPrevKey] = useState(fetchKey);
+
+  // enabled 由 false -> true 或登录态 token 切换时同步更新 loading 状态。
+  if (prevKey !== fetchKey) {
+    setPrevKey(fetchKey);
+    if (enabled) {
+      if (hit) {
+        setDescriptors(hit);
+        setLoading(false);
+      } else {
+        setLoading(true);
+      }
+    } else {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
     if (!enabled) return;
@@ -393,10 +410,14 @@ export function useDynamicFormFieldTypes(enabled = true): {
     return () => {
       cancelled = true;
     };
-  }, [enabled]);
+  }, [enabled, token]);
 
-  const customDescriptors = descriptors.filter(
-    (d) => d.type === "CUSTOM" && typeof d.customType === "string" && d.customType.length > 0,
+  const customDescriptors = useMemo(
+    () =>
+      descriptors.filter(
+        (d) => d.type === "CUSTOM" && typeof d.customType === "string" && d.customType.length > 0,
+      ),
+    [descriptors],
   );
 
   return { descriptors, customDescriptors, loading };

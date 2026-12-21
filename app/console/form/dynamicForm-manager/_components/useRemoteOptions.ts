@@ -27,7 +27,7 @@ interface RemoteRequest {
   mapping?: DynamicFormOptionMapping;
 }
 
-// 字段当前应发的请求；非 API / 无 url / 依赖有空值 -> null（跳过，回退手动 options）。
+// 字段当前应发的请求；非 API / 无 url / 依赖有空值 -> null（控件显「加载中…」，不回退手动 options）。
 function buildRequest(
   f: DynamicFormField,
   values: Record<string, unknown>,
@@ -35,7 +35,7 @@ function buildRequest(
   const src = f.optionSource;
   if (src?.type !== "API" || !src.url) return null;
   const deps = collectDeps(src.params);
-  if (deps.some((d) => values[d] === undefined || values[d] === "")) return null;
+  if (deps.some((d) => values[d] === undefined || values[d] === null || values[d] === "")) return null;
   const params = substituteParams(src.params, values);
   const method = src.method ?? "POST";
   // key 含替换后的完整参数：依赖值变 -> key 变 -> 重拉。
@@ -86,11 +86,11 @@ export function useRemoteOptions(
   >(new Map());
   // fetched 的 ref 镜像：effect 内同步读（state 读不到本次渲染后的值）。
   const fetchedRef = useRef(fetched);
-  // 加载中集合。
-  const [loadingSet, setLoadingSet] = useState<Set<string>>(new Set());
-  // 失败集合：当前 key 拉取失败/异常（显「数据源异常」）。
-  const [failedSet, setFailedSet] = useState<Set<string>>(new Set());
-  const failedRef = useRef(failedSet);
+  // 加载中映射：fieldId -> 正在拉取的 key（按 key 对齐，切回缓存 key 时立即可用不被旧请求挡住）。
+  const [loadingMap, setLoadingMap] = useState<Map<string, string>>(new Map());
+  // 失败映射：fieldId -> 拉取失败的 key（依赖变更或切回已缓存 key 时自动失效，不会卡死「数据源异常」）。
+  const [failedMap, setFailedMap] = useState<Map<string, string>>(new Map());
+  const failedRef = useRef(failedMap);
   // fieldId -> 进行中的请求 key（防同 key 重发）。
   const inflightRef = useRef<Map<string, string>>(new Map());
   // fieldId -> 最近发起的请求 key（竞态守卫：响应回来时不是最新 key 则丢弃，后发覆盖先发）。
@@ -102,13 +102,23 @@ export function useRemoteOptions(
   const requests = fields.map((f) => buildRequest(f, values));
   // 请求内容签名：签名变才重跑 effect（values/fields 每渲染都是新引用，不能直接做依赖）。
   const signature = JSON.stringify(
-    requests.map((r) => (r ? [r.fieldId, r.key] : null)),
+    fields.map((f, i) => {
+      const r = requests[i];
+      return r ? [r.fieldId, r.key] : [f.fieldId, null];
+    }),
   );
 
   useEffect(() => {
-    for (const req of requests) {
-      if (!req) continue;
+    for (let i = 0; i < fields.length; i++) {
+      const f = fields[i];
+      const req = requests[i];
+      if (!req) {
+        // 依赖被清空或不再是 API 字段 -> 撤销最新 key，阻断在途旧请求落盘。
+        latestKeyRef.current.delete(f.fieldId);
+        continue;
+      }
       if (!isValidUrl(req.url)) {
+        latestKeyRef.current.delete(f.fieldId);
         if (!warnedRef.current.has(req.fieldId)) {
           warnedRef.current.add(req.fieldId);
           toast.error(`远程选项地址非法：${req.url}`);
@@ -120,12 +130,13 @@ export function useRemoteOptions(
       if (fetchedRef.current.get(req.fieldId)?.key === req.key) continue;
       if (inflightRef.current.get(req.fieldId) === req.key) continue;
       inflightRef.current.set(req.fieldId, req.key);
-      // setState 放 .then 回调里（react-hooks/set-state-in-effect 仅允许异步回调中 setState）。
+      // setState 放微任务回调里（react-hooks/set-state-in-effect 仅允许异步回调中 setState）。
       Promise.resolve().then(() => {
-        setLoadingSet((prev) => {
-          if (prev.has(req.fieldId)) return prev;
-          const next = new Set(prev);
-          next.add(req.fieldId);
+        if (latestKeyRef.current.get(req.fieldId) !== req.key) return;
+        setLoadingMap((prev) => {
+          if (prev.get(req.fieldId) === req.key) return prev;
+          const next = new Map(prev);
+          next.set(req.fieldId, req.key);
           return next;
         });
       });
@@ -140,22 +151,23 @@ export function useRemoteOptions(
           const options = mapOptions(res.data, req.mapping);
           fetchedRef.current.set(req.fieldId, { key: req.key, options });
           setFetched(new Map(fetchedRef.current));
-          // 成功即清除该字段的失败标记。
-          failedRef.current.delete(req.fieldId);
-          setFailedSet(new Set(failedRef.current));
+          if (failedRef.current.has(req.fieldId)) {
+            failedRef.current.delete(req.fieldId);
+            setFailedMap(new Map(failedRef.current));
+          }
         })
         .catch(() => {
           if (latestKeyRef.current.get(req.fieldId) !== req.key) return;
-          // 失败/异常：标记 failed（控件显「数据源异常」），不回退手动 options。
-          failedRef.current.add(req.fieldId);
-          setFailedSet(new Set(failedRef.current));
+          // 失败/异常：按当前 key 标记 failed（控件显「数据源异常」），不回退手动 options。
+          failedRef.current.set(req.fieldId, req.key);
+          setFailedMap(new Map(failedRef.current));
         })
         .finally(() => {
           if (inflightRef.current.get(req.fieldId) !== req.key) return;
           inflightRef.current.delete(req.fieldId);
-          setLoadingSet((prev) => {
-            if (!prev.has(req.fieldId)) return prev;
-            const next = new Set(prev);
+          setLoadingMap((prev) => {
+            if (prev.get(req.fieldId) !== req.key) return prev;
+            const next = new Map(prev);
             next.delete(req.fieldId);
             return next;
           });
@@ -177,13 +189,14 @@ export function useRemoteOptions(
     return entry && entry.key === key ? entry.options : undefined;
   }
 
-  // API 字段的远程状态：error=失败 / ready=已成功 / loading=其余（加载中/依赖未填/地址非法）。
+  // API 字段的远程状态：ready=当前 key 已成功 / loading=当前 key 加载中或依赖未填 / error=当前 key 拉取失败。
   function statusOf(fieldId: string): RemoteStatus {
-    if (failedSet.has(fieldId)) return "error";
-    if (loadingSet.has(fieldId)) return "loading";
     const key = keyByFieldId.get(fieldId);
+    if (!key) return "loading";
     const entry = fetched.get(fieldId);
-    if (key && entry && entry.key === key) return "ready";
+    if (entry && entry.key === key) return "ready";
+    if (loadingMap.get(fieldId) === key) return "loading";
+    if (failedMap.get(fieldId) === key) return "error";
     return "loading";
   }
 

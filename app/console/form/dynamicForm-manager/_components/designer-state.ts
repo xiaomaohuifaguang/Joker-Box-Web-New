@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { randomId } from "@/lib/utils";
 import type {
   DynamicForm,
@@ -49,20 +49,24 @@ export function stateFromForm(form: DynamicForm): DesignerState {
   };
 }
 
-// 转保存 payload（去掉 clientId）。
+function reindexFields(fields: DynamicFormField[]): DynamicFormField[] {
+  return fields.map((f, i) => (f.sort === i ? f : { ...f, sort: i }));
+}
+
+// 转保存 payload（去掉 clientId，重排字段与分组 sort 保证顺序一致）。
 export function toPayload(s: DesignerState, id?: string): DynamicFormSavePayload {
   return {
     id,
     name: s.name.trim(),
     description: s.description.trim() || undefined,
-    fields: s.fields.map(stripClient),
-    groups: s.groups.map((g) => ({
+    fields: s.fields.map((f, i) => stripClient({ ...f, sort: i })),
+    groups: s.groups.map((g, gi) => ({
       id: g.id,
       name: g.name,
       description: g.description,
-      sort: g.sort,
+      sort: gi,
       collapsed: g.collapsed ?? "0",
-      fields: g.fields.map(stripClient),
+      fields: g.fields.map((f, fi) => stripClient({ ...f, sort: fi })),
     })),
     linkageRules: s.linkageRules,
   };
@@ -82,7 +86,7 @@ function stripClient(f: DynamicFormField): DynamicFormField {
 }
 
 // 字段位置索引：fieldId -> 所在容器（UNGROUPED_ID 或 group clientId/id）。
-export function locateField(
+function locateField(
   s: DesignerState,
   fieldId: string,
 ): { containerId: string; index: number } | null {
@@ -127,25 +131,28 @@ function collectOptionValues(list: DynamicFormOption[], into: Set<string>): Set<
 }
 
 // 选项变更后同步所有引用该字段的规则（清理失效 value + OPTION 树对齐）。
-// - 作为触发字段：条件值引用已删 value -> 剔除该条件。
+// - 作为触发字段：条件值引用已删 value -> 剔除该条件；原非空条件树被裁空则整条移除（防退化为恒为 true）。
 // - 作为目标字段：VALUE 的值失效 -> 清 undefined；OPTION 树以最新 options 为骨架对齐（label 同步/新增默认可见/删失效）。
 function syncRulesOnOptionsChange(
   rules: DynamicFormLinkageRule[],
   fieldId: string,
   freshOptions: DynamicFormOption[],
+  isCascaderPath: boolean,
 ): DynamicFormLinkageRule[] {
   const valid = collectOptionValues(freshOptions, new Set());
-  return rules.map((rule) => {
-    let next = rule;
-    // 触发条件引用该字段。
-    next = {
-      ...next,
-      conditionTree: pruneConditionTree(next.conditionTree ?? [], fieldId, valid),
-    };
+  const out: DynamicFormLinkageRule[] = [];
+  for (const rule of rules) {
+    const prevTree = rule.conditionTree ?? [];
+    const nextTree = pruneConditionTree(prevTree, fieldId, valid);
+    if (prevTree.length > 0 && nextTree.length === 0) continue;
+    let next: DynamicFormLinkageRule = { ...rule, conditionTree: nextTree };
     // 目标为该字段：VALUE / OPTION 适配。
     if (next.targetFieldId === fieldId) {
       if (next.actionType === "VALUE" && next.actionValue !== undefined) {
-        next = { ...next, actionValue: filterValueByOptions(next.actionValue, valid) };
+        next = {
+          ...next,
+          actionValue: filterValueByOptions(next.actionValue, valid, isCascaderPath),
+        };
       } else if (next.actionType === "OPTION" && Array.isArray(next.actionValue)) {
         next = {
           ...next,
@@ -153,8 +160,9 @@ function syncRulesOnOptionsChange(
         };
       }
     }
-    return next;
-  });
+    out.push(next);
+  }
+  return out;
 }
 
 // 设计器状态操作 hook：字段/分组的增删改 + 跨容器移动。
@@ -162,12 +170,6 @@ export function useDesignerState(initial?: DynamicForm) {
   const [state, setState] = useState<DesignerState>(() =>
     initial ? stateFromForm(initial) : emptyState(),
   );
-  // state 的 ref 镜像：updateField 需在 setState 外读最新 prev 字段（检测数据源变化 + toast）。
-  // effect 同步（render 期写 ref 会被 react-hooks/refs 禁止）；事件回调里读 = 最近一次提交的 state。
-  const stateRef = useRef(state);
-  useEffect(() => {
-    stateRef.current = state;
-  }, [state]);
 
   // 一次性初始化/重置整个状态（编辑回显用）。
   const reset = useCallback((next: DesignerState) => setState(next), []);
@@ -185,18 +187,19 @@ export function useDesignerState(initial?: DynamicForm) {
     [],
   );
 
-  // 写回某容器的字段数组。
+  // 写回某容器的字段数组（同步重排 sort）。
   const writeContainer = useCallback(
     (
       s: DesignerState,
       containerId: string,
       fields: DynamicFormField[],
     ): DesignerState => {
-      if (containerId === UNGROUPED_ID) return { ...s, fields };
+      const sorted = reindexFields(fields);
+      if (containerId === UNGROUPED_ID) return { ...s, fields: sorted };
       return {
         ...s,
         groups: s.groups.map((g) =>
-          groupKey(g) === containerId ? { ...g, fields } : g,
+          groupKey(g) === containerId ? { ...g, fields: sorted } : g,
         ),
       };
     },
@@ -214,28 +217,18 @@ export function useDesignerState(initial?: DynamicForm) {
     [getContainer, writeContainer],
   );
 
-  // 更新字段属性。
-  // - patch 含 options（手动选项编辑）：syncRulesOnOptionsChange 精准同步（清理失效 value + OPTION 树对齐）。
-  // - patch 的 optionSource 实质变化（手动<->远程切换 / 远程 url/method/params/mapping 改）：
-  //   选项 value 集合可能变了 -> 清空所有涉及该字段的联动规则。
-  //   清规则由 UI（OptionsDialog 二级确认）触发：用户确认后才调 updateField，故此处不 toast。
-  //   SHOW/HIDE 等不涉 value 的规则也会被清（一致性代价）。
+  // 更新字段属性（在 setState 函数式更新内原子计算 optionSource 变化，避免 ref 竞态）。
   const updateField = useCallback(
     (fieldId: string, patch: Partial<DynamicFormField>) => {
-      const s0 = stateRef.current;
-      const loc0 = locateField(s0, fieldId);
-      const prev = loc0
-        ? getContainer(s0, loc0.containerId).find((f) => f.fieldId === fieldId)
-        : undefined;
-      const osChanged =
-        "optionSource" in patch &&
-        JSON.stringify(patch.optionSource) !== JSON.stringify(prev?.optionSource);
-      const shouldClear =
-        osChanged &&
-        s0.linkageRules.some((r) => ruleReferencesField(r, fieldId));
       setState((s) => {
         const loc = locateField(s, fieldId);
         if (!loc) return s;
+        const prev = getContainer(s, loc.containerId)[loc.index];
+        const osChanged =
+          "optionSource" in patch &&
+          JSON.stringify(patch.optionSource) !== JSON.stringify(prev?.optionSource);
+        const shouldClear =
+          osChanged && s.linkageRules.some((r) => ruleReferencesField(r, fieldId));
         const arr = getContainer(s, loc.containerId).map((f) =>
           f.fieldId === fieldId ? { ...f, ...patch } : f,
         );
@@ -251,7 +244,12 @@ export function useDesignerState(initial?: DynamicForm) {
         if (patch.options) {
           return {
             ...next,
-            linkageRules: syncRulesOnOptionsChange(s.linkageRules, fieldId, patch.options),
+            linkageRules: syncRulesOnOptionsChange(
+              s.linkageRules,
+              fieldId,
+              patch.options,
+              prev?.type === "CASCADER",
+            ),
           };
         }
         return next;
@@ -290,13 +288,14 @@ export function useDesignerState(initial?: DynamicForm) {
         const field = getContainer(s, loc.containerId)[loc.index];
         if (!field) return s;
 
-        // 同容器：移除后插入（注意索引偏移）。
+        // 同容器：toIndex 是目标槽位索引（如 arrayMove），移除后直接插入 toIndex。
         if (loc.containerId === toContainerId) {
+          const targetIdx = Math.max(0, Math.min(getContainer(s, loc.containerId).length - 1, toIndex));
+          if (targetIdx === loc.index) return s;
           const arr = getContainer(s, loc.containerId).filter(
             (f) => f.fieldId !== fieldId,
           );
-          const idx = toIndex > loc.index ? toIndex - 1 : toIndex;
-          arr.splice(Math.max(0, Math.min(arr.length, idx)), 0, field);
+          arr.splice(targetIdx, 0, field);
           return writeContainer(s, loc.containerId, arr);
         }
         // 跨容器。
@@ -345,11 +344,13 @@ export function useDesignerState(initial?: DynamicForm) {
     setState((s) => {
       const g = s.groups.find((x) => groupKey(x) === key);
       if (!g) return s;
-      // 组内字段回收到未分组，避免丢字段。
+      // 组内字段回收到未分组并重排 sort，避免丢字段或顺序错乱。
       return {
         ...s,
-        fields: [...s.fields, ...g.fields],
-        groups: s.groups.filter((x) => groupKey(x) !== key),
+        fields: reindexFields([...s.fields, ...g.fields]),
+        groups: s.groups
+          .filter((x) => groupKey(x) !== key)
+          .map((x, i) => ({ ...x, sort: i })),
       };
     });
   }, []);
@@ -386,17 +387,13 @@ export function useDesignerState(initial?: DynamicForm) {
 
   const moveRule = useCallback((from: number, to: number) => {
     setState((s) => {
+      if (from < 0 || from >= s.linkageRules.length) return s;
       const arr = [...s.linkageRules];
       const [r] = arr.splice(from, 1);
       arr.splice(Math.max(0, Math.min(arr.length, to)), 0, r);
       return { ...s, linkageRules: arr.map((x, i) => ({ ...x, sortOrder: i })) };
     });
   }, []);
-
-  const allGroupNames = useMemo(
-    () => state.groups.map((g) => g.name),
-    [state.groups],
-  );
 
   return {
     state,
@@ -414,7 +411,6 @@ export function useDesignerState(initial?: DynamicForm) {
     updateRule,
     removeRule,
     moveRule,
-    allGroupNames,
   };
 }
 

@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { DynamicFormField } from "@/types";
 
 // 自定义组件渲染场景：
@@ -39,6 +38,4 @@ export interface CustomFieldMeta {
   defaultValue: () => unknown;
   /** 清空提交（如流程 collectAllData）时发给后端的规范空值结构 */
   emptyValue: (field: DynamicFormField) => unknown;
-  Control: (props: CustomFieldControlProps) => ReactNode;
-  ConfigPanel: (props: CustomFieldConfigProps) => ReactNode;
 }

@@ -14,7 +14,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { DynamicFormFieldTemplate } from "@/types";
+import type { DynamicFormFieldTemplate, FieldTypeDescriptor } from "@/types";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import { useDynamicFormFieldTemplatePage } from "@/hooks/useDynamicFormFieldTemplatePage";
 import { parseFieldTemplate } from "@/app/console/form/fieldTemplate";
 import { getFieldTypeLabel } from "./fields/registry";
@@ -22,9 +23,12 @@ import { getFieldTypeLabel } from "./fields/registry";
 const PAGE_SIZE = 10;
 
 // 取模板的字段类型 label；fieldTemplate JSON 损坏/类型未知 -> null（该行禁选）。
-function typeLabel(tpl: DynamicFormFieldTemplate): string | null {
+function typeLabel(
+  tpl: DynamicFormFieldTemplate,
+  descriptors: FieldTypeDescriptor[],
+): string | null {
   const f = parseFieldTemplate(tpl.fieldTemplate);
-  return f ? getFieldTypeLabel(f) : null;
+  return f ? getFieldTypeLabel(f, descriptors) : null;
 }
 
 // 模板选择弹窗：搜索 + 分页 + 单选，确定后 onPick。数据损坏的模板禁选。
@@ -37,12 +41,14 @@ export function TemplatePickerDialog({
   onOpenChange: (open: boolean) => void;
   onPick: (tpl: DynamicFormFieldTemplate) => void;
 }) {
+  const { descriptors } = useDynamicFormFieldTypes(open);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [current, setCurrent] = useState(1);
+  const [openSeq, setOpenSeq] = useState(0);
   const [selected, setSelected] = useState<DynamicFormFieldTemplate | null>(null);
 
-  // 打开时重置搜索/页码/选中（render 期 prev-state 模式，避免 effect 内同步 setState）。
+  // 打开时重置搜索/页码/选中并递增 openSeq 刷新最新模板列表（render 期 prev-state 模式，避免 effect 内同步 setState）。
   const [prevOpen, setPrevOpen] = useState(false);
   if (prevOpen !== open) {
     setPrevOpen(open);
@@ -51,22 +57,25 @@ export function TemplatePickerDialog({
       setSearch("");
       setCurrent(1);
       setSelected(null);
+      setOpenSeq((k) => k + 1);
     }
   }
 
   useEffect(() => {
+    if (searchInput === search) return;
     const t = setTimeout(() => {
       setSearch(searchInput);
       setCurrent(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   const { page, loading } = useDynamicFormFieldTemplatePage({
     search,
     current,
     size: PAGE_SIZE,
-    refreshKey: 0,
+    refreshKey: openSeq,
+    enabled: open,
   });
 
   const records = page?.records ?? [];
@@ -101,7 +110,7 @@ export function TemplatePickerDialog({
             </div>
           ) : (
             records.map((tpl) => {
-              const label = typeLabel(tpl);
+              const label = typeLabel(tpl, descriptors);
               const active = selected?.id === tpl.id;
               return (
                 <button

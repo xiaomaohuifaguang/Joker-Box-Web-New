@@ -23,10 +23,12 @@ export function InstanceDetailView({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // instanceId 变化时回到加载态（render 期内条件 setState；effect 内只在异步回调 setState）。
+  // instanceId 变化时回到加载态并清旧表单头与值（render 期内条件 setState；effect 内只在异步回调 setState）。
   const [prevId, setPrevId] = useState(instanceId);
   if (prevId !== instanceId) {
     setPrevId(instanceId);
+    setForm(null);
+    setValues({});
     setLoading(true);
     setError(null);
   }

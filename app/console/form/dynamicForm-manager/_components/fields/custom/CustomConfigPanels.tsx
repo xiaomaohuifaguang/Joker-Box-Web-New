@@ -21,6 +21,7 @@ import type {
   SelectOption,
   UserSelectorProps,
 } from "@/types";
+import { useDismissOnOutside } from "../useDismissOnOutside";
 import { OrgPicker } from "./OrgPicker";
 import { OrgSelectorControl, toNumberArray } from "./OrgSelectorControl";
 import { UserSelectorControl } from "./UserSelectorControl";
@@ -30,7 +31,7 @@ import {
 } from "./OrgUserSelectorControl";
 import type { CustomFieldConfigProps } from "./types";
 
-function CfgField({ label, children }: { label: string; children: React.ReactNode }) {
+export function CfgField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
       <Label className="text-xs text-muted-foreground">{label}</Label>
@@ -39,7 +40,7 @@ function CfgField({ label, children }: { label: string; children: React.ReactNod
   );
 }
 
-function parseNullableInt(v: string): number | null {
+export function parseNullableInt(v: string): number | null {
   if (v.trim() === "") return null;
   const n = Number(v);
   return Number.isInteger(n) ? n : null;
@@ -53,10 +54,20 @@ function RootOrgConfig({
   value: number | "CURRENT_USER_ORG" | undefined;
   onChange: (next: number | "CURRENT_USER_ORG") => void;
 }) {
+  // 允许用户切到「指定根部门」后再选具体部门（此时 value 暂为 -1，不能立刻弹回 ALL）。
+  const [pickingSpecified, setPickingSpecified] = useState(false);
+  const [prevValue, setPrevValue] = useState(value);
+  if (prevValue !== value) {
+    setPrevValue(value);
+    if (value === "CURRENT_USER_ORG" || (typeof value === "number" && value !== -1)) {
+      setPickingSpecified(false);
+    }
+  }
+
   const mode =
     value === "CURRENT_USER_ORG"
       ? "CURRENT_USER_ORG"
-      : typeof value === "number" && value !== -1
+      : (typeof value === "number" && value !== -1) || pickingSpecified
         ? "SPECIFIED"
         : "ALL";
 
@@ -65,9 +76,18 @@ function RootOrgConfig({
       <Select
         value={mode}
         onValueChange={(m) => {
-          if (m === "ALL") onChange(-1);
-          else if (m === "CURRENT_USER_ORG") onChange("CURRENT_USER_ORG");
-          else onChange(typeof value === "number" && value !== -1 ? value : -1);
+          if (m === "ALL") {
+            setPickingSpecified(false);
+            onChange(-1);
+          } else if (m === "CURRENT_USER_ORG") {
+            setPickingSpecified(false);
+            onChange("CURRENT_USER_ORG");
+          } else {
+            setPickingSpecified(true);
+            if (typeof value !== "number" || value === -1) {
+              onChange(-1);
+            }
+          }
         }}
       >
         <SelectTrigger className="h-8">
@@ -82,7 +102,14 @@ function RootOrgConfig({
       {mode === "SPECIFIED" && (
         <OrgPicker
           value={typeof value === "number" && value !== -1 ? [value] : []}
-          onChange={(ids) => onChange(ids[0] ?? -1)}
+          onChange={(ids) => {
+            if (ids[0] != null) {
+              onChange(ids[0]);
+            } else {
+              setPickingSpecified(true);
+              onChange(-1);
+            }
+          }}
           multiple={false}
           checkStrictly
           rootOrgId={-1}
@@ -119,14 +146,7 @@ function RoleIdsPicker({
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    return () => document.removeEventListener("pointerdown", onPointer);
-  }, [open]);
+  useDismissOnOutside(open, ref, () => setOpen(false));
 
   const nameMap = useMemo(() => {
     const m: Record<number, string> = {};

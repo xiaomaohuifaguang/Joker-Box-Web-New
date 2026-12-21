@@ -6,12 +6,15 @@ import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { selectorInitByIds, selectorUserByScope } from "@/lib/api/user";
 import type { UserDisplayItem } from "@/types";
+import { useDismissOnOutside } from "../useDismissOnOutside";
 
 const DEFAULT_LIMIT = 50;
 
-export interface UserPickerProps {
+interface UserPickerProps {
   value: number[];
   onChange: (ids: number[], items: UserDisplayItem[]) => void;
+  /** 内部异步水合人员元数据后回传给父级（如 OrgUserSelectorControl 精准过滤归属） */
+  onMetaHydrated?: (items: UserDisplayItem[]) => void;
   multiple?: boolean;
   /** 候选范围：ALL / ORG / ROLE / CURRENT_USER_ORG */
   scopeType?: "ALL" | "ORG" | "ROLE" | "CURRENT_USER_ORG";
@@ -35,6 +38,7 @@ export interface UserPickerProps {
 export function UserPicker({
   value,
   onChange,
+  onMetaHydrated,
   multiple = false,
   scopeType = "ALL",
   scopeIds = [],
@@ -67,6 +71,11 @@ export function UserPicker({
   );
   const missingKey = missingIds.join(",");
 
+  const onMetaHydratedRef = useRef(onMetaHydrated);
+  useEffect(() => {
+    onMetaHydratedRef.current = onMetaHydrated;
+  });
+
   // 未被 prop displayValue 覆盖的已选 ID，按需调 POST /user/selectorInitByIds 回显。
   useEffect(() => {
     if (!missingKey) return;
@@ -81,6 +90,7 @@ export function UserPicker({
           for (const u of list) next[u.id] = u;
           return next;
         });
+        if (list.length > 0) onMetaHydratedRef.current?.(list);
       })
       .catch(() => {});
     return () => {
@@ -97,17 +107,16 @@ export function UserPicker({
   const isDisabled = disabled || Boolean(blockedHint);
 
   // 搜索或打开下拉时，防抖拉取候选人员（POST /user/selectorByScope）。
-  const querySig = `${open ? 1 : 0}|${effectiveScopeType}|${scopeIdsKey}|${includeSubOrg ? 1 : 0}|${search}`;
+  const canQuery = open && !isDisabled && !scopeEmpty;
+  const querySig = `${canQuery ? 1 : 0}|${effectiveScopeType}|${scopeIdsKey}|${includeSubOrg ? 1 : 0}|${search}`;
   const [prevSig, setPrevSig] = useState(querySig);
   if (prevSig !== querySig) {
     setPrevSig(querySig);
-    if (open && !isDisabled && !scopeEmpty) {
-      setLoading(true);
-    }
+    setLoading(canQuery);
   }
 
   useEffect(() => {
-    if (!open || isDisabled || scopeEmpty) return;
+    if (!canQuery) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       const parsedScopeIds = scopeIdsKey
@@ -131,6 +140,7 @@ export function UserPicker({
             for (const u of list) next[u.id] = u;
             return next;
           });
+          if (list.length > 0) onMetaHydratedRef.current?.(list);
         })
         .catch(() => {
           if (!cancelled) setOptions([]);
@@ -143,24 +153,9 @@ export function UserPicker({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [open, isDisabled, scopeEmpty, effectiveScopeType, scopeIdsKey, includeSubOrg, search]);
+  }, [canQuery, effectiveScopeType, scopeIdsKey, includeSubOrg, search]);
 
-  // 点击外部或按 Escape 收起面板。
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismissOnOutside(open, rootRef, () => setOpen(false));
 
   const selectedSet = useMemo(() => new Set(value), [value]);
 
@@ -249,7 +244,7 @@ export function UserPicker({
                       {orgText}
                     </span>
                   )}
-                  {!disabled && (
+                  {!isDisabled && (
                     <button
                       type="button"
                       aria-label={`移除 ${name}`}

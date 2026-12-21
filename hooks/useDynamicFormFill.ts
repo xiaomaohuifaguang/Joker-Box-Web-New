@@ -2,10 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getDynamicFormInfo, submitDynamicForm } from "@/lib/api/dynamicForm";
+import { type ApiError, notifyApiError } from "@/lib/api";
+import {
+  extractDynamicFormFieldErrors,
+  getDynamicFormInfo,
+  submitDynamicForm,
+} from "@/lib/api/dynamicForm";
 import type { DynamicForm } from "@/types";
 
-export type FillStatus = "loading" | "error" | "filling" | "submitting" | "submitted";
+type FillStatus = "loading" | "error" | "filling" | "submitting" | "submitted";
 
 // 前台动态表单填写页数据：按 formId+version 拉 info，管 values/errors/submit/refill。
 // 渲染/联动/校验/收集在 DynamicFormRenderer；本 hook 只持状态与提交。
@@ -22,6 +27,8 @@ export function useDynamicFormFill(formId: string | null, version: string | null
   // version 可省略（后端对已发布表单默认取最新线上版本）。
   const start = useCallback(() => {
     if (!formId) {
+      // 递增序号，阻断上一 formId 在途请求回来覆盖错误态。
+      loadSeq.current += 1;
       setStatus("error");
       setLoadError("缺少参数 formId");
       setForm(null);
@@ -76,17 +83,20 @@ export function useDynamicFormFill(formId: string | null, version: string | null
     });
   }, []);
 
-  // validate/collect 由页面从渲染器 handle 传入；校验失败抛错并置 errors。
+  // validate/collect/scrollToFirstError 由页面从渲染器 handle 传入；
+  // 本地校验与后端结构化 fieldErrors 共用同一套字段错误态、聚焦滚动与单条汇总提示。
   const submit = useCallback(
     async (
       validate: () => Record<string, string>,
       collect: () => Record<string, unknown>,
+      scrollToFirstError?: (fieldErrors: Record<string, string>) => void,
     ) => {
       if (!formId) return;
       const nextErrors = validate();
       setErrors(nextErrors);
       const count = Object.keys(nextErrors).length;
       if (count > 0) {
+        scrollToFirstError?.(nextErrors);
         toast.error(`${count} 个字段校验未通过`);
         return;
       }
@@ -100,7 +110,14 @@ export function useDynamicFormFill(formId: string | null, version: string | null
         setStatus("submitted");
       } catch (e) {
         setStatus("filling");
-        toast.error(e instanceof Error ? e.message : "提交失败");
+        const fieldErrors = extractDynamicFormFieldErrors(e);
+        if (fieldErrors) {
+          setErrors(fieldErrors);
+          scrollToFirstError?.(fieldErrors);
+          toast.error((e as ApiError).message || "表单校验未通过");
+          return;
+        }
+        notifyApiError(e, "提交失败");
       }
     },
     [formId, version, form],

@@ -114,6 +114,21 @@ function TextControl({ value, onChange, disabled, field }: FieldControlProps) {
   );
 }
 
+// 按本地时区解析 YYYY-MM-DD[ HH:mm[:ss]]，避免 new Date("YYYY-MM-DD") 按 UTC 解析在负时区偏 1 天。
+export function parseLocalDate(str: string): Date | undefined {
+  if (!str) return undefined;
+  const [datePart, timePart] = str.split(/[ T]/);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(datePart);
+  if (!m) return undefined;
+  const y = Number(m[1]);
+  const mo = Number(m[2]) - 1;
+  const d = Number(m[3]);
+  if (!timePart) return new Date(y, mo, d);
+  const tm = /^(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(timePart);
+  if (!tm) return new Date(y, mo, d);
+  return new Date(y, mo, d, Number(tm[1]), Number(tm[2]), tm[3] ? Number(tm[3]) : 0);
+}
+
 function TextareaControl({ value, onChange, disabled, field }: FieldControlProps) {
   return (
     <Textarea
@@ -121,7 +136,6 @@ function TextareaControl({ value, onChange, disabled, field }: FieldControlProps
       onChange={(e) => onChange(e.target.value)}
       placeholder={field.placeholder}
       disabled={disabled}
-      rows={3}
       maxLength={field.maxLength}
     />
   );
@@ -199,7 +213,7 @@ function renderOptions(field: DynamicFormField): DynamicFormOption[] {
 // 数据源状态占位（API 远程选项）：预览注入 props.__sourceError/__sourceLoading。
 // 返回 null=正常渲染选项；否则返回「数据源异常/加载中」的占位节点。仅 props 显式为 true 才生效，
 // 联动编辑器（showAllOptions）构造的临时字段不带这些 props -> 天然走正常分支、不受影响。
-export function sourceStatusNode(field: DynamicFormField): ReactNode | null {
+function sourceStatusNode(field: DynamicFormField): ReactNode | null {
   if (field.props?.__sourceError === true) {
     return <p className="text-xs text-muted-foreground">数据源异常</p>;
   }
@@ -211,7 +225,6 @@ export function sourceStatusNode(field: DynamicFormField): ReactNode | null {
 
 function SelectControl({ value, onChange, disabled, field }: FieldControlProps) {
   const str = toStr(value);
-  const clearable = !disabled && str !== "";
   // 数据源异常：占位禁用（去兜底后远程失败即不可选）。
   if (field.props?.__sourceError === true) {
     return (
@@ -221,6 +234,9 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
     );
   }
   const loading = field.props?.__sourceLoading === true;
+  const clearable = !disabled && !loading && str !== "";
+  // 过滤空值选项，避免编辑选项临时清空 value 时触发 Radix SelectItem 报错。
+  const opts = renderOptions(field).filter((o) => o.value !== "");
   return (
     <Clearable show={clearable} onClear={() => onChange(undefined)}>
       <Select value={str} onValueChange={onChange} disabled={disabled || loading}>
@@ -231,13 +247,13 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
         </SelectTrigger>
         {/* position=popper：锚定触发器正下方。默认 item-aligned 在仅禁用占位项（空选项）时对齐计算会跑飞到页面左上角。 */}
         <SelectContent position="popper">
-          {renderOptions(field).length === 0 ? (
+          {opts.length === 0 ? (
             // 禁用 SelectItem 当占位（裸 <p> 会被 Radix 当 item 定位跑偏）。
             <SelectItem value="__empty__" disabled>
               暂无可用选项
             </SelectItem>
           ) : (
-            renderOptions(field).map((o) => (
+            opts.map((o) => (
               <SelectItem key={o.value} value={o.value}>
                 {o.label}
               </SelectItem>
@@ -309,7 +325,7 @@ function CheckboxControl({ value, onChange, disabled, field }: FieldControlProps
 function DateControl({ value, onChange, disabled, field }: FieldControlProps) {
   const withTime = field.type === "DATETIME";
   const str = toStr(value);
-  const date = str ? new Date(str.replace(" ", "T")) : undefined;
+  const date = parseLocalDate(str);
   const [open, setOpen] = useState(false);
   return (
     <Clearable show={!disabled && str !== ""} onClear={() => onChange(undefined)}>
@@ -345,7 +361,8 @@ function DateControl({ value, onChange, disabled, field }: FieldControlProps) {
               value={str.includes(" ") ? str.split(" ")[1] : ""}
               onChange={(e) => {
                 const base = str ? str.split(" ")[0] : format(new Date(), "yyyy-MM-dd");
-                onChange(`${base} ${e.target.value}`);
+                const time = e.target.value || "00:00";
+                onChange(`${base} ${time}`);
               }}
               className="bg-background text-foreground dark:[color-scheme:dark]"
             />
@@ -384,7 +401,7 @@ function CustomControl(props: FieldControlProps) {
 
 // ---- 注册表 ----
 
-export type FieldMeta = {
+type FieldMeta = {
   type: DynamicFormFieldType;
   label: string;
   group: "基础" | "选择" | "日期时间" | "高级" | "自定义";
@@ -505,9 +522,8 @@ export const FIELD_REGISTRY: Record<DynamicFormFieldType, FieldMeta> = {
     type: "TIME",
     label: "时间",
     group: "日期时间",
-    defaults: () => ({ placeholder: "选择时间" }),
+    defaults: () => ({}),
     Control: TimeControl,
-    hasPlaceholder: true,
   },
   DATETIME: {
     type: "DATETIME",
@@ -567,6 +583,39 @@ export const FIELD_REGISTRY: Record<DynamicFormFieldType, FieldMeta> = {
 
 export const FIELD_GROUPS: FieldMeta["group"][] = ["基础", "选择", "日期时间", "高级"];
 
+// 按关键字过滤基础字段组与自定义组件列表（供设计器字段库与模板弹窗共用）。
+export function filterFieldPalette(
+  customDescriptors: FieldTypeDescriptor[],
+  search: string,
+): {
+  basicGroups: { group: FieldMeta["group"]; items: FieldMeta[] }[];
+  customItems: FieldTypeDescriptor[];
+} {
+  const kw = search.trim().toLowerCase();
+  const basicGroups = FIELD_GROUPS.map((group) => {
+    const items = Object.values(FIELD_REGISTRY).filter((m) => {
+      if (m.group !== group) return false;
+      if (!kw) return true;
+      return (
+        m.label.toLowerCase().includes(kw) ||
+        m.type.toLowerCase().includes(kw) ||
+        group.toLowerCase().includes(kw)
+      );
+    });
+    return { group, items };
+  }).filter((g) => g.items.length > 0);
+
+  const customItems = kw
+    ? customDescriptors.filter((d) => {
+        const ct = (d.customType ?? "").toLowerCase();
+        const label = (d.label ?? "").toLowerCase();
+        return label.includes(kw) || ct.includes(kw) || "自定义".includes(kw);
+      })
+    : customDescriptors;
+
+  return { basicGroups, customItems };
+}
+
 // 获取字段类型展示名称（CUSTOM 字段优先显示后端 descriptor.label 或本地注册表 label）。
 export function getFieldTypeLabel(
   field: Pick<DynamicFormField, "type" | "customType">,
@@ -594,5 +643,3 @@ export function createField(type: DynamicFormFieldType, sort: number): DynamicFo
     ...meta.defaults(),
   };
 }
-
-export type { DynamicFormOption };

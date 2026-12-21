@@ -79,12 +79,13 @@ export function FormListPanel({
 
   // 搜索防抖。
   useEffect(() => {
+    if (searchInput === search) return;
     const t = setTimeout(() => {
       setSearch(searchInput);
       setCurrent(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   async function confirmDelete() {
     if (!deleting?.id) return;

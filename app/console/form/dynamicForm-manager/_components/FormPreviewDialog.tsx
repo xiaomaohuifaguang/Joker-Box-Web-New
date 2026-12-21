@@ -103,17 +103,34 @@ export function FormPreviewDialog({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [dataOpen, setDataOpen] = useState(false);
   const [dataJson, setDataJson] = useState("");
+  const [prevOpen, setPrevOpen] = useState(open);
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
-  const hasDynamicOrgDefault = useMemo(() => {
-    const all = [...state.fields, ...state.groups.flatMap((g) => g.fields)];
-    return all.some(
-      (f) =>
-        f.type === "CUSTOM" &&
-        (f.props?.defaultValueMode === "CURRENT_USER_ORG" ||
-          f.props?.defaultValueMode === "CURRENT_USER_AND_ORG"),
-    );
-  }, [state.fields, state.groups]);
+  // 每次重新打开预览时重置临时填报态，避免残留上次的填写值与错误红字。
+  if (prevOpen !== open) {
+    setPrevOpen(open);
+    if (open) {
+      setValues({});
+      setErrors({});
+      setDataOpen(false);
+    }
+  }
+
+  const allFields = useMemo(
+    () => [...state.fields, ...state.groups.flatMap((g) => g.fields)],
+    [state.fields, state.groups],
+  );
+
+  const hasDynamicOrgDefault = useMemo(
+    () =>
+      allFields.some(
+        (f) =>
+          f.type === "CUSTOM" &&
+          (f.props?.defaultValueMode === "CURRENT_USER_ORG" ||
+            f.props?.defaultValueMode === "CURRENT_USER_AND_ORG"),
+      ),
+    [allFields],
+  );
 
   const { index: orgIndex } = useOrgTreeIndex(open && hasDynamicOrgDefault);
 
@@ -147,6 +164,7 @@ export function FormPreviewDialog({
     if (count === 0) {
       toast.success("校验通过");
     } else {
+      rendererRef.current?.scrollToFirstError(nextErrors);
       toast.error(`${count} 个字段校验未通过`);
     }
   }
@@ -184,18 +202,20 @@ export function FormPreviewDialog({
             <p className="text-sm text-muted-foreground">{state.description}</p>
           )}
           <div className="min-h-0 flex-1 overflow-y-auto px-1 py-2">
-            <DynamicFormRenderer
-              ref={rendererRef}
-              fields={previewFields}
-              groups={previewGroups}
-              linkageRules={state.linkageRules ?? []}
-              values={values}
-              errors={errors}
-              onChange={setValue}
-              scene="preview"
-            />
+            {open && (
+              <DynamicFormRenderer
+                ref={rendererRef}
+                fields={previewFields}
+                groups={previewGroups}
+                linkageRules={state.linkageRules ?? []}
+                values={values}
+                errors={errors}
+                onChange={setValue}
+                scene="preview"
+              />
+            )}
           </div>
-          {[...state.fields, ...state.groups.flatMap((g) => g.fields)].length > 0 && (
+          {allFields.length > 0 && (
             <DialogFooter>
               <Button variant="outline" onClick={reset}>
                 重置

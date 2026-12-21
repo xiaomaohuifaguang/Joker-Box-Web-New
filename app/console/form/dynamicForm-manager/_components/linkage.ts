@@ -63,13 +63,17 @@ function toIdSet(v: unknown): Set<number> {
   const out = new Set<number>();
   if (Array.isArray(v)) {
     for (const item of v) {
-      const n = typeof item === "number" ? item : Number(item);
-      if (item !== "" && item != null && Number.isInteger(n)) out.add(n);
+      if (typeof item === "number") {
+        if (Number.isInteger(item)) out.add(item);
+      } else if (typeof item === "string" && item.trim() !== "") {
+        const n = Number(item.trim());
+        if (Number.isInteger(n)) out.add(n);
+      }
     }
   } else if (typeof v === "number" && Number.isInteger(v)) {
     out.add(v);
   } else if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v);
+    const n = Number(v.trim());
     if (Number.isInteger(n)) out.add(n);
   }
   return out;
@@ -131,9 +135,14 @@ function evalIdListCondition(
 }
 
 function num(v: unknown): number | null {
-  if (v == null || v === "" || typeof v === "boolean") return null;
-  const n = Number(v);
-  return Number.isNaN(n) ? null : n;
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string") {
+    const s = v.trim();
+    if (s === "") return null;
+    const n = Number(s);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
 }
 
 // CUSTOM 数值子维度比较（Demo 定稿 4.1 真值表：精确数值比较 + 空值互逆）。
@@ -284,8 +293,85 @@ function extractFieldValue(
   return obj[subKey];
 }
 
+function sameOrderedArray(a: unknown[], b: unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const ai = a[i];
+    const bi = b[i];
+    if (Array.isArray(ai) && Array.isArray(bi)) {
+      if (!sameOrderedArray(ai, bi)) return false;
+    } else if (ai !== bi) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function samePathSet(a: unknown[], b: unknown[]): boolean {
+  const toKey = (x: unknown) => JSON.stringify(x);
+  const setA = new Set(a.map(toKey));
+  const setB = new Set(b.map(toKey));
+  if (setA.size !== setB.size) return false;
+  for (const k of setA) if (!setB.has(k)) return false;
+  return true;
+}
+
+function evalBasicEq(
+  fieldVal: unknown,
+  target: unknown,
+  fieldType?: DynamicFormField["type"],
+): boolean {
+  if (fieldType === "CASCADER") {
+    if (Array.isArray(fieldVal) && Array.isArray(target)) {
+      return sameOrderedArray(fieldVal, target);
+    }
+    return Array.isArray(fieldVal) ? fieldVal.includes(target) : fieldVal === target;
+  }
+  if (fieldType === "MULTICASCADER") {
+    if (Array.isArray(fieldVal) && Array.isArray(target)) {
+      return samePathSet(fieldVal, target);
+    }
+    return fieldVal === target;
+  }
+  if (Array.isArray(fieldVal) && Array.isArray(target)) {
+    return fieldType === "DATERANGE"
+      ? sameOrderedArray(fieldVal, target)
+      : samePathSet(fieldVal, target);
+  }
+  if (Array.isArray(fieldVal)) {
+    return fieldVal.includes(target);
+  }
+  if (fieldType === "NUMBER" || fieldType === "SLIDER" || fieldType === "RATE") {
+    const a = num(fieldVal);
+    const t = num(target);
+    if (a != null && t != null) return a === t;
+  }
+  return fieldVal === target;
+}
+
+function evalBasicIn(
+  fieldVal: unknown,
+  target: unknown,
+  fieldType?: DynamicFormField["type"],
+): boolean {
+  if (!Array.isArray(target)) return false;
+  if (fieldType === "CASCADER") {
+    if (!Array.isArray(fieldVal)) return false;
+    return target.some((t) => Array.isArray(t) && sameOrderedArray(fieldVal, t));
+  }
+  if (fieldType === "MULTICASCADER") {
+    if (!Array.isArray(fieldVal)) return false;
+    return fieldVal.some(
+      (p) => Array.isArray(p) && target.some((t) => Array.isArray(t) && sameOrderedArray(p, t)),
+    );
+  }
+  return Array.isArray(fieldVal)
+    ? fieldVal.some((x) => target.includes(x))
+    : target.includes(fieldVal);
+}
+
 // 单条件求值。
-export function evalCondition(
+function evalCondition(
   node: DynamicFormLinkageNode,
   values: Values,
   ctx?: LinkageEvalContext,
@@ -321,10 +407,9 @@ export function evalCondition(
     case "NOT_EMPTY":
       return !isEmptyValue(fieldVal);
     case "EQ":
-      // 老基础数组字段值=包含该值；否则严格相等（保持 19 种基础字段历史兼容）。
-      return Array.isArray(fieldVal) ? fieldVal.includes(target) : fieldVal === target;
+      return evalBasicEq(fieldVal, target, triggerField?.type);
     case "NE":
-      return Array.isArray(fieldVal) ? !fieldVal.includes(target) : fieldVal !== target;
+      return !evalBasicEq(fieldVal, target, triggerField?.type);
     case "GT":
       return num(fieldVal) != null && num(target) != null && num(fieldVal)! > num(target)!;
     case "LT":
@@ -333,20 +418,13 @@ export function evalCondition(
       return num(fieldVal) != null && num(target) != null && num(fieldVal)! >= num(target)!;
     case "LE":
       return num(fieldVal) != null && num(target) != null && num(fieldVal)! <= num(target)!;
-    case "IN": {
+    case "IN":
+      return evalBasicIn(fieldVal, target, triggerField?.type);
+    case "NOT_IN":
       if (!Array.isArray(target)) return false;
-      return Array.isArray(fieldVal)
-        ? fieldVal.some((x) => target.includes(x))
-        : target.includes(fieldVal);
-    }
-    case "NOT_IN": {
-      if (!Array.isArray(target)) return false;
-      return Array.isArray(fieldVal)
-        ? !fieldVal.some((x) => target.includes(x))
-        : !target.includes(fieldVal);
-    }
+      return !evalBasicIn(fieldVal, target, triggerField?.type);
     case "REGEX": {
-      if (typeof fieldVal !== "string" || typeof target !== "string") return false;
+      if (typeof fieldVal !== "string" || typeof target !== "string" || !target) return false;
       try {
         return new RegExp(target).test(fieldVal);
       } catch {
@@ -358,7 +436,7 @@ export function evalCondition(
   }
 }
 
-export function evalNode(
+function evalNode(
   node: DynamicFormLinkageNode,
   values: Values,
   ctx?: LinkageEvalContext,
@@ -414,8 +492,6 @@ export function computeFieldState(
     pattern: field.pattern,
     span: field.span,
   };
-  if (field.props?.__processReadonly === true) state.disabled = true;
-  if (field.props?.__processHidden === true) state.visible = false;
   const relevant = rules
     .filter((r) => r.enable && r.targetFieldId === field.fieldId)
     .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
@@ -461,9 +537,28 @@ export function findValueRule(rule: DynamicFormLinkageRule): boolean {
   return rule.enable && rule.actionType === "VALUE";
 }
 
-export function filterValueByOptions(v: unknown, valid: Set<string>): unknown {
+export function filterValueByOptions(
+  v: unknown,
+  valid: Set<string>,
+  isCascaderPath = false,
+): unknown {
   if (typeof v === "string") return valid.has(v) ? v : undefined;
   if (Array.isArray(v)) {
+    if (v.length === 0) return undefined;
+    // 二维路径数组（MULTICASCADER / CASCADER IN）：任一节点失效则整条路径剔除。
+    if (v.some((item) => Array.isArray(item))) {
+      const kept = v.filter(
+        (path) =>
+          Array.isArray(path) &&
+          path.length > 0 &&
+          path.every((seg) => typeof seg !== "string" || valid.has(seg)),
+      );
+      return kept.length ? kept : undefined;
+    }
+    // 单条级联路径（CASCADER）：任一段失效则整条路径置空，避免残留孤儿段。
+    if (isCascaderPath) {
+      return v.every((x) => typeof x !== "string" || valid.has(x)) ? v : undefined;
+    }
     const kept = v.filter((x) => typeof x !== "string" || valid.has(x));
     return kept.length ? kept : undefined;
   }
@@ -475,20 +570,30 @@ export function pruneConditionTree(
   triggerFieldId: string,
   valid: Set<string>,
 ): DynamicFormLinkageNode[] {
-  return nodes
-    .map((n) => {
-      if (n.nodeType === "CONDITION") {
-        if (splitFieldPath(n.triggerFieldId).rootFieldId !== triggerFieldId) return n;
-        return referencesGone(n.triggerValue, valid) ? null : n;
+  const out: DynamicFormLinkageNode[] = [];
+  for (const n of nodes) {
+    if (n.nodeType === "CONDITION") {
+      if (
+        splitFieldPath(n.triggerFieldId).rootFieldId === triggerFieldId &&
+        referencesGone(n.triggerValue, valid)
+      ) {
+        continue;
       }
-      return { ...n, children: n.children ? pruneConditionTree(n.children, triggerFieldId, valid) : n.children };
-    })
-    .filter((n): n is DynamicFormLinkageNode => n !== null);
+      out.push(n);
+      continue;
+    }
+    const prevChildren = n.children ?? [];
+    const nextChildren = pruneConditionTree(prevChildren, triggerFieldId, valid);
+    // 原有条件的组合节点全部被裁空时整组移除，避免空组被 evalNode 视为恒为 true。
+    if (prevChildren.length > 0 && nextChildren.length === 0) continue;
+    out.push({ ...n, children: n.children ? nextChildren : n.children });
+  }
+  return out;
 }
 
 function referencesGone(v: unknown, valid: Set<string>): boolean {
   if (typeof v === "string") return v !== "" && !valid.has(v);
-  if (Array.isArray(v)) return v.some((x) => typeof x === "string" && !valid.has(x));
+  if (Array.isArray(v)) return v.some((x) => referencesGone(x, valid));
   return false;
 }
 

@@ -10,20 +10,22 @@ export function useDynamicFormFieldTemplatePage(params: {
     current: number;
     size: number;
     refreshKey: number;
+    enabled?: boolean;
 }) {
-    const { search, current, size, refreshKey } = params;
+    const { search, current, size, refreshKey, enabled = true } = params;
     const [page, setPage] = useState<Page<DynamicFormFieldTemplate> | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(enabled);
 
     // 参数变化时回到加载态（render 期内条件 setState；effect 内只在异步回调 setState）。
-    const depKey = `${search}|${current}|${size}|${refreshKey}`;
+    const depKey = `${enabled ? 1 : 0}|${search}|${current}|${size}|${refreshKey}`;
     const [prevKey, setPrevKey] = useState(depKey);
     if (prevKey !== depKey) {
         setPrevKey(depKey);
-        setLoading(true);
+        setLoading(enabled);
     }
 
     useEffect(() => {
+        if (!enabled) return;
         let cancelled = false;
         queryDynamicFormFieldTemplatePage({ search: search || undefined, current, size })
             .then((p) => {
@@ -31,14 +33,14 @@ export function useDynamicFormFieldTemplatePage(params: {
             })
             .catch(() => {
                 if (!cancelled) setPage(null);
-                })
+            })
             .finally(() => {
-            if (!cancelled) setLoading(false);
+                if (!cancelled) setLoading(false);
             });
         return () => {
             cancelled = true;
         };
-    }, [search, current, size, refreshKey]);
+    }, [enabled, search, current, size, refreshKey]);
 
     return { page, loading };
 }

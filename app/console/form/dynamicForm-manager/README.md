@@ -7,9 +7,9 @@
 - `FormListPanel`：搜索+分页+表格+CRUD，操作列按 status 开放。
 - `FormDesigner`：设计器/只读查看。h1 + 三栏（字段库 `FieldPalette` | 画布 `FormCanvas` | 配置 `FieldConfigPanel`/`LinkagePanel` Tab）+ 顶栏（版本切换/预览/保存）。
 - `designer-state.ts`：`useDesignerState` 管 fields/groups/linkageRules（**纯客户端 state，仅「保存」落库**）；`stateFromForm`/`toPayload`（存前剥 clientId）、`UNGROUPED_ID`、`groupKey`、`ruleReferencesField`。fieldId=`randomId()`（`@/lib/utils`，http 内网非安全上下文无 `crypto.randomUUID` 时兜底）。
-- `DynamicFormRenderer.tsx`：填写态渲染引擎（受控 forwardRef）。从 `FormPreviewDialog` 抽出——取值/联动求值(`computeFieldState`)/远程选项(`useRemoteOptions`)/校验(`validate`)/收集(`collectData`)/VALUE 边沿 + 24 栅格 + 分组折叠。props `{fields,groups,linkageRules,values,errors,onChange}`，handle `{validate,collectData,clearEdgeTriggers}`。**预览（FormPreviewDialog 薄壳）与前台 `/dynamicForm` 共用——跨模块共享件，前台直接 import，勿复制引擎。**
+- `DynamicFormRenderer.tsx`：填写态渲染引擎（受控 forwardRef）。从 `FormPreviewDialog` 抽出——取值/联动求值(`computeFieldState`)/远程选项(`useRemoteOptions`)/校验(`validate`)/收集(`collectData`)/VALUE 边沿 + 24 栅格 + 分组折叠（含字段锚点 `data-field-id` 与自动滚到首个错误字段）。props `{fields,groups,linkageRules,values,errors,onChange}`，handle `{validate,collectData,clearEdgeTriggers,scrollToFirstError}`。**预览（FormPreviewDialog 薄壳）与前台 `/dynamicForm` 共用——跨模块共享件，前台直接 import，勿复制引擎。** `/dynamicForm`（经 `useDynamicFormFill`）提交失败若后端返回 `ApiError.data.fieldErrors`，自动回填到字段 `errors`（折叠分组自动展开）并调用 `scrollToFirstError`，仅弹 1 条汇总 `toast.error`。
 - `fields/registry.tsx`：`FIELD_REGISTRY`（19 基础类型 + `CUSTOM` 二级分发；`getFieldTypeLabel` 统一取类型展示名）+ `createField(type,sort)`；`fields/` 各自写控件。`fields/custom/` 放自定义组件体系（`OrgPicker`/`UserPicker` 共享选部门/选人原语，均内联面板不 portal；`OrgSelectorControl`/`UserSelectorControl`/`OrgUserSelectorControl`/`DemoCompanyCardControl`/`DemoPurchaseItemsControl`/`UnknownCustomControl` + `CustomConfigPanels`/`DemoConfigPanels` 专用属性面板 + `registry.tsx` 注册表、`createCustomField` 与 `getCustomEmptyValue`）。元数据由 `hooks/useDynamicFormFieldTypes.ts`（缓存 `GET /dynamicForm/fieldTypes` + 内置兜底；`ComparableDimension.options` 驱动枚举子维度自动渲染下拉/多选与摘要翻译）作为单一真相源，组织树由 `lib/org-tree.ts` 缓存并做 `UNDER_ORG` 本地判定。
-- `linkage.ts`：联动求值引擎（支持 `fieldId.subKey` 路径拆分、`ORG_ID_LIST`/`USER_ID_LIST` 严格集合比较与 `UNDER_ORG`/`NOT_UNDER_ORG`/`CONTAINS_ALL`、`CUSTOM` 数值/字符串枚举子维度真值表与空采购表提空，老 19 种基础字段保持历史兼容）；`optionSource.ts` + `useRemoteOptions.ts`：远程数据源；`validate.ts`：预览/填报提交校验（含 `CUSTOM` 数量上下限、`requireBoth` 及两个 Demo 校验）。
+- `linkage.ts`：联动求值引擎（支持 `fieldId.subKey` 路径拆分、`ORG_ID_LIST`/`USER_ID_LIST` 严格集合比较与 `UNDER_ORG`/`NOT_UNDER_ORG`/`CONTAINS_ALL`、`CUSTOM` 数值/字符串枚举子维度真值表与空采购表提空，老 19 种基础字段保持历史兼容）；`optionSource.ts` + `useRemoteOptions.ts`：远程数据源；`validate.ts`：预览/填报提交校验（对齐后端严格日历日期/24h 时间/日期时间/有限数/DATERANGE 端点与顺序/UPLOAD 结构与数量上下限，含 `CUSTOM` 数量上下限、`requireBoth` 及两个 Demo 校验）。
 - `FormPreviewDialog`/`OptionsEditor`/`LinkagePanel`/`LinkageRuleEditor`/`GroupSection`。
 
 ## 字段与画布
@@ -24,7 +24,7 @@
 ## 生命周期（status：0 草稿 / 1 发布 / -1 停用）
 - **生命周期接口**：`/dynamicForm/*` 全 POST body（CRUD/详情），但**发布/停用/已发布版本（`deploy`/`stop`/`publishedForms`）是 POST 却用 query 传 `formId`**（反直觉，别写成 body）。`publishedForms` 的 data 是**按 formId 聚合的 List**（非单对象），取 `formId` 匹配当前表的那条（兜底 `list[0]`）。`info` 不传 version 默认 DRAFT。文件上传/下载走 `/file/*`（`lib/api/dynamicFormFile.ts`）。
 - **列表操作列按状态开放**（`FormListPanel`，AlertDialog 二次确认）：草稿`0`=编辑/删除/发布；已发布`1`=查看/停用；停用`-1`=编辑/发布。
-- **发布态只读查看**：`?view=id&version=v` 进 `FormDesigner readOnly`（`info` 带 version，省略默认 DRAFT）。实现=隐藏保存 + 名称/描述 Input disabled + 字段库/画布 `pointer-events-none` + 配置面板 `<fieldset disabled>`（禁控件保留滚动）。**designer 所有变更都是纯客户端 state、仅「保存」落库，只读不显示保存 → 不可能污染后端**，故无需阻断滚动。
+- **发布态只读查看**：`?view=id&version=v` 进 `FormDesigner readOnly`（`info` 带 version，省略默认 DRAFT）。实现=隐藏保存 + 名称/描述 Input disabled + 字段库 `pointer-events-none` + 画布按 `readOnly` 禁拖拽/删除但保留滚动与点选字段查看右侧配置 + 配置面板 `<fieldset disabled>`（禁控件保留滚动）。**designer 所有变更都是纯客户端 state、仅「保存」落库，只读不显示保存 → 不可能污染后端**，故无需阻断滚动。
 - **编辑页版本切换**：`publishedForms` 拉历史版本；草稿/停用编辑态（非只读、有 id、有历史版本）显版本 Select（当前草稿=不传 version + 各发布版本）。切换=改 `viewVersion` state 复用加载 effect 重拉 `info(id, version)` 渲染字段+联动（纯加载参考）；**「保存」始终 `update(id)` 覆盖草稿**，与查看版本无关。切换器用 `switching` flag（事件置 true/effect 完成置 false）——set-state-in-effect 见「通用坑」。
 
 ## 联动规则（linkageRules 随 add/update/info 走）

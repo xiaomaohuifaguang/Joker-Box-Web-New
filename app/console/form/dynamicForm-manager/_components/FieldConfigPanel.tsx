@@ -41,6 +41,8 @@ import type {
   DynamicFormOptionSource,
   DynamicFormTableColumn,
 } from "@/types";
+import { toast } from "sonner";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import { cn, randomId } from "@/lib/utils";
 import { FIELD_REGISTRY, getFieldTypeLabel } from "./fields/registry";
 import { renderCustomFieldConfigPanel } from "./fields/custom/registry";
@@ -65,6 +67,7 @@ export function FieldConfigPanel({
   linkageRules?: DynamicFormLinkageRule[];
   onChange: (patch: Partial<DynamicFormField>) => void;
 }) {
+  const { descriptors } = useDynamicFormFieldTypes();
   if (!field) {
     return (
       <div className="flex h-full items-center justify-center p-4 text-center text-sm text-muted-foreground">
@@ -91,7 +94,7 @@ export function FieldConfigPanel({
   return (
     <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
       <div className="text-sm font-medium">
-        {getFieldTypeLabel(field)}
+        {getFieldTypeLabel(field, descriptors)}
         <span className="ml-2 text-xs font-normal text-muted-foreground">
           {isCustom && field.customType ? `${field.type} · ${field.customType}` : field.type}
         </span>
@@ -152,7 +155,7 @@ export function FieldConfigPanel({
         </Field>
       )}
 
-      {meta.hasOptions && (
+      {meta?.hasOptions && (
         <Field label={isCascader ? "选项（可嵌套子级）" : "选项"}>
           {/* 选项统一弹窗编辑：窄面板内联编辑拥挤，单开宽 Dialog 配置（级联带嵌套子级）。 */}
           <OptionsDialog
@@ -222,12 +225,12 @@ export function FieldConfigPanel({
         </Field>
       )}
 
-      {(meta.hasLength || meta.hasMinMax || meta.hasPattern) && <Separator />}
-      {(meta.hasLength || meta.hasMinMax || meta.hasPattern) && (
+      {(meta?.hasLength || meta?.hasMinMax || meta?.hasPattern) && <Separator />}
+      {(meta?.hasLength || meta?.hasMinMax || meta?.hasPattern) && (
         <div className="text-xs font-medium text-muted-foreground">校验</div>
       )}
 
-      {meta.hasLength && (
+      {meta?.hasLength && (
         <div className="grid grid-cols-2 gap-2">
           <Field label="最小长度">
             <Input
@@ -248,7 +251,7 @@ export function FieldConfigPanel({
         </div>
       )}
 
-      {meta.hasMinMax && (
+      {meta?.hasMinMax && (
         <div className="grid grid-cols-2 gap-2">
           <Field label="最小值">
             <Input
@@ -269,7 +272,7 @@ export function FieldConfigPanel({
         </div>
       )}
 
-      {meta.hasPattern && (
+      {meta?.hasPattern && (
         <>
           <Field label="正则校验">
             <Input
@@ -515,8 +518,16 @@ function OptionsDialog({
     }));
   }
 
-  // 确定（API 配置）：draft 实质变了 -> 有涉及规则弹确认，否则直接应用 + 关闭。
+  const draftUrlInvalid = Boolean(
+    draft?.url && (!draft.url.startsWith("/") || draft.url.includes("://")),
+  );
+
+  // 确定（API 配置）：拦截非法地址；draft 实质变了 -> 有涉及规则弹确认，否则直接应用 + 关闭。
   function applyDraft() {
+    if (draftUrlInvalid) {
+      toast.error("远程地址需以 / 开头的站内相对路径，且不能包含 ://");
+      return;
+    }
     const changed = JSON.stringify(draft) !== JSON.stringify(source);
     if (!changed) {
       setOpen(false);
@@ -591,7 +602,7 @@ function OptionsDialog({
             {isApi ? (
               <>
                 <Button variant="outline" onClick={() => setOpen(false)}>取消</Button>
-                <Button onClick={applyDraft}>确定</Button>
+                <Button onClick={applyDraft} disabled={draftUrlInvalid}>确定</Button>
               </>
             ) : (
               <Button variant="outline" onClick={() => setOpen(false)}>关闭</Button>
@@ -637,15 +648,28 @@ function ApiSourceForm({
   // url 校验：必须 / 开头的站内相对路径（不含 ://，禁外部绝对地址）；空值不提示（未配置态）。
   const urlInvalid = url !== "" && (!url.startsWith("/") || url.includes("://"));
 
-  // params 键值对 -> 行（value 统一转 string 编辑，支持手输 ${fieldId}）。
-  const paramRows = Object.entries(source.params ?? {}).map(([key, value]) => ({
-    key,
-    value: value == null ? "" : String(value),
-  }));
+  // 本地维护带稳定 id 的参数行：编辑 key 经过与其他行重名的中间态时不会覆写删除已有行。
+  const [paramRows, setParamRows] = useState<{ id: string; key: string; value: string }[]>(() =>
+    Object.entries(source.params ?? {}).map(([key, value]) => ({
+      id: randomId(),
+      key,
+      value: value == null ? "" : String(value),
+    })),
+  );
+
+  function commitRows(rows: { id: string; key: string; value: string }[]) {
+    setParamRows(rows);
+    const params: Record<string, unknown> = {};
+    for (const r of rows) {
+      if (r.key !== "") params[r.key] = r.value;
+    }
+    onChange({ params });
+  }
 
   function applyPreset(p: string) {
     if (p === "codeTable") {
       // 码表选项：GET /code-table/options?code=，响应列表在 data 字段下（listPath=$.data），用户补 code。
+      setParamRows([{ id: randomId(), key: "code", value: "" }]);
       onChange({
         url: CODE_TABLE_OPTIONS_URL,
         method: "GET",
@@ -653,23 +677,22 @@ function ApiSourceForm({
         mapping: { listPath: "$.data" },
       });
     } else {
+      setParamRows([]);
       onChange({ url: "", method: "POST", params: {}, mapping: {} });
     }
   }
 
-  function setParams(rows: { key: string; value: string }[]) {
-    const params: Record<string, unknown> = {};
-    for (const r of rows) params[r.key] = r.value;
-    onChange({ params });
+  function updateParam(id: string, patch: Partial<{ key: string; value: string }>) {
+    commitRows(paramRows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   }
-  function updateParam(i: number, patch: Partial<{ key: string; value: string }>) {
-    setParams(paramRows.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
-  }
-  function removeParam(i: number) {
-    setParams(paramRows.filter((_, idx) => idx !== i));
+  function removeParam(id: string) {
+    commitRows(paramRows.filter((r) => r.id !== id));
   }
   function addParam() {
-    setParams([...paramRows, { key: `param${paramRows.length + 1}`, value: "" }]);
+    const used = new Set(paramRows.map((r) => r.key));
+    let n = paramRows.length + 1;
+    while (used.has(`param${n}`)) n += 1;
+    commitRows([...paramRows, { id: randomId(), key: `param${n}`, value: "" }]);
   }
 
   // mapping 局部更新：空串转 undefined（留空走默认 label/value/children）。
@@ -729,30 +752,30 @@ function ApiSourceForm({
       <div className="flex items-start gap-2">
         <Label className="w-14 shrink-0 pt-2 text-xs text-muted-foreground">参数</Label>
         <div className="flex flex-1 flex-col gap-1.5">
-          {paramRows.map((r, i) => (
-            <div key={i} className="flex items-center gap-1.5">
+          {paramRows.map((r) => (
+            <div key={r.id} className="flex items-center gap-1.5">
               <Input
                 value={r.key}
-                onChange={(e) => updateParam(i, { key: e.target.value })}
+                onChange={(e) => updateParam(r.id, { key: e.target.value })}
                 placeholder="参数名"
                 className="h-8 w-28 shrink-0 font-mono"
               />
               <Input
                 value={r.value}
-                onChange={(e) => updateParam(i, { value: e.target.value })}
+                onChange={(e) => updateParam(r.id, { value: e.target.value })}
                 placeholder="值，支持 ${fieldId}"
                 className="h-8 min-w-0 flex-1 font-mono"
               />
               <FieldRefSelect
                 fields={otherFields}
-                onPick={(fid) => updateParam(i, { value: `${r.value}\${${fid}}` })}
+                onPick={(fid) => updateParam(r.id, { value: `${r.value}\${${fid}}` })}
               />
               <Button
                 type="button"
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive"
-                onClick={() => removeParam(i)}
+                onClick={() => removeParam(r.id)}
                 aria-label="删除参数"
               >
                 <Trash2 className="h-3.5 w-3.5" />

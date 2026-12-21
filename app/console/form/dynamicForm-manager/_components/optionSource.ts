@@ -14,7 +14,7 @@ const PLACEHOLDER_RE = /\$\{([^}]+)\}/g;
 // - "$.data" -> obj.data（JSONPath 风格，$ 为根）；
 // - "data" / "a.b" -> 逐层取。
 // 中途缺失返回 undefined。
-export function resolvePath(obj: unknown, path?: string): unknown {
+function resolvePath(obj: unknown, path?: string): unknown {
   if (path === undefined || path === "") return obj;
   if (path === "$") return obj;
   // 去掉 JSONPath 风格的前导 "$."（$.data -> data），其余按点路径逐层取。
@@ -77,9 +77,9 @@ export function mapOptions(
   raw: unknown,
   mapping?: DynamicFormOptionMapping,
 ): DynamicFormOption[] {
-  const labelPath = mapping?.labelPath ?? "label";
-  const valuePath = mapping?.valuePath ?? "value";
-  const childrenPath = mapping?.childrenPath ?? "children";
+  const labelPath = mapping?.labelPath || "label";
+  const valuePath = mapping?.valuePath || "value";
+  const childrenPath = mapping?.childrenPath || "children";
 
   const list = Array.isArray(raw) ? raw : resolvePath(raw, mapping?.listPath);
   if (!Array.isArray(list)) return [];

@@ -34,9 +34,10 @@ export function GroupTemplatePickerDialog({
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [current, setCurrent] = useState(1);
+  const [openSeq, setOpenSeq] = useState(0);
   const [selected, setSelected] = useState<DynamicFormFieldGroupTemplate | null>(null);
 
-  // 打开时重置搜索/页码/选中（render 期 prev-state 模式，避免 effect 内同步 setState）。
+  // 打开时重置搜索/页码/选中并递增 openSeq 刷新最新列表（render 期 prev-state 模式，避免 effect 内同步 setState）。
   const [prevOpen, setPrevOpen] = useState(false);
   if (prevOpen !== open) {
     setPrevOpen(open);
@@ -45,22 +46,25 @@ export function GroupTemplatePickerDialog({
       setSearch("");
       setCurrent(1);
       setSelected(null);
+      setOpenSeq((k) => k + 1);
     }
   }
 
   useEffect(() => {
+    if (searchInput === search) return;
     const t = setTimeout(() => {
       setSearch(searchInput);
       setCurrent(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   const { page, loading } = useDynamicFormFieldGroupTemplatePage({
     search,
     current,
     size: PAGE_SIZE,
-    refreshKey: 0,
+    refreshKey: openSeq,
+    enabled: open,
   });
 
   const records = page?.records ?? [];

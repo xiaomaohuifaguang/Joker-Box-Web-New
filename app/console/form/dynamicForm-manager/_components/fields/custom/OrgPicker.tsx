@@ -13,8 +13,9 @@ import {
   useOrgTreeIndex,
 } from "@/lib/org-tree";
 import type { OrgDisplayItem, OrgTree } from "@/types";
+import { useDismissOnOutside } from "../useDismissOnOutside";
 
-export interface OrgPickerProps {
+interface OrgPickerProps {
   value: number[];
   onChange: (ids: number[]) => void;
   multiple?: boolean;
@@ -79,8 +80,10 @@ export function OrgPicker({
 }: OrgPickerProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  // null=尚未手动操作（默认展开首层 scopedRoots）；Set=已手动操作（允许全部折叠为空集合）。
+  const [expanded, setExpanded] = useState<Set<number> | null>(null);
   const [hydratedMap, setHydratedMap] = useState<Record<number, OrgDisplayItem>>({});
+  const requestedIdsRef = useRef<Set<number>>(new Set());
   const rootRef = useRef<HTMLDivElement>(null);
 
   // 仅当打开面板或缺少 displayItems 兜底时加载组织树缓存。
@@ -101,12 +104,15 @@ export function OrgPicker({
   const needTree = open || (!disabled && value.length > 0);
   const { index, loading } = useOrgTreeIndex(needTree);
 
-  // 若存在不在 prop displayItems 且不在当前已拉取组织树里的 ID，补调 /org/selectorInitByIds（含 deleted 兜底）。
+  // 若存在不在 prop displayItems 且不在当前已拉取组织树里的 ID，待树加载完成后再补调 /org/selectorInitByIds（防首屏并发重复请求）。
   useEffect(() => {
-    if (!missingKey) return;
+    if (!missingKey || (needTree && loading)) return;
     const ids = missingKey.split(",").map(Number).filter((n) => !Number.isNaN(n));
-    const unresolved = ids.filter((id) => !index.nodeMap.has(id));
+    const unresolved = ids.filter(
+      (id) => !index.nodeMap.has(id) && !requestedIdsRef.current.has(id),
+    );
     if (unresolved.length === 0) return;
+    for (const id of unresolved) requestedIdsRef.current.add(id);
     let cancelled = false;
     selectorOrgInitByIds(unresolved)
       .then((list) => {
@@ -117,28 +123,16 @@ export function OrgPicker({
           return next;
         });
       })
-      .catch(() => {});
+      .catch(() => {
+        // 请求失败释放去重记录，允许后续重试。
+        for (const id of unresolved) requestedIdsRef.current.delete(id);
+      });
     return () => {
       cancelled = true;
     };
-  }, [missingKey, index.nodeMap]);
+  }, [missingKey, needTree, loading, index.nodeMap]);
 
-  // 点击外部或按 Escape 收起面板。
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismissOnOutside(open, rootRef, () => setOpen(false));
 
   const effectiveRootOrgId =
     relaxScope && rootOrgId === "CURRENT_USER_ORG" ? VIRTUAL_ROOT_ORG_ID : rootOrgId;
@@ -159,14 +153,11 @@ export function OrgPicker({
     [scopedRoots, kw],
   );
 
-  // 打开面板或搜索时，默认展开第一层（搜索时全展开命中路径）。
+  // 打开面板或搜索时，默认展开第一层（搜索时全展开命中路径）；手动操作后尊重 expanded（允许全部折叠）。
   const effectiveExpanded = useMemo(() => {
     if (kw) return new Set(collectExpandableIds(visibleRoots));
-    const s = new Set(expanded);
-    if (s.size === 0) {
-      for (const r of scopedRoots) s.add(r.id);
-    }
-    return s;
+    if (expanded !== null) return expanded;
+    return new Set(scopedRoots.map((r) => r.id));
   }, [kw, visibleRoots, expanded, scopedRoots]);
 
   const selectedSet = useMemo(() => new Set(value), [value]);
@@ -202,7 +193,7 @@ export function OrgPicker({
 
   function toggleExpand(id: number) {
     setExpanded((prev) => {
-      const next = new Set(prev.size === 0 ? scopedRoots.map((r) => r.id) : prev);
+      const next = new Set(prev === null ? scopedRoots.map((r) => r.id) : prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;

@@ -20,13 +20,20 @@ function isValidFieldObject(v: unknown): v is DynamicFormField {
   return true;
 }
 
-function stripRuntimeFields(f: DynamicFormField): Omit<DynamicFormField, "id" | "value" | "displayValue" | "displaySummary"> {
-  const { id, value, displayValue, displaySummary, ...rest } = f;
+function stripRuntimeFields(
+  f: DynamicFormField,
+): Omit<DynamicFormField, "id" | "value" | "displayValue" | "displaySummary"> {
+  const { id, value, displayValue, displaySummary, props, ...rest } = f;
   void id;
   void value;
   void displayValue;
   void displaySummary;
-  return rest;
+  if (!props) return rest;
+  const cleanProps: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(props)) {
+    if (!k.startsWith("__")) cleanProps[k] = v;
+  }
+  return Object.keys(cleanProps).length > 0 ? { ...rest, props: cleanProps } : rest;
 }
 
 // fieldTemplate JSON -> DynamicFormField；parse 失败 / type 不在 FIELD_REGISTRY -> null。
@@ -80,43 +87,75 @@ function remapFieldPath(path: string | undefined, idMap: Map<string, string>): s
   return joinFieldPath(nextRoot, subKey);
 }
 
-// 深拷贝联动规则并改写所有 fieldId 引用（条件树 triggerFieldId 含 fieldId.subKey / targetFieldId / OPTION value），
-// 仅保留目标在新字段集内的规则。idMap 为 旧 fieldId -> 新 fieldId；rules 为空返回 []。
-export function remapLinkageRules(
+function cloneValue<T>(v: T): T {
+  if (v == null || typeof v !== "object") return v;
+  if (typeof structuredClone === "function") return structuredClone(v);
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
+// 替换 optionSource.params 字符串中的 ${oldFieldId} 占位引用。
+function remapOptionSourceParams(
+  field: DynamicFormField,
+  idMap: Map<string, string>,
+): DynamicFormField {
+  const params = field.optionSource?.params;
+  if (!params) return field;
+  let changed = false;
+  const nextParams: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(params)) {
+    if (typeof v === "string") {
+      const replaced = v.replace(/\$\{([^}]+)\}/g, (match, refId: string) => {
+        const mapped = idMap.get(refId);
+        if (!mapped) return match;
+        changed = true;
+        return `\${${mapped}}`;
+      });
+      nextParams[k] = replaced;
+    } else {
+      nextParams[k] = v;
+    }
+  }
+  if (!changed) return field;
+  return {
+    ...field,
+    optionSource: {
+      ...field.optionSource!,
+      params: nextParams,
+    },
+  };
+}
+
+// 深拷贝联动规则并改写所有 fieldId 引用（条件树 triggerFieldId 含 fieldId.subKey / targetFieldId），
+// 仅保留目标在新字段集内的规则；剥离节点旧 id/ruleId/parentId，不误改 triggerValue/actionValue。
+function remapLinkageRules(
   rules: DynamicFormLinkageRule[],
   idMap: Map<string, string>,
 ): DynamicFormLinkageRule[] {
-  const remapValue = (v: unknown): unknown => {
-    if (typeof v === "string") return idMap.get(v) ?? v;
-    if (Array.isArray(v)) return v.map(remapValue);
-    if (v != null && typeof v === "object") {
-      const o = v as Record<string, unknown>;
-      if (typeof o.value === "string") return { ...o, value: idMap.get(o.value) ?? o.value };
-      return o;
-    }
-    return v;
+  const validIds = new Set(idMap.values());
+  const remapNode = (n: DynamicFormLinkageNode): DynamicFormLinkageNode => {
+    const { id, ruleId, parentId, ...rest } = n;
+    void id;
+    void ruleId;
+    void parentId;
+    return {
+      ...rest,
+      triggerFieldId: remapFieldPath(n.triggerFieldId, idMap),
+      triggerValue: cloneValue(n.triggerValue),
+      children: n.children?.map(remapNode),
+    };
   };
-  const remapNode = (n: DynamicFormLinkageNode): DynamicFormLinkageNode => ({
-    ...n,
-    triggerFieldId: remapFieldPath(n.triggerFieldId, idMap),
-    triggerValue: remapValue(n.triggerValue),
-    children: n.children?.map(remapNode),
-  });
   return rules
     .map((r) => ({
       ...r,
       id: undefined,
       targetFieldId: idMap.get(r.targetFieldId) ?? r.targetFieldId,
       conditionTree: (r.conditionTree ?? []).map(remapNode),
-      actionValue: remapValue(r.actionValue),
+      actionValue: cloneValue(r.actionValue),
     }))
-    .filter((r) => {
-      const t = r.targetFieldId;
-      return [...idMap.values()].includes(t);
-    });
+    .filter((r) => validIds.has(r.targetFieldId));
 }
 
-// 组合模板 -> 插入画布的字段 + 改写引用后的规则。字段重生成 fieldId，规则按 idMap 同步改写。
+// 组合模板 -> 插入画布的字段 + 改写引用后的规则。字段重生成 fieldId，同步改写规则引用与组内远程数据源占位。
 export function groupFromTemplate(
   tpl: Pick<DynamicFormFieldGroupTemplate, "fieldsTemplate" | "linkageRules">,
   sortBase: number,
@@ -124,11 +163,12 @@ export function groupFromTemplate(
   const rawFields = fieldsFromTemplate(tpl.fieldsTemplate);
   if (!rawFields) return null;
   const idMap = new Map<string, string>();
-  const fields = rawFields.map((f, i) => {
+  const remapped = rawFields.map((f, i) => {
     const nid = randomId();
     idMap.set(f.fieldId, nid);
     return { ...f, fieldId: nid, sort: sortBase + i };
   });
+  const fields = remapped.map((f) => remapOptionSourceParams(f, idMap));
   const rawRules = rulesFromTemplate(tpl.linkageRules);
   return { fields, rules: remapLinkageRules(rawRules, idMap) };
 }

@@ -2,7 +2,7 @@
 
 import { ChevronDown, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { DynamicFormField } from "@/types";
+import type { DynamicFormField, FieldTypeDescriptor } from "@/types";
 import { FieldContainer } from "./FormCanvas";
 import { groupKey, type DesignerApi } from "./designer-state";
 
@@ -13,12 +13,16 @@ export function GroupSection({
   selectedId,
   onSelect,
   onRemoveField,
+  descriptors,
+  readOnly = false,
 }: {
   group: { name: string; collapsed?: string; fields: DynamicFormField[]; description?: string; id?: string; clientId?: string; sort?: number };
   designer: DesignerApi;
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onRemoveField: (id: string) => void;
+  descriptors?: FieldTypeDescriptor[];
+  readOnly?: boolean;
 }) {
   const key = groupKey(group);
   const collapsed = group.collapsed === "1";
@@ -39,17 +43,20 @@ export function GroupSection({
         <input
           value={group.name}
           onChange={(e) => designer.updateGroup(key, { name: e.target.value })}
+          readOnly={readOnly}
           className="min-w-0 flex-1 bg-transparent text-xs font-medium outline-none"
           placeholder="分组名称"
         />
-        <button
-          type="button"
-          onClick={() => designer.removeGroup(key)}
-          className="text-muted-foreground hover:text-destructive"
-          aria-label="删除分组（字段回到未分组）"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        {!readOnly && (
+          <button
+            type="button"
+            onClick={() => designer.removeGroup(key)}
+            className="text-muted-foreground hover:text-destructive"
+            aria-label="删除分组（字段回到未分组）"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
       {!collapsed && (
         <FieldContainer
@@ -58,6 +65,8 @@ export function GroupSection({
           selectedId={selectedId}
           onSelect={onSelect}
           onRemove={onRemoveField}
+          descriptors={descriptors}
+          readOnly={readOnly}
         />
       )}
     </div>
