@@ -1,4 +1,4 @@
-// 动态表单（/dynamicForm/*）类型定义。第一版：基础字段 + 未分组/分组，不含发布/版本/联动/远程数据源。
+// 动态表单（/dynamicForm/*）类型定义：基础与自定义字段、分组、联动规则、远程数据源、发布版本与实例。
 
 // 字段类型（19 种基础 + CUSTOM 自定义，共 20 项）。
 export type DynamicFormFieldType =
@@ -22,14 +22,6 @@ export type DynamicFormFieldType =
   | "TABLE"
   | "DATERANGE"
   | "CUSTOM";
-
-// 内置自定义组件二级编码（允许扩展任意 string）。
-export type BuiltinCustomFieldType =
-  | "ORG_SELECTOR"
-  | "USER_SELECTOR"
-  | "ORG_USER_SELECTOR"
-  | "DEMO_COMPANY_CARD"
-  | "DEMO_PURCHASE_ITEMS";
 
 // 可比较维度值类型（17 项，对应 GET /dynamicForm/fieldTypes）。
 export type FieldValueType =
@@ -245,7 +237,7 @@ export interface DemoPurchaseItemsDisplayValue {
   itemsPreview?: string[];
 }
 
-// 选项（label/value，children 预留给级联，第一版平铺不用）。visible=false 时该选项在预览/填表时隐藏（默认 true）。
+// 选项（label/value，children 供级联选择使用）。visible=false 时该选项在预览/填表时隐藏（默认 true）。
 export interface DynamicFormOption {
   label: string;
   value: string;

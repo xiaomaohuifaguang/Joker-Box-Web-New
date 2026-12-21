@@ -19,7 +19,8 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { GripVertical, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { DynamicFormField } from "@/types";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
+import type { DynamicFormField, FieldTypeDescriptor } from "@/types";
 import { getFieldTypeLabel } from "./fields/registry";
 import { UNGROUPED_ID, groupKey, type DesignerApi } from "./designer-state";
 import { GroupSection } from "./GroupSection";
@@ -31,13 +32,16 @@ export function FormCanvas({
   selectedId,
   onSelect,
   hideUngroupedTitle = false,
+  readOnly = false,
 }: {
   designer: DesignerApi;
   selectedId: string | null;
   onSelect: (fieldId: string | null) => void;
   hideUngroupedTitle?: boolean;
+  readOnly?: boolean;
 }) {
   const { state, moveField, removeField } = designer;
+  const { descriptors } = useDynamicFormFieldTypes();
   const [activeId, setActiveId] = useState<string | null>(null);
 
   const sensors = useSensors(
@@ -67,6 +71,7 @@ export function FormCanvas({
 
   function onDragEnd(e: DragEndEvent) {
     setActiveId(null);
+    if (readOnly) return;
     const { active, over } = e;
     if (!over) return;
     const activeFieldId = String(active.id);
@@ -107,6 +112,8 @@ export function FormCanvas({
           selectedId={selectedId}
           onSelect={onSelect}
           onRemove={removeField}
+          descriptors={descriptors}
+          readOnly={readOnly}
         />
         {/* 分组 */}
         {state.groups.map((g) => (
@@ -117,6 +124,8 @@ export function FormCanvas({
             selectedId={selectedId}
             onSelect={onSelect}
             onRemoveField={removeField}
+            descriptors={descriptors}
+            readOnly={readOnly}
           />
         ))}
         {state.fields.length === 0 && state.groups.length === 0 && (
@@ -140,6 +149,8 @@ export function FieldContainer({
   selectedId,
   onSelect,
   onRemove,
+  descriptors,
+  readOnly = false,
 }: {
   containerId: string;
   title?: string;
@@ -147,6 +158,8 @@ export function FieldContainer({
   selectedId: string | null;
   onSelect: (id: string | null) => void;
   onRemove: (id: string) => void;
+  descriptors?: FieldTypeDescriptor[];
+  readOnly?: boolean;
 }) {
   return (
     <div className="rounded-md border bg-surface">
@@ -159,7 +172,7 @@ export function FieldContainer({
             字段卡余量（calc(span/24% − 8px)）与此 gap 对齐。 */}
         <div className="flex flex-wrap gap-[8px] p-2" data-container={containerId}>
           {fields.length === 0 ? (
-            <DroppableEmpty containerId={containerId} />
+            <DroppableEmpty containerId={containerId} readOnly={readOnly} />
           ) : (
             fields.map((f) => (
               <SortableFieldCard
@@ -168,6 +181,8 @@ export function FieldContainer({
                 selected={f.fieldId === selectedId}
                 onSelect={onSelect}
                 onRemove={onRemove}
+                descriptors={descriptors}
+                readOnly={readOnly}
               />
             ))
           )}
@@ -178,14 +193,20 @@ export function FieldContainer({
 }
 
 // 空容器的可拖入占位（让跨组拖到空组有落点）。
-function DroppableEmpty({ containerId }: { containerId: string }) {
+function DroppableEmpty({
+  containerId,
+  readOnly,
+}: {
+  containerId: string;
+  readOnly?: boolean;
+}) {
   const { setNodeRef } = useSortable({ id: containerId, disabled: true });
   return (
     <div
       ref={setNodeRef}
       className="flex h-12 w-full items-center justify-center rounded border border-dashed text-xs text-muted-foreground"
     >
-      拖字段到这里
+      {readOnly ? "暂无字段" : "拖字段到这里"}
     </div>
   );
 }
@@ -196,14 +217,19 @@ function SortableFieldCard({
   selected,
   onSelect,
   onRemove,
+  descriptors,
+  readOnly = false,
 }: {
   field: DynamicFormField;
   selected: boolean;
   onSelect: (id: string | null) => void;
   onRemove: (id: string) => void;
+  descriptors?: FieldTypeDescriptor[];
+  readOnly?: boolean;
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: field.fieldId,
+    disabled: readOnly,
   });
   const span = field.span ?? 24;
   // span/24 -> 宽度百分比。余量减一个完整 gap（8px，与容器 gap-[8px] 对齐，且与主题 spacing 解耦），
@@ -222,37 +248,43 @@ function SortableFieldCard({
         onSelect(field.fieldId);
       }}
       className={cn(
-        "group flex items-center gap-1 rounded-md border bg-background px-2 py-2 text-sm",
+        "group flex cursor-pointer items-center gap-1 rounded-md border bg-background px-2 py-2 text-sm",
         isDragging && "opacity-40",
         selected ? "border-brand ring-1 ring-brand/40" : "hover:border-muted-foreground/40",
       )}
     >
-      <button
-        type="button"
-        {...attributes}
-        {...listeners}
-        onClick={(e) => e.stopPropagation()}
-        className="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
-        aria-label="拖拽排序"
-      >
-        <GripVertical className="h-4 w-4" />
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          {...attributes}
+          {...listeners}
+          onClick={(e) => e.stopPropagation()}
+          className="cursor-grab text-muted-foreground hover:text-foreground active:cursor-grabbing"
+          aria-label="拖拽排序"
+        >
+          <GripVertical className="h-4 w-4" />
+        </button>
+      )}
       <span className="min-w-0 flex-1 truncate">
         {field.title}
-        <span className="ml-1.5 text-xs text-muted-foreground">{getFieldTypeLabel(field)}</span>
+        <span className="ml-1.5 text-xs text-muted-foreground">
+          {getFieldTypeLabel(field, descriptors)}
+        </span>
         {field.required === "1" && <span className="ml-1 text-destructive">*</span>}
       </span>
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          onRemove(field.fieldId);
-        }}
-        className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-destructive"
-        aria-label="删除字段"
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
+      {!readOnly && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onRemove(field.fieldId);
+          }}
+          className="opacity-0 transition-opacity group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+          aria-label="删除字段"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      )}
     </div>
   );
 }

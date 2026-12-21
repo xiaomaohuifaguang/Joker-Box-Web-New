@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { DynamicFormOption } from "@/types";
 import type { FieldControlProps } from "./registry";
+import { useDismissOnOutside } from "./useDismissOnOutside";
 
 // 级联选择：options 是树（children 递归）。CASCADER 值=路径数组 ["a","b"]；
 // MULTICASCADER 值=二维路径数组 [["a","b"],["c"]]。props.checkStrictly：true=可任选层级，false（默认）=仅叶子。
@@ -59,26 +60,7 @@ export function visibleOptions(options: DynamicFormOption[]): DynamicFormOption[
     .filter((o) => o.visible !== false)
     .map((o) => (o.children ? { ...o, children: visibleOptions(o.children) } : o));
 }
-const pathKey = (p: string[]) => p.join("");
-
-// 外部点击 / Esc 关闭。
-function useCloseOnOutside(open: boolean, onClose: () => void, rootRef: React.RefObject<HTMLDivElement | null>) {
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open, onClose, rootRef]);
-}
+const pathKey = (p: string[]) => JSON.stringify(p);
 
 // ---- 面板列（悬浮/内联共用）：横向多列，每列一级的选项 ----
 function DrillColumns({
@@ -190,19 +172,28 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
   // 数据源状态（API 远程）：异常/加载中 -> 触发框占位 + 禁用（去兜底后远程失败即不可选）。
   const sourceError = field.props?.__sourceError === true;
   const loading = field.props?.__sourceLoading === true;
+  const isBlocked = Boolean(disabled || loading || sourceError);
+  const allOptions = useMemo(() => field.options ?? [], [field.options]);
   // showAllOptions：联动 VALUE 赋值场景列全部选项（含 visible=false），显隐不生效。
   const options = useMemo(
-    () => (field.props?.showAllOptions ? (field.options ?? []) : visibleOptions(field.options ?? [])),
-    [field.options, field.props?.showAllOptions],
+    () => (field.props?.showAllOptions ? allOptions : visibleOptions(allOptions)),
+    [allOptions, field.props?.showAllOptions],
   );
   const strict = isStrict(field);
   const path = Array.isArray(value) ? (value as string[]) : [];
   const [open, setOpen] = useState(false);
   const [drill, setDrill] = useState<string[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
-  useCloseOnOutside(open, () => { setOpen(false); setDrill([]); }, rootRef);
+  useDismissOnOutside(open, rootRef, () => {
+    setOpen(false);
+    setDrill([]);
+  });
 
-  const display = path.length ? cascaderPathLabels(options, path).split("/").join(" / ") : "";
+  // 回显已选值走全量选项，确保「隐藏不删已选值」场景仍显示原标签；找不到时兜底原路径值。
+  const resolvedLabel = path.length ? cascaderPathLabels(allOptions, path) : "";
+  const display = path.length
+    ? (resolvedLabel ? resolvedLabel.split("/").join(" / ") : path.join(" / "))
+    : "";
   const selectedKey = pathKey(path);
 
   function select(node: DynamicFormOption, depth: number) {
@@ -213,12 +204,20 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
 
   return (
     <div ref={rootRef} className="relative">
-      <button
-        type="button"
-        disabled={disabled || loading || sourceError}
-        onClick={() => setOpen((o) => !o)}
+      <div
+        role="button"
+        tabIndex={isBlocked ? -1 : 0}
+        aria-disabled={isBlocked || undefined}
+        onClick={() => !isBlocked && setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (!isBlocked) setOpen((o) => !o);
+          }
+        }}
         className={cn(
-          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-sm transition-colors hover:bg-accent/50 disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-sm transition-colors",
+          isBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/50",
           !display && "text-muted-foreground",
         )}
       >
@@ -227,7 +226,7 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
             (sourceError ? "数据源异常" : loading ? "加载中…" : field.placeholder || "请选择")}
         </span>
         {/* 末尾位互斥：有值显 ×（点击清空），无值显 chevron。占同一位置。 */}
-        {!disabled && path.length > 0 ? (
+        {!isBlocked && path.length > 0 ? (
           <button
             type="button"
             aria-label="清空"
@@ -242,8 +241,8 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
         ) : (
           <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
         )}
-      </button>
-      {open && (
+      </div>
+      {open && !isBlocked && (
         <DrillColumns
           floating
           options={options}
@@ -264,9 +263,11 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
   // 数据源状态（API 远程）：异常/加载中 -> 触发框占位 + 禁用。
   const sourceError = field.props?.__sourceError === true;
   const loading = field.props?.__sourceLoading === true;
+  const isBlocked = Boolean(disabled || loading || sourceError);
+  const allOptions = useMemo(() => field.options ?? [], [field.options]);
   const options = useMemo(
-    () => (field.props?.showAllOptions ? (field.options ?? []) : visibleOptions(field.options ?? [])),
-    [field.options, field.props?.showAllOptions],
+    () => (field.props?.showAllOptions ? allOptions : visibleOptions(allOptions)),
+    [allOptions, field.props?.showAllOptions],
   );
   const strict = isStrict(field);
   const paths: string[][] = useMemo(
@@ -276,7 +277,10 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
   const [open, setOpen] = useState(false);
   const [drill, setDrill] = useState<string[]>([]);
   const rootRef = useRef<HTMLDivElement>(null);
-  useCloseOnOutside(open, () => { setOpen(false); setDrill([]); }, rootRef);
+  useDismissOnOutside(open, rootRef, () => {
+    setOpen(false);
+    setDrill([]);
+  });
 
   const selected = useMemo(() => new Set(paths.map(pathKey)), [paths]);
 
@@ -294,13 +298,18 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
       {/* 触发框：已选项直接填进框内（多选 tag 平铺，可单个移除）。 */}
       <div
         role="button"
-        tabIndex={disabled || loading || sourceError ? -1 : 0}
-        onClick={() => !(disabled || loading || sourceError) && setOpen((o) => !o)}
-        onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (!(disabled || loading || sourceError)) setOpen((o) => !o); } }}
+        tabIndex={isBlocked ? -1 : 0}
+        aria-disabled={isBlocked || undefined}
+        onClick={() => !isBlocked && setOpen((o) => !o)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            if (!isBlocked) setOpen((o) => !o);
+          }
+        }}
         className={cn(
           "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm transition-colors",
-          (disabled || loading || sourceError) && "cursor-not-allowed opacity-50",
-          !(disabled || loading || sourceError) && "cursor-pointer hover:bg-accent/50",
+          isBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/50",
         )}
       >
         {paths.length === 0 && (
@@ -310,13 +319,14 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
         )}
         {paths.map((p) => {
           const key = pathKey(p);
+          const pillLabel = cascaderPathLabels(allOptions, p) || p.join("/");
           return (
             <span
               key={key}
               className="flex items-center gap-0.5 rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
             >
-              {cascaderPathLabels(options, p)}
-              {!disabled && (
+              {pillLabel}
+              {!isBlocked && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); removePath(key); }}
@@ -330,7 +340,7 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
           );
         })}
         {/* 末尾位互斥：有值显 ×（清空全部），无值显 chevron。 */}
-        {!disabled && paths.length > 0 ? (
+        {!isBlocked && paths.length > 0 ? (
           <button
             type="button"
             aria-label="清空全部"
@@ -347,7 +357,7 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
         )}
       </div>
 
-      {open && (
+      {open && !isBlocked && (
         <DrillColumns
           floating
           options={options}

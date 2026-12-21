@@ -7,18 +7,21 @@ import { OrgPicker } from "./OrgPicker";
 import type { CustomFieldControlProps } from "./types";
 
 export function toNumberArray(v: unknown): number[] {
+  const out = new Set<number>();
   if (Array.isArray(v)) {
-    return Array.from(
-      new Set(
-        v
-          .map((x) => (typeof x === "number" ? x : Number(x)))
-          .filter((n) => Number.isInteger(n)),
-      ),
-    );
+    for (const x of v) {
+      if (typeof x === "number") {
+        if (Number.isInteger(x)) out.add(x);
+      } else if (typeof x === "string" && x.trim() !== "") {
+        const n = Number(x.trim());
+        if (Number.isInteger(n)) out.add(n);
+      }
+    }
+    return Array.from(out);
   }
   if (typeof v === "number" && Number.isInteger(v)) return [v];
   if (typeof v === "string" && v.trim() !== "") {
-    const n = Number(v);
+    const n = Number(v.trim());
     if (Number.isInteger(n)) return [n];
   }
   return [];

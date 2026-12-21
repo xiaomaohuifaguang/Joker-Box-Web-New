@@ -30,9 +30,9 @@ import type {
 import { cn } from "@/lib/utils";
 import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import {
-  FIELD_GROUPS,
   FIELD_REGISTRY,
   createField,
+  filterFieldPalette,
 } from "@/app/console/form/dynamicForm-manager/_components/fields/registry";
 import { createCustomField } from "@/app/console/form/dynamicForm-manager/_components/fields/custom/registry";
 import { FieldConfigPanel } from "@/app/console/form/dynamicForm-manager/_components/FieldConfigPanel";
@@ -69,30 +69,10 @@ export function DynamicFormFieldTemplateFormDialog({
   const [reloadKey, setReloadKey] = useState(0);
   const [typeSearch, setTypeSearch] = useState("");
 
-  const typeKw = typeSearch.trim().toLowerCase();
-  const filteredBasicGroups = useMemo(() => {
-    return FIELD_GROUPS.map((group) => {
-      const items = Object.values(FIELD_REGISTRY).filter((m) => {
-        if (m.group !== group) return false;
-        if (!typeKw) return true;
-        return (
-          m.label.toLowerCase().includes(typeKw) ||
-          m.type.toLowerCase().includes(typeKw) ||
-          group.toLowerCase().includes(typeKw)
-        );
-      });
-      return { group, items };
-    }).filter((g) => g.items.length > 0);
-  }, [typeKw]);
-
-  const filteredCustom = useMemo(() => {
-    if (!typeKw) return customDescriptors;
-    return customDescriptors.filter((d) => {
-      const ct = (d.customType ?? "").toLowerCase();
-      const label = (d.label ?? "").toLowerCase();
-      return label.includes(typeKw) || ct.includes(typeKw) || "自定义".includes(typeKw);
-    });
-  }, [customDescriptors, typeKw]);
+  const { basicGroups: filteredBasicGroups, customItems: filteredCustom } = useMemo(
+    () => filterFieldPalette(customDescriptors, typeSearch),
+    [customDescriptors, typeSearch],
+  );
 
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
@@ -105,6 +85,7 @@ export function DynamicFormFieldTemplateFormDialog({
       // 编辑：先 loading（清旧值防闪现），effect 异步拉详情回填；新增：直接给默认 INPUT 字段。
       setDetailLoading(!!editing);
       setInfoError(false);
+      setTypeSearch("");
       setForm(EMPTY);
       setField(editing ? null : createField("INPUT", 0));
     }

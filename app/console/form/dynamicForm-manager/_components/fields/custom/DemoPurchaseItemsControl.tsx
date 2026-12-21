@@ -26,6 +26,7 @@ import type {
   DemoPurchaseItemsValue,
 } from "@/types";
 import type { CustomFieldControlProps } from "./types";
+import { useDismissOnOutside } from "../useDismissOnOutside";
 
 const CURRENCY_SYMBOL: Record<DemoPurchaseCurrency, string> = {
   CNY: "¥",
@@ -72,6 +73,8 @@ export function emptyPurchaseValue(
 export function normalizePurchaseValue(
   v: unknown,
   defaultCurrency: DemoPurchaseCurrency = "CNY",
+  allowDiscount = true,
+  trustServerTotals = false,
 ): DemoPurchaseItemsValue {
   if (!v || typeof v !== "object" || Array.isArray(v)) {
     return emptyPurchaseValue(defaultCurrency);
@@ -87,14 +90,15 @@ export function normalizePurchaseValue(
     .map((r) => {
       const quantity = typeof r.quantity === "number" ? r.quantity : Number(r.quantity) || 1;
       const unitPrice = typeof r.unitPrice === "number" ? r.unitPrice : Number(r.unitPrice) || 0;
-      const discountRate =
+      const rawDiscount =
         typeof r.discountRate === "number"
           ? r.discountRate
           : Number(r.discountRate) || 1;
+      const discountRate = allowDiscount ? rawDiscount : 1;
       const subtotal =
-        typeof r.subtotal === "number"
+        trustServerTotals && typeof r.subtotal === "number" && Number.isFinite(r.subtotal)
           ? r.subtotal
-          : round2(quantity * unitPrice * discountRate);
+          : round2(Math.max(0, quantity) * Math.max(0, unitPrice) * Math.max(0, discountRate));
       return {
         skuCode: typeof r.skuCode === "string" && r.skuCode ? r.skuCode : undefined,
         itemName: typeof r.itemName === "string" ? r.itemName : "",
@@ -107,7 +111,19 @@ export function normalizePurchaseValue(
         remark: typeof r.remark === "string" ? r.remark : "",
       };
     });
-  return recomputePurchaseValue(items, currency, true);
+  if (trustServerTotals) {
+    const fallback = recomputePurchaseValue(items, currency, allowDiscount);
+    return {
+      currency,
+      items,
+      itemCount: typeof o.itemCount === "number" ? o.itemCount : fallback.itemCount,
+      totalQuantity:
+        typeof o.totalQuantity === "number" ? o.totalQuantity : fallback.totalQuantity,
+      totalAmount: typeof o.totalAmount === "number" ? o.totalAmount : fallback.totalAmount,
+      maxUnitPrice: typeof o.maxUnitPrice === "number" ? o.maxUnitPrice : fallback.maxUnitPrice,
+    };
+  }
+  return recomputePurchaseValue(items, currency, allowDiscount);
 }
 
 function recomputePurchaseValue(
@@ -164,8 +180,8 @@ export function DemoPurchaseItemsControl({
   const maxTotalAmount = props.maxTotalAmount ?? null;
 
   const data = useMemo(
-    () => normalizePurchaseValue(value, currency),
-    [value, currency],
+    () => normalizePurchaseValue(value, currency, allowDiscount, true),
+    [value, currency, allowDiscount],
   );
   const dv =
     displayValue && typeof displayValue === "object" && !Array.isArray(displayValue)
@@ -180,34 +196,18 @@ export function DemoPurchaseItemsControl({
   const [recalculating, setRecalculating] = useState(false);
   const catalogRef = useRef<HTMLDivElement>(null);
 
-  // 点击外部或 Escape 收起目录面板（内联定位不 portal）。
-  useEffect(() => {
-    if (!catalogOpen) return;
-    const onPointer = (e: PointerEvent) => {
-      if (catalogRef.current && !catalogRef.current.contains(e.target as Node)) {
-        setCatalogOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setCatalogOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [catalogOpen]);
+  useDismissOnOutside(catalogOpen, catalogRef, () => setCatalogOpen(false));
 
-  const querySig = `${catalogOpen ? 1 : 0}|${keyword}|${category}`;
+  const canQueryCatalog = catalogOpen && !disabled;
+  const querySig = `${canQueryCatalog ? 1 : 0}|${keyword}|${category}`;
   const [prevSig, setPrevSig] = useState(querySig);
   if (prevSig !== querySig) {
     setPrevSig(querySig);
-    if (catalogOpen && !disabled) setCatalogLoading(true);
+    setCatalogLoading(canQueryCatalog);
   }
 
   useEffect(() => {
-    if (!catalogOpen || disabled) return;
+    if (!canQueryCatalog) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       invokeCustomFieldAction<DemoCatalogItem[]>({
@@ -239,7 +239,7 @@ export function DemoPurchaseItemsControl({
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [catalogOpen, disabled, keyword, category, field.fieldId]);
+  }, [canQueryCatalog, keyword, category, field.fieldId]);
 
   function emitItems(nextItems: DemoPurchaseItemRow[]) {
     onChange(recomputePurchaseValue(nextItems, currency, allowDiscount));
@@ -311,7 +311,8 @@ export function DemoPurchaseItemsControl({
         formData,
       });
       if (result && typeof result === "object") {
-        onChange(normalizePurchaseValue(result, currency));
+        // 保留服务端 BigDecimal 权威核价结果，不再用本地浮点重算覆写。
+        onChange(normalizePurchaseValue(result, currency, allowDiscount, true));
         toast.success("服务端核价完成，已同步权威金额");
       }
     } catch (err) {

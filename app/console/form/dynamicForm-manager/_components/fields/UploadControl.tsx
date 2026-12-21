@@ -30,14 +30,16 @@ export function UploadControl({ field, value, onChange, disabled }: FieldControl
     if (picked.length > room) toast.error(`最多上传 ${max} 个文件`);
     if (!toUpload.length) return;
     setUploading(true);
+    const uploaded: FileInfo[] = [];
     try {
-      const uploaded: FileInfo[] = [];
       for (const f of toUpload) uploaded.push(await uploadDynamicFormFile(f));
-      const next = [...files, ...uploaded];
-      onChange(max === 1 ? next[0] : next);
     } catch (err) {
       notifyApiError(err, "上传失败");
     } finally {
+      if (uploaded.length > 0) {
+        const next = [...files, ...uploaded];
+        onChange(max === 1 ? next[0] : next);
+      }
       setUploading(false);
     }
   }

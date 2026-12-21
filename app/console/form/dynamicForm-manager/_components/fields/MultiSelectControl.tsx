@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import { visibleOptions } from "./CascaderControl";
 import type { FieldControlProps } from "./registry";
+import { useDismissOnOutside } from "./useDismissOnOutside";
 
 // 下拉多选（MULTISELECT）：触发框内平铺已选 tag + 点开下拉面板 checkbox 多选。
 // 和「多选框 CHECKBOX」（平铺 checkbox 组）区分：MULTISELECT 收进下拉、选项多时更省地方。
@@ -16,32 +17,20 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
   // 数据源状态（API 远程）：异常/加载中 -> 触发框占位 + 禁用（去兜底后远程失败即不可选）。
   const sourceError = field.props?.__sourceError === true;
   const loading = field.props?.__sourceLoading === true;
+  const isBlocked = Boolean(disabled || loading || sourceError);
+  const allOptions = useMemo(() => field.options ?? [], [field.options]);
   const options = useMemo(
-    () => (field.props?.showAllOptions ? (field.options ?? []) : visibleOptions(field.options ?? [])),
-    [field.options, field.props?.showAllOptions],
+    () => (field.props?.showAllOptions ? allOptions : visibleOptions(allOptions)),
+    [allOptions, field.props?.showAllOptions],
   );
   const arr: string[] = useMemo(() => (Array.isArray(value) ? (value as string[]) : []), [value]);
   const selected = useMemo(() => new Set(arr), [arr]);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismissOnOutside(open, rootRef, () => setOpen(false));
 
-  const labelOf = (v: string) => options.find((o) => o.value === v)?.label ?? v;
+  const labelOf = (v: string) => allOptions.find((o) => o.value === v)?.label ?? v;
   const toggle = (v: string, on: boolean) =>
     onChange(on ? [...arr, v] : arr.filter((x) => x !== v));
 
@@ -50,18 +39,18 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
       {/* 触发框：已选 tag 平铺，可单个移除。 */}
       <div
         role="button"
-        tabIndex={disabled || loading || sourceError ? -1 : 0}
-        onClick={() => !(disabled || loading || sourceError) && setOpen((o) => !o)}
+        tabIndex={isBlocked ? -1 : 0}
+        aria-disabled={isBlocked || undefined}
+        onClick={() => !isBlocked && setOpen((o) => !o)}
         onKeyDown={(e) => {
           if (e.key === "Enter" || e.key === " ") {
             e.preventDefault();
-            if (!(disabled || loading || sourceError)) setOpen((o) => !o);
+            if (!isBlocked) setOpen((o) => !o);
           }
         }}
         className={cn(
           "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm transition-colors",
-          (disabled || loading || sourceError) && "cursor-not-allowed opacity-50",
-          !(disabled || loading || sourceError) && "cursor-pointer hover:bg-accent/50",
+          isBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/50",
         )}
       >
         {arr.length === 0 && (
@@ -75,7 +64,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
             className="flex items-center gap-0.5 rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
           >
             {labelOf(v)}
-            {!disabled && (
+            {!isBlocked && (
               <button
                 type="button"
                 onClick={(e) => {
@@ -91,7 +80,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
           </span>
         ))}
         {/* 末尾位互斥：有值显 ×（清空全部），无值显 chevron。 */}
-        {!disabled && arr.length > 0 ? (
+        {!isBlocked && arr.length > 0 ? (
           <button
             type="button"
             aria-label="清空全部"
@@ -108,7 +97,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
         )}
       </div>
 
-      {open && (
+      {open && !isBlocked && (
         <div className="absolute left-0 top-full z-50 mt-1 w-full min-w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
           <div className="max-h-60 overflow-y-auto">
             {options.length === 0 && (

@@ -30,12 +30,13 @@ export function InstanceListPanel({
   const [size, setSize] = useState(10);
 
   useEffect(() => {
+    if (searchInput === search) return;
     const t = setTimeout(() => {
       setSearch(searchInput);
       setCurrent(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
   const { page, loading } = useDynamicFormInstancePage({ search, current, size });
   const records = page?.records ?? [];

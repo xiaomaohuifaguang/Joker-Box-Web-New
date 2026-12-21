@@ -27,7 +27,7 @@ import {
 import { validateFieldState } from "./validate";
 import { useRemoteOptions, type RemoteStatus } from "./useRemoteOptions";
 
-export interface DynamicFormRendererProps {
+interface DynamicFormRendererProps {
   fields: DynamicFormField[];
   groups: DynamicFormFieldGroup[];
   linkageRules: DynamicFormLinkageRule[];
@@ -43,6 +43,8 @@ export interface DynamicFormRendererHandle {
   collectData: () => Record<string, unknown>;
   collectAllData: () => Record<string, unknown>;
   clearEdgeTriggers: () => void;
+  /** 按表单字段渲染顺序定位第一个出错字段并平滑滚动到视口中央（兼容刚展开的折叠分组） */
+  scrollToFirstError: (fieldErrors: Record<string, string>) => void;
 }
 
 // 共享填写态渲染器：按 fields/groups/linkageRules 用真实控件按 24 栅格渲染，
@@ -107,17 +109,24 @@ export const DynamicFormRenderer = forwardRef<
     }),
   );
 
+  const containerRef = useRef<HTMLDivElement>(null);
+
   // VALUE 规则边沿触发：条件由不满足→满足时赋一次。ref 记上次结果。
   const valueRulePrev = useRef<Map<string, boolean>>(new Map());
   const valueChainCount = useRef(0);
   const valueChainWarned = useRef(false);
   useEffect(() => {
+    if (disabled) return;
     const v: Record<string, unknown> = {};
     for (const f of allFields) v[f.fieldId] = valueOf(f);
+    const orderedValueRules = linkageRules
+      .map((rule, idx) => ({ rule, idx }))
+      .filter(({ rule }) => findValueRule(rule))
+      .sort((a, b) => (a.rule.sortOrder ?? 0) - (b.rule.sortOrder ?? 0));
     let assigned = false;
-    for (const rule of linkageRules) {
-      if (!findValueRule(rule)) continue;
-      const key = rule.id ?? `${rule.targetFieldId}:${rule.name}`;
+    for (const { rule, idx } of orderedValueRules) {
+      if (effState.get(rule.targetFieldId)?.disabled) continue;
+      const key = rule.id ?? `__idx_${idx}:${rule.targetFieldId}`;
       const hit = evalRule(rule, v, evalCtx);
       const prev = valueRulePrev.current.get(key) ?? false;
       if (hit && !prev && valueChainCount.current < 10) {
@@ -137,7 +146,7 @@ export const DynamicFormRenderer = forwardRef<
       valueChainWarned.current = false;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [values, evalCtx]);
+  }, [values, evalCtx, linkageRules, disabled]);
 
   useImperativeHandle(ref, () => ({
     // 逐字段校验：隐/禁跳过（数据源异常已并入 disabled）。返回 fieldId->错误（空=通过）。
@@ -185,13 +194,37 @@ export const DynamicFormRenderer = forwardRef<
       valueChainCount.current = 0;
       valueChainWarned.current = false;
     },
+    // 按表单字段定义顺序定位首个可见出错字段并平滑滚动（rAF 等待折叠分组展开后再定位）。
+    scrollToFirstError(fieldErrors: Record<string, string>) {
+      const firstId =
+        allFields.find(
+          (f) => f.fieldId in fieldErrors && effState.get(f.fieldId)?.visible !== false,
+        )?.fieldId ??
+        allFields.find((f) => f.fieldId in fieldErrors)?.fieldId ??
+        Object.keys(fieldErrors)[0];
+      if (!firstId) return;
+      const run = () => {
+        const root = containerRef.current ?? document;
+        const escaped =
+          typeof CSS !== "undefined" && typeof CSS.escape === "function"
+            ? CSS.escape(firstId)
+            : firstId.replace(/"/g, '\\"');
+        const el = root.querySelector(`[data-field-id="${escaped}"]`);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(run);
+      } else {
+        run();
+      }
+    },
   }));
 
   if (allFields.length === 0) {
     return <p className="py-8 text-center text-sm text-muted-foreground">还没有字段</p>;
   }
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={containerRef} className="flex flex-col gap-4">
       {fields.length > 0 && (
         <RendererGroup
           fields={fields}
@@ -328,7 +361,11 @@ function RendererField({
   const span = field.span ?? 24;
   const Control = meta?.Control;
   return (
-    <div className="flex flex-col gap-1.5" style={{ gridColumn: `span ${span} / span ${span}` }}>
+    <div
+      data-field-id={field.fieldId}
+      className="flex flex-col gap-1.5"
+      style={{ gridColumn: `span ${span} / span ${span}` }}
+    >
       <Label className={cn("text-sm", error && "text-destructive")}>
         {field.title}
         {field.required === "1" && <span className="ml-0.5 text-destructive">*</span>}

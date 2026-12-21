@@ -33,7 +33,7 @@ import type {
 } from "./types";
 
 // 前端已注册的自定义组件注册表（按 customType 索引）。
-export const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
+const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
   ORG_SELECTOR: {
     customType: "ORG_SELECTOR",
     label: "部门选择器",
@@ -49,8 +49,6 @@ export const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
     }),
     defaultValue: () => [],
     emptyValue: () => [],
-    Control: OrgSelectorControl,
-    ConfigPanel: OrgSelectorConfigPanel,
   },
   USER_SELECTOR: {
     customType: "USER_SELECTOR",
@@ -67,8 +65,6 @@ export const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
     }),
     defaultValue: () => [],
     emptyValue: () => [],
-    Control: UserSelectorControl,
-    ConfigPanel: UserSelectorConfigPanel,
   },
   ORG_USER_SELECTOR: {
     customType: "ORG_USER_SELECTOR",
@@ -90,8 +86,6 @@ export const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
     }),
     defaultValue: () => ({ orgIds: [], userIds: [] }),
     emptyValue: () => ({ orgIds: [], userIds: [] }),
-    Control: OrgUserSelectorControl,
-    ConfigPanel: OrgUserSelectorConfigPanel,
   },
   DEMO_COMPANY_CARD: {
     customType: "DEMO_COMPANY_CARD",
@@ -105,8 +99,6 @@ export const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
     }),
     defaultValue: () => null,
     emptyValue: () => null,
-    Control: DemoCompanyCardControl,
-    ConfigPanel: DemoCompanyCardConfigPanel,
   },
   DEMO_PURCHASE_ITEMS: {
     customType: "DEMO_PURCHASE_ITEMS",
@@ -126,8 +118,6 @@ export const CUSTOM_FIELD_REGISTRY: Record<string, CustomFieldMeta> = {
         c === "USD" || c === "EUR" || c === "CNY" ? c : "CNY";
       return emptyPurchaseValue(currency);
     },
-    Control: DemoPurchaseItemsControl,
-    ConfigPanel: DemoPurchaseItemsConfigPanel,
   },
 };
 

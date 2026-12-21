@@ -109,6 +109,11 @@ export function FormDesigner({
     return allFields.find((f) => f.fieldId === selectedId) ?? null;
   }, [allFields, selectedId]);
 
+  const groupOptions = useMemo(
+    () => designer.state.groups.map((g) => ({ key: groupKey(g), name: g.name })),
+    [designer.state.groups],
+  );
+
   // 插入字段到目标容器（未分组/已有分组/新建分组），sort = 目标容器当前字段数，插入后选中。
   // buildField 由调用方给（新建类型字段 / 模板转换字段），sort 在此定。
   function insertField(
@@ -135,14 +140,14 @@ export function FormDesigner({
       setSelectedId(field.fieldId);
       return;
     }
-    // 加入未分组或已有分组（containerId 是分组名或 UNGROUPED_ID）。
+    // 加入未分组或已有分组（containerId 为 UNGROUPED_ID 或 groupKey）。
     if (containerId === UNGROUPED_ID || !containerId) {
       const field = buildField(designer.state.fields.length);
       designer.addField(field, UNGROUPED_ID);
       setSelectedId(field.fieldId);
       return;
     }
-    const g = designer.state.groups.find((x) => x.name === containerId);
+    const g = designer.state.groups.find((x) => groupKey(x) === containerId);
     if (g) {
       const field = buildField(g.fields.length);
       designer.addField(field, groupKey(g));
@@ -215,7 +220,7 @@ export function FormDesigner({
       containerFields = designer.state.fields;
       containerIdResolved = UNGROUPED_ID;
     } else {
-      const g = designer.state.groups.find((x) => x.name === containerId);
+      const g = designer.state.groups.find((x) => groupKey(x) === containerId);
       if (!g) return;
       containerFields = g.fields;
       containerIdResolved = groupKey(g);
@@ -275,8 +280,10 @@ export function FormDesigner({
     );
   }
 
-  // 版本切换器可选项：当前草稿（不传 version）+ 各已发布历史版本。
-  const historyVersions = published?.versions ?? [];
+  // 版本切换器可选项：当前草稿（不传 version）+ 各已发布历史版本（过滤空 version 防 Radix Select 报错）。
+  const historyVersions = (published?.versions ?? []).filter(
+    (v): v is typeof v & { version: string } => Boolean(v.version),
+  );
   const showVersionSwitch = !readOnly && !!id && historyVersions.length > 0;
 
   return (
@@ -305,7 +312,7 @@ export function FormDesigner({
             <SelectContent position="popper">
               <SelectItem value="__draft__">当前草稿</SelectItem>
               {historyVersions.map((v) => (
-                <SelectItem key={v.version} value={v.version ?? ""}>
+                <SelectItem key={v.version} value={v.version}>
                   {v.version}
                   {v.version === published?.latestVersion ? "（最新发布）" : ""}
                   {v.publishTime ? ` · ${v.publishTime}` : ""}
@@ -320,7 +327,7 @@ export function FormDesigner({
             预览
           </Button>
           {!readOnly && (
-            <Button size="sm" onClick={save} disabled={busy}>
+            <Button size="sm" onClick={save} disabled={busy || switching}>
               <Save className="h-4 w-4" />
               {busy ? "保存中…" : "保存"}
             </Button>
@@ -346,20 +353,24 @@ export function FormDesigner({
         />
       </div>
 
-      {/* 三栏。只读查看：designer 的所有变更都是纯客户端 state（仅「保存」落库，保存按钮已隐藏），
-          故无需阻断滚动——长表单要能滚动看全。只禁用真正的编辑控件：
-          字段库/画布不可点（不可加字段、不可拖拽改排序），配置面板 fieldset disabled 禁用控件但保留滚动。 */}
+      {/* 三栏。只读查看：字段库不可编辑，画布支持滚动与点选字段以在右侧查看配置（拖拽/删除已按 readOnly 禁用），
+          配置面板 fieldset disabled 禁用编辑控件但保留滚动。 */}
       <div className={cn("flex min-h-0 flex-1 overflow-hidden rounded-lg border transition-opacity", switching && "pointer-events-none opacity-50")}>
-        <div className={cn("w-56 shrink-0 overflow-hidden border-r bg-surface", readOnly && "pointer-events-none select-none")}>
+        <div className={cn("w-56 shrink-0 overflow-hidden border-r bg-surface", readOnly && "pointer-events-none select-none opacity-60")}>
           <FieldPalette
-            groupNames={designer.allGroupNames}
+            groups={groupOptions}
             onAdd={handleAddField}
             onAddTemplate={handleAddTemplateField}
             onAddGroupTemplate={handleAddGroupTemplate}
           />
         </div>
-        <div className={cn("min-w-0 flex-1 overflow-hidden bg-muted/30", readOnly && "pointer-events-none select-none")}>
-          <FormCanvas designer={designer} selectedId={selectedId} onSelect={readOnly ? () => {} : setSelectedId} />
+        <div className="min-w-0 flex-1 overflow-hidden bg-muted/30">
+          <FormCanvas
+            designer={designer}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            readOnly={readOnly}
+          />
         </div>
         <div className="flex w-80 shrink-0 flex-col overflow-hidden border-l bg-surface">
           <Tabs defaultValue="field" className="flex h-full flex-col">

@@ -9,7 +9,6 @@ import {
   updateDynamicFormFieldGroupTemplate,
 } from "@/lib/api/dynamicFormFieldGroupTemplate";
 import { notifyApiError } from "@/lib/api";
-import { randomId } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -36,9 +35,8 @@ import {
   type DesignerState,
 } from "@/app/console/form/dynamicForm-manager/_components/designer-state";
 import {
-  FIELD_GROUPS,
-  FIELD_REGISTRY,
   createField,
+  filterFieldPalette,
 } from "@/app/console/form/dynamicForm-manager/_components/fields/registry";
 import { createCustomField } from "@/app/console/form/dynamicForm-manager/_components/fields/custom/registry";
 import { FormCanvas } from "@/app/console/form/dynamicForm-manager/_components/FormCanvas";
@@ -46,7 +44,7 @@ import { FieldConfigPanel } from "@/app/console/form/dynamicForm-manager/_compon
 import { LinkagePanel } from "@/app/console/form/dynamicForm-manager/_components/LinkagePanel";
 import { TemplatePickerDialog } from "@/app/console/form/dynamicForm-manager/_components/TemplatePickerDialog";
 import { FormPreviewDialog } from "@/app/console/form/dynamicForm-manager/_components/FormPreviewDialog";
-import { fieldsFromTemplate, parseFieldTemplate, rulesFromTemplate } from "@/app/console/form/fieldTemplate";
+import { fieldFromTemplate, fieldsFromTemplate, rulesFromTemplate } from "@/app/console/form/fieldTemplate";
 
 const EMPTY: DynamicFormFieldGroupTemplate = {
   id: 0,
@@ -80,30 +78,10 @@ export function DynamicFormFieldGroupTemplateFormDialog({
   const [previewOpen, setPreviewOpen] = useState(false);
   const [typeSearch, setTypeSearch] = useState("");
 
-  const typeKw = typeSearch.trim().toLowerCase();
-  const filteredBasicGroups = useMemo(() => {
-    return FIELD_GROUPS.map((group) => {
-      const items = Object.values(FIELD_REGISTRY).filter((m) => {
-        if (m.group !== group) return false;
-        if (!typeKw) return true;
-        return (
-          m.label.toLowerCase().includes(typeKw) ||
-          m.type.toLowerCase().includes(typeKw) ||
-          group.toLowerCase().includes(typeKw)
-        );
-      });
-      return { group, items };
-    }).filter((g) => g.items.length > 0);
-  }, [typeKw]);
-
-  const filteredCustom = useMemo(() => {
-    if (!typeKw) return customDescriptors;
-    return customDescriptors.filter((d) => {
-      const ct = (d.customType ?? "").toLowerCase();
-      const label = (d.label ?? "").toLowerCase();
-      return label.includes(typeKw) || ct.includes(typeKw) || "自定义".includes(typeKw);
-    });
-  }, [customDescriptors, typeKw]);
+  const { basicGroups: filteredBasicGroups, customItems: filteredCustom } = useMemo(
+    () => filterFieldPalette(customDescriptors, typeSearch),
+    [customDescriptors, typeSearch],
+  );
 
   const designer = useDesignerState();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -119,11 +97,12 @@ export function DynamicFormFieldGroupTemplateFormDialog({
     if (open) {
       setDetailLoading(!!editing);
       setInfoError(false);
+      setTypeSearch("");
       setForm(EMPTY);
       setSelectedId(null);
-      // 新增：默认一个空 INPUT 字段起步。
+      // 每次打开先清旧画布状态，防止编辑态加载中/失败时残留上一条模板数据。
+      designer.reset(emptyState());
       if (!editing) {
-        designer.reset(emptyState());
         const f = createField("INPUT", 0);
         designer.addField(f, UNGROUPED_ID);
         setSelectedId(f.fieldId);
@@ -139,8 +118,9 @@ export function DynamicFormFieldGroupTemplateFormDialog({
         if (cancelled) return;
         setForm(d);
         const fields = fieldsFromTemplate(d.fieldsTemplate);
-        // 字段保留原始 fieldId（fieldsFromTemplate 不再重生成），与规则引用天然一致，直接解析规则。
-        const rules = rulesFromTemplate(d.linkageRules);
+        // 字段保留原始 fieldId（fieldsFromTemplate 不再重生成），与规则引用天然一致；
+        // 若字段解析失败重置为默认字段，同步清空失效联动规则防止悬空引用。
+        const rules = fields ? rulesFromTemplate(d.linkageRules) : [];
         if (!fields) {
           toast.warning("字段模板内容无法解析，已重置为默认字段");
         }
@@ -389,7 +369,7 @@ export function DynamicFormFieldGroupTemplateFormDialog({
         <DialogFooter>
           <Button
             variant="outline"
-            disabled={designer.state.fields.length === 0}
+            disabled={detailLoading || infoError || designer.state.fields.length === 0}
             onClick={() => setPreviewOpen(true)}
           >
             <Eye className="h-4 w-4" />
@@ -421,16 +401,11 @@ export function DynamicFormFieldGroupTemplateFormDialog({
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         onPick={(tpl) => {
-          // 复用单字段解析：剥 id/value + 重生成 fieldId；sort 由插入时容器长度定。
-          const parsed = parseFieldTemplate(tpl.fieldTemplate);
-          if (!parsed) {
+          const field = fieldFromTemplate(tpl, designer.state.fields.length);
+          if (!field) {
             toast.error("字段模板内容无法解析");
             return;
           }
-          const { id, value, ...rest } = parsed;
-          void id;
-          void value;
-          const field = { ...rest, fieldId: randomId(), sort: designer.state.fields.length };
           designer.addField(field, UNGROUPED_ID);
           setSelectedId(field.fieldId);
         }}

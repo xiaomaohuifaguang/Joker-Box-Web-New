@@ -59,7 +59,7 @@ function DynamicFormFill() {
         <p className="mt-2 text-sm text-muted-foreground">
           「{form.name}」已收到你的填写。
         </p>
-        <Button className="mt-6" onClick={() => { rendererRef.current?.clearEdgeTriggers(); refill(); }}>
+        <Button className="mt-6" onClick={refill}>
           再填一次
         </Button>
       </Container>
@@ -93,6 +93,7 @@ function DynamicFormFill() {
               void submit(
                 () => rendererRef.current?.validate() ?? {},
                 () => rendererRef.current?.collectData() ?? {},
+                (errs) => rendererRef.current?.scrollToFirstError(errs),
               )
             }
             disabled={submitting}

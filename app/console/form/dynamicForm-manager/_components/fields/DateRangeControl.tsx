@@ -12,7 +12,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Clearable, type FieldControlProps } from "./registry";
+import { Clearable, parseLocalDate, type FieldControlProps } from "./registry";
 
 // 日期范围（DATERANGE）：值 = [start, end] 字符串数组（可为空数组/undefined）。
 // date-only 存 yyyy-MM-dd；props.withTime===true 时存 yyyy-MM-dd HH:mm（日历下方加时间 Input）。
@@ -32,7 +32,7 @@ function RangeEndpointPicker({
   disabled?: boolean;
   withTime: boolean;
 }) {
-  const date = value ? new Date(value.replace(" ", "T")) : undefined;
+  const date = parseLocalDate(value);
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -70,7 +70,8 @@ function RangeEndpointPicker({
               value={value.includes(" ") ? value.split(" ")[1] : ""}
               onChange={(e) => {
                 const base = value ? value.split(" ")[0] : format(new Date(), "yyyy-MM-dd");
-                onChange(`${base} ${e.target.value}`);
+                const time = e.target.value || "00:00";
+                onChange(`${base} ${time}`);
               }}
               className="bg-background text-foreground dark:[color-scheme:dark]"
             />

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Check, ChevronsUpDown, LayoutTemplate, Layers, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -14,19 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import type {
   DynamicFormField,
   DynamicFormFieldGroupTemplate,
@@ -34,11 +21,17 @@ import type {
   FieldTypeDescriptor,
 } from "@/types";
 import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
-import { FIELD_GROUPS, FIELD_REGISTRY } from "./fields/registry";
+import { filterFieldPalette } from "./fields/registry";
+import { useDismissOnOutside } from "./fields/useDismissOnOutside";
 import { fieldFromTemplate, groupFromTemplate } from "@/app/console/form/fieldTemplate";
 import { UNGROUPED_ID } from "./designer-state";
 import { TemplatePickerDialog } from "./TemplatePickerDialog";
 import { GroupTemplatePickerDialog } from "./GroupTemplatePickerDialog";
+
+export interface FieldPaletteGroupOption {
+  key: string;
+  name: string;
+}
 
 type PendingAdd =
   | { kind: "basic"; type: DynamicFormFieldType; label: string }
@@ -46,12 +39,12 @@ type PendingAdd =
 
 // 左栏字段库：顶部「从模板插入」/「从组合模板插入」+ 分组列出所有基础字段与后端注册自定义组件，点击弹出「添加到分组」对话框。
 export function FieldPalette({
-  groupNames,
+  groups,
   onAdd,
   onAddTemplate,
   onAddGroupTemplate,
 }: {
-  groupNames: string[];
+  groups: FieldPaletteGroupOption[];
   onAdd: (
     type: DynamicFormFieldType,
     containerId: string,
@@ -79,30 +72,10 @@ export function FieldPalette({
   const [groupPickerOpen, setGroupPickerOpen] = useState(false);
   const [search, setSearch] = useState("");
 
-  const kw = search.trim().toLowerCase();
-  const filteredBasicGroups = useMemo(() => {
-    return FIELD_GROUPS.map((group) => {
-      const items = Object.values(FIELD_REGISTRY).filter((m) => {
-        if (m.group !== group) return false;
-        if (!kw) return true;
-        return (
-          m.label.toLowerCase().includes(kw) ||
-          m.type.toLowerCase().includes(kw) ||
-          group.toLowerCase().includes(kw)
-        );
-      });
-      return { group, items };
-    }).filter((g) => g.items.length > 0);
-  }, [kw]);
-
-  const filteredCustom = useMemo(() => {
-    if (!kw) return customDescriptors;
-    return customDescriptors.filter((d) => {
-      const ct = (d.customType ?? "").toLowerCase();
-      const label = (d.label ?? "").toLowerCase();
-      return label.includes(kw) || ct.includes(kw) || "自定义".includes(kw);
-    });
-  }, [customDescriptors, kw]);
+  const { basicGroups: filteredBasicGroups, customItems: filteredCustom } = useMemo(
+    () => filterFieldPalette(customDescriptors, search),
+    [customDescriptors, search],
+  );
 
   const hasAny = filteredBasicGroups.length > 0 || filteredCustom.length > 0;
 
@@ -224,7 +197,7 @@ export function FieldPalette({
       {pending != null && (
         <AddFieldDialog
           label={pending.label}
-          groupNames={groupNames}
+          groups={groups}
           onClose={() => setPending(null)}
           onConfirm={(containerId, newGroupName) => {
             if (pending.kind === "custom") {
@@ -242,7 +215,7 @@ export function FieldPalette({
       {pendingTemplate != null && (
         <AddFieldDialog
           label={pendingTemplate.title}
-          groupNames={groupNames}
+          groups={groups}
           onClose={() => setPendingTemplate(null)}
           onConfirm={(containerId, newGroupName) => {
             onAddTemplate(pendingTemplate.field, containerId, newGroupName);
@@ -253,7 +226,7 @@ export function FieldPalette({
       {pendingGroupTemplate != null && (
         <AddFieldDialog
           label={pendingGroupTemplate.title || "字段组合模板"}
-          groupNames={groupNames}
+          groups={groups}
           onClose={() => setPendingGroupTemplate(null)}
           onConfirm={(containerId, newGroupName) => {
             onAddGroupTemplate(pendingGroupTemplate, containerId, newGroupName);
@@ -265,45 +238,51 @@ export function FieldPalette({
   );
 }
 
-// 「添加字段到分组」对话框：Combobox 选已有分组（联想）/ 未分组 / 输入新建分组。
-// label = 弹窗标题里展示的名称（类型 label 或模板标题）。
+type GroupTarget =
+  | { kind: "ungrouped" }
+  | { kind: "group"; key: string; name: string }
+  | { kind: "new"; name: string };
+
+// 「添加字段到分组」对话框：内联下拉选已有分组（按 key 标识，避免重名碰撞）/ 未分组 / 新建分组（不 portal，防 Dialog 滚轮被挡）。
 function AddFieldDialog({
   label,
-  groupNames,
+  groups,
   onClose,
   onConfirm,
 }: {
   label: string;
-  groupNames: string[];
+  groups: FieldPaletteGroupOption[];
   onClose: () => void;
   onConfirm: (containerId: string, newGroupName?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  // 选中的目标："" = 未分组；否则分组名。
-  const [target, setTarget] = useState("");
+  const [target, setTarget] = useState<GroupTarget>({ kind: "ungrouped" });
   const [query, setQuery] = useState("");
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  useDismissOnOutside(open, dropdownRef, () => setOpen(false));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return q ? groupNames.filter((n) => n.toLowerCase().includes(q)) : groupNames;
-  }, [groupNames, query]);
+    return q ? groups.filter((g) => g.name.toLowerCase().includes(q)) : groups;
+  }, [groups, query]);
 
   const trimmed = query.trim();
-  const canCreate = trimmed && !groupNames.includes(trimmed);
-  const display = target === "" ? "未分组" : target;
+  const canCreate = trimmed !== "" && !groups.some((g) => g.name === trimmed);
+  const display =
+    target.kind === "ungrouped"
+      ? "未分组"
+      : target.kind === "new"
+        ? `新建分组：${target.name}`
+        : target.name || "未命名分组";
 
   function confirm() {
-    // 优先用正在输入的 query 作为新分组（若用户输了但没选）。
-    if (canCreate && target === "") {
-      onConfirm("", trimmed); // 新建分组
-    } else if (target === "" ) {
+    if (target.kind === "ungrouped") {
       onConfirm(UNGROUPED_ID);
-    } else if (canCreate && target === trimmed) {
-      onConfirm("", trimmed);
+    } else if (target.kind === "new") {
+      onConfirm("", target.name);
     } else {
-      // target 是已有分组名
-      if (groupNames.includes(target)) onConfirm(target);
-      else onConfirm("", target); // 当作新建
+      onConfirm(target.key);
     }
   }
 
@@ -315,61 +294,90 @@ function AddFieldDialog({
         </DialogHeader>
         <div className="flex flex-col gap-2">
           <Label>目标分组</Label>
-          <Popover open={open} onOpenChange={setOpen}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" role="combobox" className="justify-between font-normal">
-                {display}
-                <ChevronsUpDown className="h-4 w-4 opacity-50" />
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-              <Command>
-                <CommandInput placeholder="搜索或输入新分组名..." value={query} onValueChange={setQuery} />
-                <CommandList>
-                  <CommandEmpty>无匹配分组</CommandEmpty>
-                  <CommandGroup>
-                    <CommandItem
-                      value="__ungrouped__"
-                      onSelect={() => {
-                        setTarget("");
+          <div ref={dropdownRef} className="relative">
+            <Button
+              type="button"
+              variant="outline"
+              role="combobox"
+              aria-expanded={open}
+              onClick={() => setOpen((o) => !o)}
+              className="w-full justify-between font-normal"
+            >
+              <span className="truncate">{display}</span>
+              <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
+            </Button>
+            {open && (
+              <div className="absolute left-0 top-full z-50 mt-1 w-full rounded-md border bg-popover shadow-md">
+                <div className="border-b p-1.5">
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="搜索或输入新分组名..."
+                    className="h-8 text-xs"
+                    autoFocus
+                  />
+                </div>
+                <div className="max-h-56 overflow-y-auto p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTarget({ kind: "ungrouped" });
+                      setQuery("");
+                      setOpen(false);
+                    }}
+                    className="flex w-full items-center rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
+                  >
+                    <Check
+                      className={cn(
+                        "mr-2 h-4 w-4 shrink-0",
+                        target.kind === "ungrouped" ? "opacity-100" : "opacity-0",
+                      )}
+                    />
+                    未分组
+                  </button>
+                  {filtered.map((g) => (
+                    <button
+                      key={g.key}
+                      type="button"
+                      onClick={() => {
+                        setTarget({ kind: "group", key: g.key, name: g.name });
                         setQuery("");
                         setOpen(false);
                       }}
+                      className="flex w-full items-center rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
                     >
-                      <Check className={cn("mr-2 h-4 w-4", target === "" ? "opacity-100" : "opacity-0")} />
-                      未分组
-                    </CommandItem>
-                    {filtered.map((n) => (
-                      <CommandItem
-                        key={n}
-                        value={n}
-                        onSelect={() => {
-                          setTarget(n);
-                          setQuery("");
-                          setOpen(false);
-                        }}
-                      >
-                        <Check className={cn("mr-2 h-4 w-4", target === n ? "opacity-100" : "opacity-0")} />
-                        {n}
-                      </CommandItem>
-                    ))}
-                    {canCreate && (
-                      <CommandItem
-                        value={`create-${trimmed}`}
-                        onSelect={() => {
-                          onConfirm("", trimmed);
-                          setOpen(false);
-                        }}
-                      >
-                        <Plus className="mr-2 h-4 w-4" />
-                        新建分组「{trimmed}」
-                      </CommandItem>
-                    )}
-                  </CommandGroup>
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
+                      <Check
+                        className={cn(
+                          "mr-2 h-4 w-4 shrink-0",
+                          target.kind === "group" && target.key === g.key
+                            ? "opacity-100"
+                            : "opacity-0",
+                        )}
+                      />
+                      <span className="truncate">{g.name || "未命名分组"}</span>
+                    </button>
+                  ))}
+                  {filtered.length === 0 && !canCreate && (
+                    <p className="px-2 py-2 text-center text-xs text-muted-foreground">无匹配分组</p>
+                  )}
+                  {canCreate && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTarget({ kind: "new", name: trimmed });
+                        setQuery("");
+                        setOpen(false);
+                      }}
+                      className="flex w-full items-center rounded px-2 py-1.5 text-left text-sm text-brand hover:bg-muted"
+                    >
+                      <Plus className="mr-2 h-4 w-4 shrink-0" />
+                      <span className="truncate">新建分组「{trimmed}」</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>

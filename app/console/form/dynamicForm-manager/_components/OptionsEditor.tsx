@@ -3,7 +3,6 @@
 import { Eye, EyeOff, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { cn, randomId } from "@/lib/utils";
 import type { DynamicFormOption } from "@/types";
 
@@ -140,8 +139,4 @@ export function OptionsEditor({
       )}
     </div>
   );
-}
-
-export function FieldLabel({ children }: { children: React.ReactNode }) {
-  return <Label className="text-xs text-muted-foreground">{children}</Label>;
 }

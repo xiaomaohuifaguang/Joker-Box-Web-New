@@ -26,6 +26,7 @@ import type {
   DemoRiskTone,
 } from "@/types";
 import type { CustomFieldControlProps } from "./types";
+import { useDismissOnOutside } from "../useDismissOnOutside";
 
 const STATUS_LABELS: Record<DemoCompanyStatus, string> = {
   ACTIVE: "存续",
@@ -157,6 +158,12 @@ export function DemoCompanyCardControl({
     [props.blockRiskLevels],
   );
 
+  // 手动编辑态读取原始字符串（不 trim，允许正常输入空格，也不因仅填法人/注册资本就被清空）。
+  const rawManual =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Partial<DemoCompanySnapshot>)
+      : null;
+
   const snapshot = useMemo(() => normalizeCompanySnapshot(value), [value]);
   const dv =
     displayValue && typeof displayValue === "object" && !Array.isArray(displayValue)
@@ -171,35 +178,19 @@ export function DemoCompanyCardControl({
   const [verifying, setVerifying] = useState(false);
   const searchBoxRef = useRef<HTMLDivElement>(null);
 
-  // 点击外部或按 Escape 收起搜索结果面板（内联定位，不 portal）。
-  useEffect(() => {
-    if (!searchOpen) return;
-    const onPointer = (e: PointerEvent) => {
-      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
-        setSearchOpen(false);
-      }
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSearchOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [searchOpen]);
+  useDismissOnOutside(searchOpen, searchBoxRef, () => setSearchOpen(false));
 
   // 搜索防抖回调：action = "search"。
-  const searchSig = `${searchOpen ? 1 : 0}|${keyword}`;
+  const canSearch = searchOpen && !disabled;
+  const searchSig = `${canSearch ? 1 : 0}|${keyword}`;
   const [prevSig, setPrevSig] = useState(searchSig);
   if (prevSig !== searchSig) {
     setPrevSig(searchSig);
-    if (searchOpen && !disabled) setSearching(true);
+    setSearching(canSearch);
   }
 
   useEffect(() => {
-    if (!searchOpen || disabled) return;
+    if (!canSearch) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       invokeCustomFieldAction<DemoCompanyDisplayValue[]>({
@@ -227,7 +218,7 @@ export function DemoCompanyCardControl({
       clearTimeout(timer);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchOpen, disabled, keyword, field.fieldId]);
+  }, [canSearch, keyword, field.fieldId]);
 
   // 点选搜索结果 -> 调 action = "detail" 拉取带 verifiedAt 的权威档案。
   async function pickCompany(item: DemoCompanyDisplayValue) {
@@ -253,15 +244,24 @@ export function DemoCompanyCardControl({
   }
 
   function updateManualField(patch: Partial<DemoCompanySnapshot>) {
-    const base: DemoCompanySnapshot = snapshot && !snapshot.verified
-      ? snapshot
-      : {
-          companyName: "",
-          creditCode: "",
-          legalPerson: "",
-          registeredCapital: "",
-          establishDate: "",
-        };
+    const base: DemoCompanySnapshot =
+      rawManual && rawManual.verified !== true
+        ? {
+            companyName: typeof rawManual.companyName === "string" ? rawManual.companyName : "",
+            creditCode: typeof rawManual.creditCode === "string" ? rawManual.creditCode : "",
+            legalPerson: typeof rawManual.legalPerson === "string" ? rawManual.legalPerson : "",
+            registeredCapital:
+              typeof rawManual.registeredCapital === "string" ? rawManual.registeredCapital : "",
+            establishDate:
+              typeof rawManual.establishDate === "string" ? rawManual.establishDate : "",
+          }
+        : {
+            companyName: "",
+            creditCode: "",
+            legalPerson: "",
+            registeredCapital: "",
+            establishDate: "",
+          };
     const merged: DemoCompanySnapshot = {
       ...base,
       ...patch,
@@ -272,9 +272,13 @@ export function DemoCompanyCardControl({
       verified: false,
       verifiedAt: null,
     };
-    const hasCore =
-      Boolean(merged.companyName?.trim()) || Boolean(merged.creditCode?.trim());
-    onChange(hasCore ? merged : null);
+    const hasAny =
+      Boolean(merged.companyName?.trim()) ||
+      Boolean(merged.creditCode?.trim()) ||
+      Boolean(merged.legalPerson?.trim()) ||
+      Boolean(merged.registeredCapital?.trim()) ||
+      Boolean(merged.establishDate?.trim());
+    onChange(hasAny ? merged : null);
   }
 
   // 风控实时提示（提前提示用户，提交时由 validate.ts 与后端双重校验拦截）。
@@ -299,7 +303,10 @@ export function DemoCompanyCardControl({
     return null;
   }, [snapshot, minCreditScore, blockRiskLevels]);
 
-  const showManualForm = !disabled && allowManualInput && (manualMode || (snapshot != null && !snapshot.verified));
+  const showManualForm =
+    !disabled &&
+    allowManualInput &&
+    (manualMode || (rawManual != null && rawManual.verified !== true));
 
   // ---- 1. 已选企业卡片（核验态，或只读态的手填企业） ----
   if (snapshot && !showManualForm) {
@@ -488,32 +495,32 @@ export function DemoCompanyCardControl({
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           <Input
-            value={snapshot?.companyName ?? ""}
+            value={typeof rawManual?.companyName === "string" ? rawManual.companyName : ""}
             onChange={(e) => updateManualField({ companyName: e.target.value })}
             placeholder="企业名称（必填）"
             maxLength={64}
             className="h-8 text-xs"
           />
           <Input
-            value={snapshot?.creditCode ?? ""}
+            value={typeof rawManual?.creditCode === "string" ? rawManual.creditCode : ""}
             onChange={(e) => updateManualField({ creditCode: e.target.value })}
             placeholder="统一社会信用代码（选填）"
             className="h-8 font-mono text-xs"
           />
           <Input
-            value={snapshot?.legalPerson ?? ""}
+            value={typeof rawManual?.legalPerson === "string" ? rawManual.legalPerson : ""}
             onChange={(e) => updateManualField({ legalPerson: e.target.value })}
             placeholder="法定代表人（选填）"
             className="h-8 text-xs"
           />
           <Input
-            value={snapshot?.registeredCapital ?? ""}
+            value={typeof rawManual?.registeredCapital === "string" ? rawManual.registeredCapital : ""}
             onChange={(e) => updateManualField({ registeredCapital: e.target.value })}
             placeholder="注册资本（选填）"
             className="h-8 text-xs"
           />
           <Input
-            value={snapshot?.establishDate ?? ""}
+            value={typeof rawManual?.establishDate === "string" ? rawManual.establishDate : ""}
             onChange={(e) => updateManualField({ establishDate: e.target.value })}
             placeholder="成立日期，如 2020-01-01（选填）"
             className="h-8 text-xs"

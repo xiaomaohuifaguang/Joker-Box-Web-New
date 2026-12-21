@@ -2,7 +2,6 @@
 
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -18,22 +17,8 @@ import type {
   DemoPurchaseItemsProps,
   DemoRiskLevel,
 } from "@/types";
+import { CfgField, parseNullableInt } from "./CustomConfigPanels";
 import type { CustomFieldConfigProps } from "./types";
-
-function CfgField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label className="text-xs text-muted-foreground">{label}</Label>
-      {children}
-    </div>
-  );
-}
-
-function parseNullableInt(v: string): number | null {
-  if (v.trim() === "") return null;
-  const n = Number(v);
-  return Number.isInteger(n) ? n : null;
-}
 
 function parseNullableNum(v: string): number | null {
   if (v.trim() === "") return null;

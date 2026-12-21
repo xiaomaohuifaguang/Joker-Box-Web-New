@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import type {
   CustomFieldActionPayload,
   DynamicForm,
@@ -102,7 +102,7 @@ export async function getPublishedForms(
     "/dynamicForm/publishedForms",
     formId ? { formId } : undefined,
   );
-  return data;
+  return data ?? [];
 }
 
 // 实例分页：POST /dynamicForm/instance/queryPage，body { search?, current, size }。
@@ -144,4 +144,23 @@ export async function submitDynamicForm(input: {
     },
   });
   return data;
+}
+
+// 从 POST /dynamicForm/submit 校验失败的 ApiError 中提取结构化字段错误映射（data.fieldErrors）。
+// 非结构化校验错误或空映射时返回 null。
+export function extractDynamicFormFieldErrors(
+  err: unknown,
+): Record<string, string> | null {
+  if (!(err instanceof ApiError)) return null;
+  const data = err.data;
+  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const raw = (data as Record<string, unknown>).fieldErrors;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const out: Record<string, string> = {};
+  for (const [fieldId, msg] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof msg === "string" && msg.trim()) {
+      out[fieldId] = msg.trim();
+    }
+  }
+  return Object.keys(out).length > 0 ? out : null;
 }

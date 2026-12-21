@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { ChevronDown, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -39,7 +39,8 @@ import type {
   DynamicFormOption,
   FieldTypeDescriptor,
 } from "@/types";
-import { FIELD_REGISTRY, createField } from "./fields/registry";
+import { FIELD_REGISTRY } from "./fields/registry";
+import { useDismissOnOutside } from "./fields/useDismissOnOutside";
 import { OrgPicker } from "./fields/custom/OrgPicker";
 import { UserPicker } from "./fields/custom/UserPicker";
 import { toNumberArray } from "./fields/custom/OrgSelectorControl";
@@ -49,7 +50,7 @@ import { OptionsEditor } from "./OptionsEditor";
 // 规则编辑器（宽弹窗）：条件区（递归条件树 AND/OR 可嵌套子组）+ 动作区（目标 + 动作 + 参数）。
 // 支持 CUSTOM 字段子维度两级选择（字段 -> 维度）与部门/人员选择器作为条件目标值。
 
-export const ACTION_LABEL: Record<DynamicFormLinkageActionType, string> = {
+const ACTION_LABEL: Record<DynamicFormLinkageActionType, string> = {
   SHOW: "显示",
   HIDE: "隐藏",
   REQUIRED: "设为必填",
@@ -82,7 +83,7 @@ const NO_VALUE_CONDS: DynamicFormLinkageCondition[] = ["EMPTY", "NOT_EMPTY"];
 const SINGLE_ID_CONDS: DynamicFormLinkageCondition[] = ["EQ", "NE"];
 const WHOLE_DIM_SENTINEL = "__whole__";
 
-export function actionNeedsValue(at: DynamicFormLinkageActionType): boolean {
+function actionNeedsValue(at: DynamicFormLinkageActionType): boolean {
   return at === "OPTION" || at === "VALUE" || at === "SET_PATTERN" || at === "SET_SPAN";
 }
 
@@ -102,7 +103,7 @@ export interface RuleSummaryEntityLabels {
   users?: Record<number, string>;
 }
 
-function buildLabelMap(fields: DynamicFormField[]): Map<string, string> {
+function buildFieldLabelMap(field: DynamicFormField | undefined): Map<string, string> {
   const map = new Map<string, string>();
   const walk = (opts?: DynamicFormOption[]) => {
     for (const o of opts ?? []) {
@@ -110,7 +111,7 @@ function buildLabelMap(fields: DynamicFormField[]): Map<string, string> {
       if (o.children) walk(o.children);
     }
   };
-  for (const f of fields) walk(f.options);
+  walk(field?.options);
   return map;
 }
 
@@ -159,7 +160,12 @@ function fieldPathTitleOf(
   fields: DynamicFormField[],
   fieldPath: string | undefined,
   descriptors: FieldTypeDescriptor[],
-): { title: string; valueType?: string; options?: DynamicFormOption[] } {
+): {
+  title: string;
+  field?: DynamicFormField;
+  valueType?: string;
+  options?: DynamicFormOption[];
+} {
   const { rootFieldId, subKey } = splitFieldPath(fieldPath);
   const f = fields.find((x) => x.fieldId === rootFieldId);
   const baseTitle = f?.title ?? rootFieldId ?? "";
@@ -167,17 +173,17 @@ function fieldPathTitleOf(
   const dims = getFieldDimensions(f, descriptors);
   const dim = dims.find((d) => d.subKey === subKey) ?? dims[0];
   const title = subKey && dim ? `${baseTitle} · ${dim.label}` : baseTitle;
-  return { title, valueType: dim?.valueType, options: dim?.options };
+  return { title, field: f, valueType: dim?.valueType, options: dim?.options };
 }
 
 function condText(
   c: DynamicFormLinkageNode,
   fields: DynamicFormField[],
-  labels: Map<string, string>,
   descriptors: FieldTypeDescriptor[],
   entityLabels?: RuleSummaryEntityLabels,
 ): string {
-  const { title, valueType, options } = fieldPathTitleOf(fields, c.triggerFieldId, descriptors);
+  const { title, field, valueType, options } = fieldPathTitleOf(fields, c.triggerFieldId, descriptors);
+  const labels = buildFieldLabelMap(field);
   const cond = c.triggerCondition ?? "EQ";
   return `${title} ${COND_LABEL[cond] ?? cond}${
     NO_VALUE_CONDS.includes(cond)
@@ -189,18 +195,17 @@ function condText(
 function groupSummary(
   node: DynamicFormLinkageNode,
   fields: DynamicFormField[],
-  labels: Map<string, string>,
   descriptors: FieldTypeDescriptor[],
   entityLabels?: RuleSummaryEntityLabels,
 ): string {
   if (node.nodeType === "CONDITION") {
-    return condText(node, fields, labels, descriptors, entityLabels);
+    return condText(node, fields, descriptors, entityLabels);
   }
   const children = node.children ?? [];
   if (children.length === 0) return "总是";
   const sep = node.nodeType === "OR" ? " 或 " : " 且 ";
   const inner = children
-    .map((c) => groupSummary(c, fields, labels, descriptors, entityLabels))
+    .map((c) => groupSummary(c, fields, descriptors, entityLabels))
     .join(sep);
   return `(${inner})`;
 }
@@ -225,20 +230,20 @@ export function ruleSummary(
   descriptors: FieldTypeDescriptor[] = [],
   entityLabels?: RuleSummaryEntityLabels,
 ): string {
-  const labels = buildLabelMap(fields);
   const targetField = fields.find((f) => f.fieldId === rule.targetFieldId);
   const target = targetField?.title ?? rule.targetFieldId ?? "";
   const root = rule.conditionTree?.[0];
   const text = !root
     ? "总是"
     : (() => {
-        const raw = groupSummary(root, fields, labels, descriptors, entityLabels);
+        const raw = groupSummary(root, fields, descriptors, entityLabels);
         return raw.startsWith("(") && raw.endsWith(")") ? raw.slice(1, -1) : raw;
       })();
   let val = "";
   if (rule.actionType === "OPTION") {
     val = optionSummary(rule.actionValue);
   } else if (actionNeedsValue(rule.actionType)) {
+    const targetLabels = buildFieldLabelMap(targetField);
     const targetVt =
       targetField?.type === "CUSTOM"
         ? targetField.customType === "ORG_SELECTOR"
@@ -247,7 +252,7 @@ export function ruleSummary(
             ? "USER_ID_LIST"
             : undefined
         : undefined;
-    val = ` ${valLabel(rule.actionValue, labels, targetVt, entityLabels)}`;
+    val = ` ${valLabel(rule.actionValue, targetLabels, targetVt, entityLabels)}`;
   }
   return `若 ${text} → ${ACTION_LABEL[rule.actionType]} ${target}${val}`;
 }
@@ -273,7 +278,7 @@ function newGroup(): DynamicFormLinkageNode {
   return { nodeType: "AND", children: [] };
 }
 
-export interface LinkageFieldGroup {
+interface LinkageFieldGroup {
   key: string;
   title: string;
   fields: DynamicFormField[];
@@ -313,7 +318,7 @@ function GroupedFieldSelect({
   );
 }
 
-export function emptyRule(targetFieldId = ""): DynamicFormLinkageRule {
+function emptyRule(targetFieldId = ""): DynamicFormLinkageRule {
   return {
     name: "",
     targetFieldId,
@@ -404,13 +409,14 @@ export function LinkageRuleEditor({
             <div className="flex flex-wrap items-center gap-1.5">
               <Select
                 value={rule.actionType}
-                onValueChange={(v) =>
+                onValueChange={(v) => {
+                  const nextAction = v as DynamicFormLinkageActionType;
                   setRule((r) => ({
                     ...r,
-                    actionType: v as DynamicFormLinkageActionType,
-                    actionValue: undefined,
-                  }))
-                }
+                    actionType: nextAction,
+                    actionValue: nextAction === "SET_SPAN" ? 24 : undefined,
+                  }));
+                }}
               >
                 <SelectTrigger className="h-8 w-36">
                   <SelectValue />
@@ -647,7 +653,7 @@ function ConditionRow({
       ...node,
       triggerFieldId: joinFieldPath(nextRootId, nextDim?.subKey),
       triggerCondition: nextOp,
-      triggerValue: NO_VALUE_CONDS.includes(nextOp) ? undefined : undefined,
+      triggerValue: undefined,
     });
   }
 
@@ -904,20 +910,10 @@ function ConditionValueInput({
 
   if (field.type === "CUSTOM" && dimension?.valueType === "STRING") {
     if (condition === "IN" || condition === "NOT_IN") {
-      const arr = Array.isArray(value) ? (value as string[]) : [];
       return (
-        <Input
-          value={arr.join(",")}
-          onChange={(e) =>
-            onChange(
-              e.target.value
-                .split(",")
-                .map((x) => x.trim())
-                .filter(Boolean),
-            )
-          }
-          placeholder="多个值用英文逗号分隔"
-          className="h-8 font-mono"
+        <CommaListInput
+          value={Array.isArray(value) ? (value as string[]) : []}
+          onChange={onChange}
         />
       );
     }
@@ -987,10 +983,8 @@ function ConditionFieldControl({
     field.type === "CUSTOM"
       ? { ...field, props: { ...field.props } }
       : {
-          ...createField(type, 0),
           ...field,
           type,
-          fieldId: field.fieldId,
           props: { ...field.props, showAllOptions: true },
         };
   return (
@@ -1014,15 +1008,54 @@ function ActionValueControl({
     field.type === "CUSTOM"
       ? { ...field, props: { ...field.props } }
       : {
-          ...createField(field.type, 0),
           ...field,
-          fieldId: field.fieldId,
           props: { ...field.props, showAllOptions: true },
         };
   return (
     <div className="rounded-md border bg-muted/30 p-2">
       <Control field={temp} value={value} onChange={onChange} scene="design-default" />
     </div>
+  );
+}
+
+// 英文逗号分隔字符串数组输入：保留原始输入文本，避免输入逗号时被 filter(Boolean) 立刻吞掉。
+function CommaListInput({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  const normalized = value.join(",");
+  const [text, setText] = useState(normalized);
+  const [prevNormalized, setPrevNormalized] = useState(normalized);
+  if (prevNormalized !== normalized) {
+    setPrevNormalized(normalized);
+    const parsedText = text
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean)
+      .join(",");
+    if (parsedText !== normalized) {
+      setText(normalized);
+    }
+  }
+  return (
+    <Input
+      value={text}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setText(raw);
+        onChange(
+          raw
+            .split(",")
+            .map((x) => x.trim())
+            .filter(Boolean),
+        );
+      }}
+      placeholder="多个值用英文逗号分隔"
+      className="h-8 font-mono"
+    />
   );
 }
 
@@ -1042,30 +1075,16 @@ function OptionMultiSelect({
   const toggle = (v: string, on: boolean) =>
     onChange(on ? [...value, v] : value.filter((x) => x !== v));
 
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (e: PointerEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) setOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("pointerdown", onPointer);
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.removeEventListener("pointerdown", onPointer);
-      document.removeEventListener("keydown", onKey);
-    };
-  }, [open]);
+  useDismissOnOutside(open, rootRef, () => setOpen(false));
 
   return (
     <div ref={rootRef} className="relative">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-8 w-56 items-center gap-1 overflow-hidden rounded-md border bg-background px-2 text-left text-sm"
+        className="flex min-h-8 w-56 items-center gap-1 rounded-md border bg-background px-2 py-1 text-left text-sm"
       >
-        <span className="flex flex-1 flex-wrap items-center gap-1 truncate">
+        <span className="flex flex-1 flex-wrap items-center gap-1">
           {value.length === 0 ? (
             <span className="text-muted-foreground">选值</span>
           ) : (
