@@ -19,6 +19,7 @@ import {
 import "@xyflow/react/dist/style.css";
 import {
   ArrowLeft,
+  Copy,
   Database,
   Play,
   RotateCcw,
@@ -262,6 +263,7 @@ function DesignerInner({
 }) {
   const [nodes, setNodes, onNodesChange] = useNodesState<ProcessFlowNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+  const [processKey, setProcessKey] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState(DEFAULT_PROCESS_TYPE);
   const [description, setDescription] = useState("");
@@ -325,6 +327,7 @@ function DesignerInner({
     getProcessDefinitionInfo(id, version)
       .then((info) => {
         if (cancelled) return;
+        setProcessKey(info.processKey ?? "");
         setName(info.processName ?? "");
         // 旧数据 processCategory 可能为空——按默认分类回填显示（保存时落 "default"）。
         setCategory(info.processCategory || DEFAULT_PROCESS_TYPE);
@@ -457,10 +460,14 @@ function DesignerInner({
       const payload = buildPayload();
       if (id == null) {
         const created = await addProcessDefinition(payload);
+        if (created?.processKey) setProcessKey(created.processKey);
         toast.success("已创建");
         if (created?.id != null) onSaved?.(created.id);
       } else {
-        await saveProcessDefinition({ ...payload, id });
+        const saved = await saveProcessDefinition({ ...payload, id });
+        // 保存后再拉一次 info 接口回显最新只读元数据（如 processKey），失败时回退 save 响应值。
+        const refreshed = await getProcessDefinitionInfo(id).catch(() => saved);
+        setProcessKey(refreshed?.processKey ?? saved?.processKey ?? "");
         toast.success("已保存");
       }
     } catch (err) {
@@ -1442,6 +1449,7 @@ function DesignerInner({
               <h2 className="text-xs font-medium text-muted-foreground">流程配置</h2>
               <ProcessConfig
                 id={id}
+                processKey={processKey}
                 name={name}
                 category={category}
                 description={description}
@@ -1496,6 +1504,7 @@ const NO_FORM_VALUE = "__none__";
 // 表单绑定 Select 可清空；版本 Select 选完不可清（无意义）。清空/换表单/换版本都重置各节点 inheritMainForm。
 function ProcessConfig({
   id,
+  processKey,
   name,
   category,
   description,
@@ -1510,6 +1519,7 @@ function ProcessConfig({
   onFormVersionChange,
 }: {
   id: number | null;
+  processKey: string;
   name: string;
   category: string;
   description: string;
@@ -1547,14 +1557,51 @@ function ProcessConfig({
       ? [...PROCESS_TYPES, { type: category, name: category }]
       : PROCESS_TYPES;
 
+  function copyProcessKey() {
+    if (!processKey) return;
+    navigator.clipboard
+      .writeText(processKey)
+      .then(() => toast.success("已复制流程 Key"))
+      .catch(() => toast.error("复制失败"));
+  }
+
   return (
-    <fieldset disabled={readOnly} className="flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
         <span className="text-sm font-medium">流程</span>
         <span className="ml-auto font-mono text-xs text-muted-foreground">
           {id == null ? "未保存" : `#${id}`}
         </span>
       </div>
+      {/* 流程 Key：后端生成只读字段（放 fieldset 外，查看只读态也能一键复制） */}
+      <div className="grid gap-1.5">
+        <Label htmlFor="process-key" className="text-xs">流程 Key</Label>
+        <div className="flex items-center gap-1.5">
+          <Input
+            id="process-key"
+            value={processKey}
+            readOnly
+            disabled
+            placeholder="保存后自动生成"
+            className="h-9 font-mono text-xs text-muted-foreground"
+          />
+          {processKey && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="h-9 w-9 shrink-0"
+              onClick={copyProcessKey}
+              aria-label="复制流程 Key"
+              title="复制流程 Key"
+            >
+              <Copy className="h-3.5 w-3.5" />
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <fieldset disabled={readOnly} className="flex flex-col gap-3">
       <div
         data-validation-field="processName"
         className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "processName"))}
@@ -1653,8 +1700,8 @@ function ProcessConfig({
           </div>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">流程 key 等字段后续按后端约定扩展。</p>
-    </fieldset>
+      </fieldset>
+    </div>
   );
 }
 
