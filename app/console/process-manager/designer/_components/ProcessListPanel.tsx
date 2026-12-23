@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle, AlertTriangle, Ban, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Ban, Copy, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { notifyApiError } from "@/lib/api";
 import {
   deployProcessDefinition,
@@ -234,7 +234,30 @@ export function ProcessListPanel({
                 const status = p.status ?? "0";
                 return (
                   <TableRow key={p.id} className="group">
-                    <TableCell className="text-sm font-medium">{p.processName || "-"}</TableCell>
+                    <TableCell className="max-w-64">
+                      <div className="truncate text-sm font-medium">{p.processName || "-"}</div>
+                      {p.processKey && (
+                        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                          <span title={p.processKey} className="truncate font-mono">
+                            {p.processKey}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              navigator.clipboard
+                                .writeText(p.processKey!)
+                                .then(() => toast.success("已复制流程 Key"))
+                                .catch(() => toast.error("复制失败"))
+                            }
+                            aria-label="复制流程 Key"
+                            title="复制流程 Key"
+                            className="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:bg-accent hover:text-foreground hover:opacity-100"
+                          >
+                            <Copy className="h-3 w-3" />
+                          </button>
+                        </div>
+                      )}
+                    </TableCell>
                     <TableCell className="hidden max-w-40 truncate text-xs text-muted-foreground lg:table-cell">
                       {categoryLabel(p.processCategory)}
                     </TableCell>
