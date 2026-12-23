@@ -184,6 +184,44 @@ export interface ProcessDefinitionSavePayload extends ProcessDefinitionAddPayloa
   id: number;
 }
 
+// ===== 流程定义预校验与发布强校验（/processDefinition/validate & /deploy 400）=====
+
+export type ProcessValidationScope = "GLOBAL" | "NODE" | "EDGE";
+
+/** 单条校验问题项（ProcessValidationIssueVO） */
+export interface ProcessValidationIssue {
+  /** 归属层级：GLOBAL 全局 / NODE 画布节点 / EDGE 画布连线 */
+  scope: ProcessValidationScope;
+  /** 画布节点 ID 或连线 ID（GLOBAL 时为 null） */
+  targetId?: string | null;
+  /** 节点或连线显示名称 */
+  targetName?: string | null;
+  /** 出错配置项键名（如 approvalType / candidateUsers / ruleTree / defaultFlow 等） */
+  field?: string | null;
+  /** 面向用户的中文提示 */
+  message: string;
+}
+
+/** 画布预校验结果（POST /processDefinition/validate data） */
+export interface ProcessValidationResult {
+  /** 是否可发布（errors 为空时为 true，warnings 不阻断发布） */
+  valid: boolean;
+  /** 阻断发布的错误列表 */
+  errors: ProcessValidationIssue[];
+  /** 非阻断风险提醒列表 */
+  warnings: ProcessValidationIssue[];
+}
+
+/** 画布预校验入参（与 save 同构，id 及各字段可选，支持未保存草稿实时校验） */
+export interface ProcessDefinitionValidatePayload {
+  id?: number;
+  processName?: string;
+  processCategory?: string;
+  processDescription?: string;
+  rawData?: ProcessRawData;
+  globalFormBinding?: ProcessDefinitionForm;
+}
+
 // ===== 申请中心（流程实例，第一版）=====
 
 // 已部署流程（/processDefinition/deployList 元素）。发起流程的下拉选项。

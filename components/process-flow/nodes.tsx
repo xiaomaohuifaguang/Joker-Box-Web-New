@@ -42,6 +42,10 @@ export interface ProcessNodeData extends Record<string, unknown> {
   __current?: boolean;
   /** 流程追踪·面板选中节点（运行时注入，保存前剥离；预览画布 elementsSelectable=false 走不到 RF 的 selected，用自有字段） */
   __selected?: boolean;
+  /** 预校验·阻断错误标红（运行时注入，保存前剥离） */
+  __error?: boolean;
+  /** 预校验·风险警告标黄（运行时注入，保存前剥离） */
+  __warning?: boolean;
 
   // ---- userTask 专属（BPMN 候选人配置）----
   /** 审批类型：0 申请人自审 / 1 会签 / 2 或签 / 3 随机1人 / 4 认领 / 5 随机多人会签 / 6 随机多人或签 / 7 上一节点选择1人 / 8 上一节点选择多人会签 / 9 上一节点选择多人或签 */
@@ -337,6 +341,19 @@ function NodeHandles({ target, source }: { target: boolean; source: boolean }) {
   );
 }
 
+// 节点运行时视觉状态类（Event/Task/Gateway 三族共用，避免三处重复且防漏项）。
+function nodeStateClasses(d: ProcessNodeData, selected?: boolean) {
+  return cn(
+    selected && FLOW_NODE_SELECTED,
+    d.__active && "flow-node-active",
+    d.__done && "flow-node-done",
+    d.__current && "flow-node-current",
+    !d.__active && d.__error && "flow-node-error",
+    !d.__active && !d.__error && d.__warning && "flow-node-warning",
+    d.__selected && FLOW_NODE_SELECTED,
+  );
+}
+
 // ---- 事件：圆形（开始单圈 / 结束双圈），固定尺寸 ----
 function EventNode({ id, data, type, selected }: NodeProps) {
   const meta = useMeta(type);
@@ -352,11 +369,7 @@ function EventNode({ id, data, type, selected }: NodeProps) {
           "flex items-center justify-center rounded-full transition-shadow",
           isEnd ? "h-11 w-11 border-2 p-0.5" : "h-10 w-10 border-2",
           meta.card,
-          selected && FLOW_NODE_SELECTED,
-          d.__active && "flow-node-active",
-          d.__done && "flow-node-done",
-          d.__current && "flow-node-current",
-          d.__selected && FLOW_NODE_SELECTED,
+          nodeStateClasses(d, selected),
         )}
       >
         <div
@@ -386,11 +399,7 @@ function TaskNode({ id, data, type, selected }: NodeProps) {
         // 固定尺寸（w-32 h-8，不可调）；内容居中，过长省略。
         "relative flex h-8 w-32 items-center justify-center gap-1 rounded-md border bg-card px-1.5 py-1 shadow-sm transition-shadow",
         meta.card,
-        selected && FLOW_NODE_SELECTED,
-        d.__active && "flow-node-active",
-        d.__done && "flow-node-done",
-        d.__current && "flow-node-current",
-        d.__selected && FLOW_NODE_SELECTED,
+        nodeStateClasses(d, selected),
       )}
     >
       <NodeHandles target={meta.target} source={meta.source} />
@@ -417,11 +426,7 @@ function GatewayNode({ id, data, type, selected }: NodeProps) {
         className={cn(
           "flex h-10 w-10 rotate-45 items-center justify-center rounded-[4px] border-2 transition-shadow",
           meta.card,
-          selected && FLOW_NODE_SELECTED,
-          d.__active && "flow-node-active",
-          d.__done && "flow-node-done",
-          d.__current && "flow-node-current",
-          d.__selected && FLOW_NODE_SELECTED,
+          nodeStateClasses(d, selected),
         )}
       >
         {/* 内容反向旋转回正 */}

@@ -2,10 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Ban, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Ban, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
 import { notifyApiError } from "@/lib/api";
 import {
   deployProcessDefinition,
+  extractProcessValidationFailure,
   removeProcessDefinition,
   stopProcessDefinition,
 } from "@/lib/api/process";
@@ -34,9 +35,18 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { ProcessDefinition } from "@/types";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import type { ProcessDefinition, ProcessValidationIssue } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
 import { ProcessVersionsDialog } from "./ProcessVersionsDialog";
+import { ProcessValidationIssuesList } from "./ProcessValidationPanel";
 
 const STATUS: Record<string, { label: string; variant: "success" | "secondary" | "outline" }> = {
   "0": { label: "草稿", variant: "secondary" },
@@ -56,7 +66,7 @@ export function ProcessListPanel({
   onDesign,
   onView,
 }: {
-  onDesign: (id: number | null) => void;
+  onDesign: (id: number | null, opts?: { autoValidate?: boolean }) => void;
   onView: (id: number, version?: string) => void;
 }) {
   const [searchInput, setSearchInput] = useState("");
@@ -68,6 +78,11 @@ export function ProcessListPanel({
   const [refreshKey, setRefreshKey] = useState(0);
   const [deleting, setDeleting] = useState<ProcessDefinition | null>(null);
   const [publishing, setPublishing] = useState<ProcessDefinition | null>(null);
+  const [deployFailure, setDeployFailure] = useState<{
+    process: ProcessDefinition;
+    errors: ProcessValidationIssue[];
+    warnings: ProcessValidationIssue[];
+  } | null>(null);
   const [stopping, setStopping] = useState<ProcessDefinition | null>(null);
   const [versionsFor, setVersionsFor] = useState<ProcessDefinition | null>(null);
   const { page, loading } = useProcessDefinitionPage({ search, processCategory: category, current, size, refreshKey });
@@ -96,12 +111,20 @@ export function ProcessListPanel({
   }
   async function confirmDeploy() {
     if (publishing?.id == null) return;
+    const target = publishing;
+    const targetId = target.id!;
     try {
-      await deployProcessDefinition(publishing.id);
+      await deployProcessDefinition(targetId);
       toast.success("已发布");
       setRefreshKey((k) => k + 1);
     } catch (err) {
-      notifyApiError(err, "发布失败");
+      // 发布强校验失败（HTTP 400 + data:{errors,warnings}）：弹出结构化清单并引导跳转设计器修复。
+      const failure = extractProcessValidationFailure(err);
+      if (failure && failure.errors.length > 0) {
+        setDeployFailure({ process: target, ...failure });
+      } else {
+        notifyApiError(err, "发布失败");
+      }
     } finally {
       setPublishing(null);
     }
@@ -373,6 +396,57 @@ export function ProcessListPanel({
         onViewVersion={(id, version) => onView(id, version)}
         onRolledBack={() => setRefreshKey((k) => k + 1)}
       />
+
+      {/* 发布强校验失败弹窗：消费 /deploy 400 的结构化 errors/warnings，一键跳设计器定位修复 */}
+      <Dialog open={!!deployFailure} onOpenChange={(o) => !o && setDeployFailure(null)}>
+        <DialogContent className="flex max-h-[82vh] flex-col sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>
+              发布校验未通过
+              {deployFailure?.process.processName ? ` · ${deployFailure.process.processName}` : ""}
+            </DialogTitle>
+            <DialogDescription className="flex flex-wrap items-center gap-2 pt-1">
+              {deployFailure && deployFailure.errors.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-error/12 px-2 py-0.5 text-xs font-medium text-error">
+                  <AlertCircle className="h-3 w-3" />
+                  {deployFailure.errors.length} 项错误（阻断发布）
+                </span>
+              )}
+              {deployFailure && deployFailure.warnings.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+                  <AlertTriangle className="h-3 w-3" />
+                  {deployFailure.warnings.length} 项警告
+                </span>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          {deployFailure && (
+            <div className="min-h-0 flex-1 overflow-y-auto rounded-md border">
+              <ProcessValidationIssuesList
+                errors={deployFailure.errors}
+                warnings={deployFailure.warnings}
+              />
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setDeployFailure(null)}>
+              关闭
+            </Button>
+            {deployFailure?.process.id != null && (
+              <Button
+                onClick={() => {
+                  const targetId = deployFailure.process.id!;
+                  setDeployFailure(null);
+                  onDesign(targetId, { autoValidate: true });
+                }}
+              >
+                <Pencil className="h-4 w-4" />
+                前往编辑修复
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

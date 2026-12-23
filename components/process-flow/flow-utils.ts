@@ -23,6 +23,11 @@ export const EDGE_DEFAULT_LIGHT = "#9333ea";
 export const EDGE_DEFAULT_DARK = "#c084fc";
 export const TRACK_DONE_LIGHT = "#16a34a";
 export const TRACK_DONE_DARK = "#4ade80";
+// 预校验·错误/警告连线专用红/琥珀（SVG marker 需要具体 hex）。
+export const EDGE_ERROR_LIGHT = "#dc2626";
+export const EDGE_ERROR_DARK = "#f87171";
+export const EDGE_WARNING_LIGHT = "#d97706";
+export const EDGE_WARNING_DARK = "#fbbf24";
 
 export function edgeColors(isDark: boolean) {
   return {
@@ -30,6 +35,8 @@ export function edgeColors(isDark: boolean) {
     active: isDark ? EDGE_ACTIVE_DARK : EDGE_ACTIVE_LIGHT,
     default: isDark ? EDGE_DEFAULT_DARK : EDGE_DEFAULT_LIGHT,
     done: isDark ? TRACK_DONE_DARK : TRACK_DONE_LIGHT,
+    error: isDark ? EDGE_ERROR_DARK : EDGE_ERROR_LIGHT,
+    warning: isDark ? EDGE_WARNING_DARK : EDGE_WARNING_LIGHT,
   };
 }
 
@@ -76,7 +83,14 @@ export function resolveEdgePorts(
 }
 
 /** 设计器与前台预览/追踪共用的连线视觉状态计算（消除两处重复样式逻辑）。 */
-export type EdgeVisualState = "hover-insert" | "selected" | "done" | "default" | "base";
+export type EdgeVisualState =
+  | "hover-insert"
+  | "selected"
+  | "error"
+  | "warning"
+  | "done"
+  | "default"
+  | "base";
 
 export function applyEdgeVisual(
   e: Edge,
@@ -106,6 +120,34 @@ export function applyEdgeVisual(
         ...(isDefault ? { strokeDasharray: "7 4" } : {}),
       },
       markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: colors.active },
+    };
+  }
+
+  if (state === "error") {
+    return {
+      ...e,
+      className: extraClassName,
+      label: e.label ?? (isDefault ? "默认" : undefined),
+      style: {
+        stroke: colors.error,
+        strokeWidth: 2.2,
+        ...(isDefault ? { strokeDasharray: "7 4" } : {}),
+      },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.error },
+    };
+  }
+
+  if (state === "warning") {
+    return {
+      ...e,
+      className: extraClassName,
+      label: e.label ?? (isDefault ? "默认" : undefined),
+      style: {
+        stroke: colors.warning,
+        strokeWidth: 2,
+        ...(isDefault ? { strokeDasharray: "7 4" } : {}),
+      },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.warning },
     };
   }
 

@@ -23,11 +23,10 @@ import { selectorInitByIds } from "@/lib/api/user";
 import type { Edge } from "@xyflow/react";
 import {
   APPLY_NODE,
-  PROCESS_NODE_REGISTRY,
   type ProcessFlowNode,
   type ProcessNodeData,
-  type ProcessNodeKind,
 } from "@/components/process-flow/nodes";
+import { validationFieldHighlight } from "./ProcessValidationPanel";
 
 // 审批类型（approvalType）。value 为字符串入 node.data。
 const APPROVAL_TYPES = [
@@ -82,6 +81,7 @@ export function UserTaskConfig({
   mainFormBound,
   formId,
   formVersion,
+  highlightField,
   onChange,
 }: {
   node: ProcessFlowNode;
@@ -96,6 +96,8 @@ export function UserTaskConfig({
   formId: string;
   /** 主表单版本（字段权限配置用） */
   formVersion: string;
+  /** 当前预校验定位高亮的配置字段键名 */
+  highlightField?: string | null;
   onChange: (patch: Partial<ProcessNodeData>) => void;
 }) {
   const d = node.data;
@@ -117,8 +119,8 @@ export function UserTaskConfig({
   // 自审批自动通过：String "1" 开 / "0" 关（默认关）。处理人为申请人时自动通过。
   const autoApproveIfSelf = d.autoApproveIfSelf === "1";
 
-  // 驳回节点候选：沿入边反向 BFS 收集当前节点的所有上游（祖先），再过滤出任务类（serviceTask/userTask）。
-  // 「驳回」语义是回退到上游，不允许顺流跳到下游（避免永动环）；开始/结束/网关不可驳回。
+  // 驳回节点候选：沿入边反向 BFS 收集当前节点的所有上游（祖先），仅保留 userTask（与后端强校验一致）。
+  // 「驳回」语义是回退到上游人工节点，不允许跳下游或服务任务/开始/结束/网关。
   const backNodeOptions = (() => {
     const upstream = new Set<string>();
     const queue = [node.id];
@@ -132,11 +134,7 @@ export function UserTaskConfig({
       }
     }
     upstream.delete(node.id); // 防御：成环时可能绕回自身，去掉
-    return nodes.filter((n) => {
-      if (!upstream.has(n.id)) return false;
-      const meta = PROCESS_NODE_REGISTRY[(n.type as ProcessNodeKind) ?? "serviceTask"];
-      return meta.shape === "task";
-    });
+    return nodes.filter((n) => upstream.has(n.id) && n.type === "userTask");
   })();
 
   // 回显候选用户名：按已存 candidateUsers ids 拉展示名并入 __names（若无）。
@@ -168,7 +166,7 @@ export function UserTaskConfig({
     onChange({ __names: { ...names, ...added } });
   }
 
-  // passRate：限制 0~1 两位小数（输入时宽松，失焦/提交钳制）。仅会签显。
+  // passRate：限制 0.01~1 两位小数（匹配后端 0 < passRate <= 1，输入时宽松，失焦钳制）。仅会签显。
   function onPassRateChange(v: string) {
     onChange({ passRate: v });
   }
@@ -178,13 +176,16 @@ export function UserTaskConfig({
       onChange({ passRate: "1.00" });
       return;
     }
-    const clamped = Math.min(1, Math.max(0, n));
+    const clamped = Math.min(1, Math.max(0.01, n));
     onChange({ passRate: clamped.toFixed(2) });
   }
 
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
-      <div className="grid gap-1.5">
+      <div
+        data-validation-field="approvalType"
+        className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "approvalType"))}
+      >
         <Label className="text-xs">审批类型</Label>
         <Select
           value={approvalType}
@@ -220,7 +221,13 @@ export function UserTaskConfig({
       </div>
 
       {/* 自审批自动通过：String "1"/"0" 显式落库（所见即所存），默认不勾选。 */}
-      <div className="flex items-center justify-between gap-2">
+      <div
+        data-validation-field="autoApproveIfSelf"
+        className={cn(
+          "flex items-center justify-between gap-2",
+          validationFieldHighlight(highlightField, "autoApproveIfSelf"),
+        )}
+      >
         <Label htmlFor="auto-approve-if-self" className="text-xs">
           自审批自动通过
           <span className="block text-xs font-normal text-muted-foreground">
@@ -236,12 +243,15 @@ export function UserTaskConfig({
       </div>
 
       {COUNTERSIGN_TYPES.includes(approvalType) && (
-        <div className="grid gap-1.5">
-          <Label htmlFor="pass-rate" className="text-xs">会签通过率（0~1，两位小数）</Label>
+        <div
+          data-validation-field="passRate"
+          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "passRate"))}
+        >
+          <Label htmlFor="pass-rate" className="text-xs">会签通过率（0.01~1，两位小数）</Label>
           <Input
             id="pass-rate"
             type="number"
-            min={0}
+            min={0.01}
             max={1}
             step={0.01}
             value={passRate}
@@ -255,7 +265,10 @@ export function UserTaskConfig({
 
       {/* 随机人数：仅「随机多人会签/或签」（5/6）显示。正整数，默认 1，失焦钳制。 */}
       {RANDOM_MULTI_TYPES.includes(approvalType) && (
-        <div className="grid gap-1.5">
+        <div
+          data-validation-field="randomCount"
+          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "randomCount"))}
+        >
           <Label htmlFor="random-count" className="text-xs">随机人数</Label>
           <Input
             id="random-count"
@@ -276,7 +289,13 @@ export function UserTaskConfig({
 
       {/* 候选用户/角色/部门：申请人自审时隐藏（本人审批，无需候选人）。 */}
       {!isSelfReview && (
-        <>
+        <div
+          data-validation-field="candidateUsers"
+          className={cn(
+            "flex flex-col gap-3",
+            validationFieldHighlight(highlightField, "candidateUsers"),
+          )}
+        >
           <div className="grid gap-1.5">
             <Label className="text-xs">候选用户</Label>
             <CandidateUsersSelect
@@ -313,11 +332,14 @@ export function UserTaskConfig({
               }}
             />
           </div>
-        </>
+        </div>
       )}
 
       {/* 操作按钮：固定枚举多选，逗号串入 node.data.actionButtons。 */}
-      <div className="grid gap-1.5">
+      <div
+        data-validation-field="actionButtons"
+        className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "actionButtons"))}
+      >
         <Label className="text-xs">操作按钮</Label>
         <div className="flex flex-wrap gap-1.5">
           {ACTION_BUTTONS.map((b) => {
@@ -371,7 +393,10 @@ export function UserTaskConfig({
       {/* 驳回配置：勾选「驳回」后显示。 */}
       {backEnabled && (
         <div className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
-          <div className="grid gap-1.5">
+          <div
+            data-validation-field="backType"
+            className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "backType"))}
+          >
             <Label className="text-xs">驳回方式</Label>
             <Select
               value={backType}
@@ -397,11 +422,14 @@ export function UserTaskConfig({
           </div>
 
           {backType === "specific" && (
-            <div className="grid gap-1.5">
+            <div
+              data-validation-field="backNodeId"
+              className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "backNodeId"))}
+            >
               <Label className="text-xs">驳回节点</Label>
               {backNodeOptions.length === 0 ? (
                 <p className="rounded-md border border-dashed px-2.5 py-2 text-xs text-muted-foreground">
-                  无可驳回的上游任务节点
+                  无可驳回的上游用户任务节点
                 </p>
               ) : (
                 <Select
@@ -424,7 +452,13 @@ export function UserTaskConfig({
             </div>
           )}
 
-          <div className="grid gap-1.5">
+          <div
+            data-validation-field="backAssigneePolicy"
+            className={cn(
+              "grid gap-1.5",
+              validationFieldHighlight(highlightField, "backAssigneePolicy"),
+            )}
+          >
             <Label className="text-xs">回退后任务分配策略</Label>
             <Select
               value={backAssigneePolicy}
@@ -458,6 +492,7 @@ export function UserTaskConfig({
         formVersion={formVersion}
         mainFormBound={mainFormBound}
         readOnly={readOnly}
+        highlightField={highlightField}
         onChange={onChange}
       />
     </div>

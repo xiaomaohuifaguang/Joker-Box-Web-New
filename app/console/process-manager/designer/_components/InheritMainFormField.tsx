@@ -1,8 +1,10 @@
 "use client";
 
+import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { NodeFieldPermissions } from "./NodeFieldPermissions";
+import { validationFieldHighlight } from "./ProcessValidationPanel";
 import type { ProcessNodeFieldPermission } from "@/types";
 import type { ProcessNodeData } from "@/components/process-flow/nodes";
 
@@ -18,6 +20,7 @@ export function InheritMainFormField({
   formVersion,
   mainFormBound,
   readOnly,
+  highlightField,
   onChange,
 }: {
   /** 当前勾选态（node.data.inheritMainForm） */
@@ -31,12 +34,19 @@ export function InheritMainFormField({
   /** 流程是否已绑定表单+版本（globalFormBinding.formId/formVersion 均非空） */
   mainFormBound: boolean;
   readOnly: boolean;
+  highlightField?: string | null;
   onChange: (patch: Partial<ProcessNodeData>) => void;
 }) {
   const disabled = readOnly || !mainFormBound;
   return (
     <div className="grid gap-2.5 border-t pt-3">
-      <div className="flex items-center justify-between gap-2">
+      <div
+        data-validation-field="inheritMainForm"
+        className={cn(
+          "flex items-center justify-between gap-2",
+          validationFieldHighlight(highlightField, "inheritMainForm"),
+        )}
+      >
         <Label htmlFor="inherit-main-form" className="text-xs">
           继承主表单字段
         </Label>
@@ -58,13 +68,18 @@ export function InheritMainFormField({
 
       {/* 字段权限：勾选继承后显示，配置主表单各字段在本节点的权限。 */}
       {value && mainFormBound && (
-        <NodeFieldPermissions
-          formId={formId}
-          formVersion={formVersion}
-          value={fieldPermissions}
-          readOnly={readOnly}
-          onChange={(next) => onChange({ fieldPermissions: next })}
-        />
+        <div
+          data-validation-field="fieldPermissions"
+          className={validationFieldHighlight(highlightField, "fieldPermissions")}
+        >
+          <NodeFieldPermissions
+            formId={formId}
+            formVersion={formVersion}
+            value={fieldPermissions}
+            readOnly={readOnly}
+            onChange={(next) => onChange({ fieldPermissions: next })}
+          />
+        </div>
       )}
     </div>
   );

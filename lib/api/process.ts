@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 import type {
   BackConfig,
   BackTargetNode,
@@ -9,6 +9,7 @@ import type {
   ProcessDefinitionPageParam,
   ProcessDefinitionRollbackPayload,
   ProcessDefinitionSavePayload,
+  ProcessDefinitionValidatePayload,
   ProcessDefinitionVersion,
   ProcessDraftSavePayload,
   ProcessInstance,
@@ -19,6 +20,8 @@ import type {
   ProcessTaskClaimPayload,
   ProcessTaskPassPayload,
   ProcessTaskRejectPayload,
+  ProcessValidationIssue,
+  ProcessValidationResult,
   SelectOption,
 } from "@/types";
 
@@ -75,6 +78,33 @@ export async function removeProcessDefinition(id: number): Promise<void> {
 // 停用：POST /processDefinition/stop，query 参数 id。
 export async function stopProcessDefinition(id: number): Promise<void> {
   await api.post<unknown>("/processDefinition/stop", { params: { id } });
+}
+
+// 画布预校验（只读不落库）：POST /processDefinition/validate，返回 { valid, errors, warnings }。
+export async function validateProcessDefinition(
+  payload: ProcessDefinitionValidatePayload,
+): Promise<ProcessValidationResult> {
+  const { data } = await api.post<ProcessValidationResult>(
+    "/processDefinition/validate",
+    { body: payload },
+  );
+  return {
+    valid: Boolean(data?.valid),
+    errors: Array.isArray(data?.errors) ? data.errors : [],
+    warnings: Array.isArray(data?.warnings) ? data.warnings : [],
+  };
+}
+
+// 从 POST /processDefinition/deploy 的 400 ApiError 中提取结构化校验问题列表；非校验错误返回 null。
+export function extractProcessValidationFailure(
+  err: unknown,
+): { errors: ProcessValidationIssue[]; warnings: ProcessValidationIssue[] } | null {
+  if (!(err instanceof ApiError) || !err.data || typeof err.data !== "object") return null;
+  const d = err.data as { errors?: unknown; warnings?: unknown };
+  const errors = Array.isArray(d.errors) ? (d.errors as ProcessValidationIssue[]) : [];
+  const warnings = Array.isArray(d.warnings) ? (d.warnings as ProcessValidationIssue[]) : [];
+  if (errors.length === 0 && warnings.length === 0) return null;
+  return { errors, warnings };
 }
 
 // 发布：POST /processDefinition/deploy，query 参数 id。返回发布后详情 VO。

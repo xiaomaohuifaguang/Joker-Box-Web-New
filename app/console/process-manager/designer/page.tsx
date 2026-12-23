@@ -18,7 +18,7 @@ export default function ProcessDesignerPage() {
 
 type View =
   | { name: "list" }
-  | { name: "design"; id: number | null }
+  | { name: "design"; id: number | null; autoValidate?: boolean }
   | { name: "view"; id: number; version?: string };
 
 function parseView(search: string): View {
@@ -29,7 +29,11 @@ function parseView(search: string): View {
   }
   const d = p.get("design");
   if (d == null) return { name: "list" };
-  return { name: "design", id: d === "new" ? null : Number(d) };
+  return {
+    name: "design",
+    id: d === "new" ? null : Number(d),
+    autoValidate: p.get("validate") === "1",
+  };
 }
 
 function Inner() {
@@ -45,7 +49,7 @@ function Inner() {
   const go = useCallback((v: View) => {
     const url =
       v.name === "design"
-        ? `/console/process-manager/designer?design=${v.id ?? "new"}`
+        ? `/console/process-manager/designer?design=${v.id ?? "new"}${v.autoValidate ? "&validate=1" : ""}`
         : v.name === "view"
           ? `/console/process-manager/designer?view=${v.id}${v.version ? `&version=${encodeURIComponent(v.version)}` : ""}`
           : "/console/process-manager/designer";
@@ -67,6 +71,7 @@ function Inner() {
     return (
       <ProcessDesigner
         id={view.id}
+        autoValidate={view.autoValidate}
         onBack={() => go({ name: "list" })}
         onSaved={replaceDesignId}
       />
@@ -84,7 +89,7 @@ function Inner() {
   }
   return (
     <ProcessListPanel
-      onDesign={(id) => go({ name: "design", id })}
+      onDesign={(id, opts) => go({ name: "design", id, autoValidate: opts?.autoValidate })}
       onView={(id, version) => go({ name: "view", id, version })}
     />
   );
