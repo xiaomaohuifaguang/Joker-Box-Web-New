@@ -89,6 +89,10 @@ export interface ProcessEdgeData extends Record<string, unknown> {
   label?: string;
   /** 连线备注/描述（label 走 React Flow 原生 edge.label 直接渲染在线上，同时同步进 data.label） */
   description?: string;
+  /** 用户显式指定/重连过端口：拖动节点时保留手动选口，不再被自动选口覆写 */
+  portLocked?: boolean;
+  /** 手动微调的正交中间折点（拖线段产生；清空或自动整理后回退自动避障路由） */
+  waypoints?: Array<{ x: number; y: number }>;
 
   // ---- 网关出边专属（仅排他/包容网关的出边可配置）----
   /** 是否默认分支（默认 false） */
@@ -266,7 +270,7 @@ export function hitEdgeIdAt(clientX: number, clientY: number): string | null {
   const el = document
     .elementsFromPoint(clientX, clientY)
     .find((n) => n.classList.contains("react-flow__edge-interaction"));
-  return el?.parentElement?.dataset.id ?? null;
+  return el?.closest(".react-flow__edge")?.getAttribute("data-id") ?? null;
 }
 
 // ---- 共享 ----
@@ -281,17 +285,55 @@ function onContextMenu(id: string, e: React.MouseEvent) {
   processNodeContextHandler.current?.(id, e);
 }
 
-// 名称标签：统一放图形正下方（不挤压形状）。absolute 相对图形盒子定位。
+// 名称标签：统一放图形正下方（不挤压形状）。带轻底色遮罩，避免网关/事件底部出线穿过文字影响可读性。
 function NodeLabel({ text, active }: { text: string; active?: boolean }) {
   return (
     <div
       className={cn(
-        "pointer-events-none absolute left-1/2 top-full mt-1 w-max max-w-32 -translate-x-1/2 break-words text-center text-[11px] font-medium leading-tight",
+        "pointer-events-none absolute left-1/2 top-full mt-1 w-max max-w-32 -translate-x-1/2 break-words rounded-xs bg-background/85 px-1 py-0.5 text-center text-[11px] font-medium leading-tight",
         active ? "text-foreground" : "text-muted-foreground",
       )}
     >
       {text}
     </div>
+  );
+}
+
+// 节点四向连接锚点（统一复用于事件/任务/网关，配合 ConnectionMode.Loose）：
+// - 开始事件（仅出）：4 个 type="source" + isConnectableEnd={false}
+// - 结束事件（仅进）：4 个 type="target" + isConnectableStart={false}
+// - 任务/网关（双向）：4 个 type="source"（Loose 模式下可同时作为入/出端，无需叠加双 Handle）
+// 视觉圆点由 flow.css 控制（含 20×20 扩展热区、静止弱化/悬停或连线期显亮、只读画布全隐藏）。
+const PORT_SPECS: ReadonlyArray<{ id: "top" | "right" | "bottom" | "left"; position: Position }> = [
+  { id: "left", position: Position.Left },
+  { id: "right", position: Position.Right },
+  { id: "top", position: Position.Top },
+  { id: "bottom", position: Position.Bottom },
+];
+
+function NodeHandles({ target, source }: { target: boolean; source: boolean }) {
+  const handleType = source ? "source" : "target";
+  const isOut = source && !target;
+  const isIn = target && !source;
+  return (
+    <>
+      {PORT_SPECS.map((p) => (
+        <Handle
+          key={p.id}
+          id={p.id}
+          type={handleType}
+          position={p.position}
+          isConnectableStart={source}
+          isConnectableEnd={target}
+          className={cn(
+            "!z-10",
+            isOut && "flow-handle-out",
+            isIn && "flow-handle-in",
+            source && target && "flow-handle-io",
+          )}
+        />
+      ))}
+    </>
   );
 }
 
@@ -303,7 +345,7 @@ function EventNode({ id, data, type, selected }: NodeProps) {
   const isEnd = meta.kind === "endEvent";
   return (
     <div onContextMenu={(e) => onContextMenu(id, e)} className="relative flex items-center justify-center">
-      {meta.target && <Handle type="target" position={Position.Left} className="!z-10 !h-2 !w-2" />}
+      <NodeHandles target={meta.target} source={meta.source} />
       {/* 结束=双圈（外套一圈），开始=单圈 */}
       <div
         className={cn(
@@ -327,7 +369,6 @@ function EventNode({ id, data, type, selected }: NodeProps) {
           <Icon className={cn("h-4 w-4", meta.iconChip)} />
         </div>
       </div>
-      {meta.source && <Handle type="source" position={Position.Right} className="!z-10 !h-2 !w-2 flow-handle-out" />}
       <NodeLabel text={d.label || meta.label} active={selected} />
     </div>
   );
@@ -352,36 +393,29 @@ function TaskNode({ id, data, type, selected }: NodeProps) {
         d.__selected && FLOW_NODE_SELECTED,
       )}
     >
-      {meta.target && <Handle type="target" position={Position.Left} className="!z-10 !h-2 !w-2" />}
+      <NodeHandles target={meta.target} source={meta.source} />
       <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded", meta.iconChip)}>
         <Icon className="h-2.5 w-2.5" />
       </span>
       <span title={d.label || meta.label} className="min-w-0 flex-1 truncate text-center text-[11px] font-medium leading-tight">
         {d.label || meta.label}
       </span>
-      {meta.source && <Handle type="source" position={Position.Right} className="!z-10 !h-2 !w-2 flow-handle-out" />}
     </div>
   );
 }
 
-// ---- 网关：菱形（内嵌符号 X/+/○），固定尺寸。进=左角、出=右角 ----
+// ---- 网关：菱形（内嵌符号 X/+/○），外框 h-14 w-14（56×56），内菱形 h-10 w-10 旋转 45° 对角线≈56.5px，
+// 四个尖角精准落在外框四边中点，四向锚点与菱形顶点完全重合，布局/避障尺寸也与视觉外轮廓一致。 ----
 function GatewayNode({ id, data, type, selected }: NodeProps) {
   const meta = useMeta(type);
   const d = (data ?? {}) as ProcessNodeData;
   const Icon = meta.icon;
   return (
-    <div onContextMenu={(e) => onContextMenu(id, e)} className="relative flex items-center justify-center">
-      {/* 菱形锚点在四个顶点（Left/Right/Top/Bottom 即菱形的角）。句柄要提到菱形之上（!z-10），
-          否则落点在旋转方形内侧、被实底菱形盖住无法拖动连线。
-          出锚点三个：右(默认,无 id——旧数据 sourceHandle 为空仍落它) + 上/下(out-top/out-bottom，
-          出边按目标方位自动分配，避免多条分支挤在右角同点出发重合)。进锚点仍只有左角。 */}
-      {meta.target && <Handle type="target" position={Position.Left} className="!z-10 !h-2 !w-2" />}
-      {meta.source && <Handle type="source" position={Position.Right} className="!z-10 !h-2 !w-2 flow-handle-out" />}
-      {meta.source && <Handle id="out-top" type="source" position={Position.Top} className="!z-10 !h-2 !w-2 flow-handle-out" />}
-      {meta.source && <Handle id="out-bottom" type="source" position={Position.Bottom} className="!z-10 !h-2 !w-2 flow-handle-out" />}
+    <div onContextMenu={(e) => onContextMenu(id, e)} className="relative flex h-14 w-14 items-center justify-center">
+      <NodeHandles target={meta.target} source={meta.source} />
       <div
         className={cn(
-          "flex h-11 w-11 rotate-45 items-center justify-center rounded-[4px] border-2 transition-shadow",
+          "flex h-10 w-10 rotate-45 items-center justify-center rounded-[4px] border-2 transition-shadow",
           meta.card,
           selected && FLOW_NODE_SELECTED,
           d.__active && "flow-node-active",

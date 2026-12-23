@@ -71,96 +71,135 @@
   }
 }
 
-/* 连接句柄：缩小 + 中性描边，hover 变工程蓝（图纸接线柱）。
-   出/入形态区分：入点=空心环（描边+透明内填透出节点底色，默认样式），出点=实心点（.flow-handle-out，
-   由节点组件给 source Handle 加 class）——流程「左进右出」的方向在节点层面自解释。
+/* 连接句柄：静止时隐藏（避免压住箭头尖端与视觉杂乱）；仅在节点 hover/选中、或全局正在连线
+   （.flow-connecting）时清晰显露。视觉圆点 8px，::after 扩展 20×20px 透明点击热区改善连线手感。
+   只读画布（.flow-readonly：前台预览/追踪、后台查看态）彻底隐藏句柄。
    注意：@xyflow/react 的 style.css 随路由 chunk 后于全局 CSS 加载，同特异性会盖掉本节——
-   故基础规则一律加 .react-flow 前缀提特异性（否则句柄会回退成库默认的「白边黑心」圆点）。 */
+   故基础规则一律加 .react-flow 前缀提特异性。 */
 .react-flow .react-flow__handle {
-  width: 7px;
-  height: 7px;
-  background: transparent;
+  width: 8px;
+  height: 8px;
+  background: var(--background);
   border: 1.5px solid var(--muted-foreground);
-  transition: background 120ms, border-color 120ms, box-shadow 120ms;
+  opacity: 0;
+  transition: opacity 140ms ease, background 120ms, border-color 120ms, box-shadow 120ms, transform 120ms;
 }
-/* 出点：实心（与入点空心环形态区分）。 */
+/* 20×20px 扩展热区（居中覆盖 8px 视觉圆点），缩放后依然好点中。 */
+.react-flow .react-flow__handle::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 9999px;
+}
+/* 仅出点（开始事件）：实心；双向口（任务/网关）：实心细环；仅入点（结束事件）：空心环。 */
 .react-flow .react-flow__handle.flow-handle-out {
   background: var(--muted-foreground);
   border-color: var(--muted-foreground);
 }
-.react-flow__handle:hover,
-.react-flow__handle.connecting,
-.react-flow__handle.connectingto.valid {
+.react-flow .react-flow__handle.flow-handle-io {
+  background: var(--background);
+  border-color: var(--muted-foreground);
+}
+/* 节点 hover / 选中 / 正在拉线时显示锚点 */
+.react-flow .react-flow__node:hover .react-flow__handle,
+.react-flow .react-flow__node.selected .react-flow__handle,
+.react-flow.flow-connecting .react-flow__handle {
+  opacity: 0.92;
+}
+/* 只读画布（前台预览/追踪、后台查看）：完全隐藏锚点，避免视觉干扰 */
+.react-flow.flow-readonly .react-flow__handle,
+.react-flow.flow-readonly .react-flow__node:hover .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.react-flow .react-flow__handle:hover,
+.react-flow .react-flow__handle.connecting,
+.react-flow .react-flow__handle.connectingto.valid {
+  opacity: 1;
   background: #2563eb;
   border-color: #2563eb;
-  box-shadow: 0 0 0 3px rgb(37 99 235 / 0.22);
+  box-shadow: 0 0 0 3.5px rgb(37 99 235 / 0.25);
 }
-/* 拖线期悬停的落点不合法（checkLink 拒绝：超 maxIn/maxOut/自连/重复）→ 禁放光标提示。 */
-.react-flow__handle.connectingto:not(.valid) {
+/* 拖线期悬停的落点不合法（checkLink 拒绝）→ 红环 + 禁放光标提示。 */
+.react-flow .react-flow__handle.connectingto:not(.valid) {
+  opacity: 1;
+  border-color: var(--error);
+  background: var(--background);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--error) 24%, transparent);
   cursor: not-allowed;
 }
-.dark .react-flow__handle:hover,
-.dark .react-flow__handle.connecting,
-.dark .react-flow__handle.connectingto.valid {
+.dark .react-flow .react-flow__handle:hover,
+.dark .react-flow .react-flow__handle.connecting,
+.dark .react-flow .react-flow__handle.connectingto.valid {
   background: #60a5fa;
   border-color: #60a5fa;
-  box-shadow: 0 0 0 3px rgb(96 165 250 / 0.3);
+  box-shadow: 0 0 0 3.5px rgb(96 165 250 / 0.32);
 }
 
-/* Controls：去圆角胶囊感，用工程小方钮 + 硬边框 + 清楚 hover。 */
-.react-flow__controls {
+/* 端点重连把手（onReconnect）：选中连线时可拖动两端重连 */
+.react-flow .react-flow__edgeupdater {
+  cursor: grab;
+  r: 8;
+}
+.react-flow .react-flow__edgeupdater:hover {
+  fill: rgb(37 99 235 / 0.22);
+  stroke: #2563eb;
+  stroke-width: 1.5;
+}
+.dark .react-flow .react-flow__edgeupdater:hover {
+  fill: rgb(96 165 250 / 0.28);
+  stroke: #60a5fa;
+}
+
+/* Controls：去圆角胶囊感，用工程小方钮 + 硬边框 + 清楚 hover，颜色全走主题 token。
+   加 .react-flow 前缀提特异性（0,2,0），防止后加载的 @xyflow/react/dist/style.css（0,1,0）把底色覆盖成纯白。 */
+.react-flow .react-flow__controls {
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
   box-shadow: var(--elevation-md);
 }
-.react-flow__controls-button {
+.react-flow .react-flow__controls-button {
   background: var(--card);
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   color: var(--foreground);
 }
-.react-flow__controls-button:last-child { border-bottom: 0; }
-.react-flow__controls-button:hover {
-  background: var(--surface);
-  color: var(--foreground);
+.react-flow .react-flow__controls-button:last-child { border-bottom: 0; }
+.react-flow .react-flow__controls-button:hover {
+  background: var(--accent);
+  color: var(--accent-foreground);
 }
-.react-flow__controls-button svg { fill: currentColor; }
-/* 暗色下：控件浮在深色画布上容易融掉——提亮底色 + 更强投影 + 亮边框，让它「立」起来。 */
-.dark .react-flow__controls {
-  border-color: var(--muted-foreground);
+.react-flow .react-flow__controls-button svg { fill: currentColor; }
+.dark .react-flow .react-flow__controls {
+  border-color: color-mix(in oklab, var(--muted-foreground) 45%, var(--border));
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.04),
-    0 10px 28px rgb(0 0 0 / 0.6);
-}
-.dark .react-flow__controls-button {
-  background: var(--popover);
-  color: var(--foreground);
-}
-.dark .react-flow__controls-button:hover {
-  background: var(--surface);
+    0 10px 28px rgb(0 0 0 / 0.55);
 }
 
-/* MiniMap：工程小图，去重阴影、用边框定位。 */
-.react-flow__minimap {
+/* MiniMap：工程小图，全跟随当前主题底色与边框（同样加 .react-flow 前缀防库样式覆盖）。 */
+.react-flow .react-flow__minimap {
   border: 1px solid var(--border);
   border-radius: 6px;
   overflow: hidden;
+  background: var(--surface);
+  box-shadow: var(--elevation-sm);
 }
-/* 暗色下同 Controls：提亮边框 + 投影，避免融进画布。 */
-.dark .react-flow__minimap {
-  border-color: var(--muted-foreground);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 0.6);
+.dark .react-flow .react-flow__minimap {
+  border-color: color-mix(in oklab, var(--muted-foreground) 45%, var(--border));
+  box-shadow: 0 10px 28px rgb(0 0 0 / 0.55);
 }
 
-/* 悬停/选中聚焦（focus mode）：非相关元素整体降透明度（连线含 label），突出当前路径。
+/* 悬停/选中聚焦（focus mode）：非相关元素适度降透明度（保留可读上下文），突出当前路径。
+   正在拉线（.flow-connecting）时不压暗，方便瞄准目标节点。
    transition 只挂 opacity——节点拖动的 transform 由 React Flow 直写，不能过渡。 */
 .react-flow__node,
 .react-flow__edge {
   transition: opacity 150ms ease;
 }
-.flow-focus-dim {
-  opacity: 0.22;
+.react-flow:not(.flow-connecting) .flow-focus-dim {
+  opacity: 0.34;
 }
 
 /* 模拟运行：连边 dash 流动（电流方向感），reduced-motion 时静止。 */
