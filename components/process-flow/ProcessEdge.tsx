@@ -10,7 +10,14 @@ import {
   type EdgeTypes,
 } from "@xyflow/react";
 import { cn } from "@/lib/utils";
-import { TRACK_DONE_DARK, TRACK_DONE_LIGHT } from "./flow-utils";
+import {
+  EDGE_ERROR_DARK,
+  EDGE_ERROR_LIGHT,
+  EDGE_WARNING_DARK,
+  EDGE_WARNING_LIGHT,
+  TRACK_DONE_DARK,
+  TRACK_DONE_LIGHT,
+} from "./flow-utils";
 import type { ProcessEdgeData } from "./nodes";
 import { simplifyPoints, type Point, type RoutedEdge } from "./routing";
 
@@ -124,8 +131,10 @@ function ProcessEdgeComponent({
     window.addEventListener("pointerup", onUp);
   }
 
-  // 根据连线当前描边色同步标签语义色（选中蓝 > 追踪已走过绿 > 默认分支紫 > 常态跟随主题）。
+  // 根据连线当前描边色同步标签语义色（选中蓝 > 错误红 > 警告琥珀 > 追踪已走过绿 > 默认分支紫 > 常态跟随主题）。
   const strokeColor = typeof style?.stroke === "string" ? style.stroke : undefined;
+  const isError = strokeColor === EDGE_ERROR_LIGHT || strokeColor === EDGE_ERROR_DARK;
+  const isWarning = strokeColor === EDGE_WARNING_LIGHT || strokeColor === EDGE_WARNING_DARK;
   const isDone = strokeColor === TRACK_DONE_LIGHT || strokeColor === TRACK_DONE_DARK;
 
   return (
@@ -201,11 +210,15 @@ function ProcessEdgeComponent({
                 "inline-flex max-w-36 items-center truncate rounded-sm border px-1.5 py-0.5 text-[11px] font-medium leading-none shadow-2xs transition-colors",
                 selected
                   ? "border-blue-500/50 bg-background text-blue-600 dark:border-blue-400/60 dark:text-blue-400"
-                  : isDone
-                    ? "border-emerald-500/45 bg-background text-emerald-600 dark:border-emerald-400/55 dark:text-emerald-400"
-                    : isDefault
-                      ? "border-purple-500/40 bg-background text-purple-600 dark:border-purple-400/50 dark:text-purple-300"
-                      : "border-border bg-background/95 text-foreground",
+                  : isError
+                    ? "border-error/60 bg-background text-error"
+                    : isWarning
+                      ? "border-warning/60 bg-background text-warning"
+                      : isDone
+                        ? "border-emerald-500/45 bg-background text-emerald-600 dark:border-emerald-400/55 dark:text-emerald-400"
+                        : isDefault
+                          ? "border-purple-500/40 bg-background text-purple-600 dark:border-purple-400/50 dark:text-purple-300"
+                          : "border-border bg-background/95 text-foreground",
               )}
             >
               {labelText}

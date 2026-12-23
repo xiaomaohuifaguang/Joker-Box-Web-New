@@ -31,6 +31,18 @@
     0 0 16px rgb(74 222 128 / 0.5);
 }
 
+/* 预校验标错/警告节点：走主题 --error / --warning 语义 token，11 套预设 × 明暗自动跟随。 */
+.flow-node-error {
+  box-shadow:
+    0 0 0 2px var(--error),
+    0 0 14px color-mix(in oklab, var(--error) 48%, transparent);
+}
+.flow-node-warning {
+  box-shadow:
+    0 0 0 2px var(--warning),
+    0 0 12px color-mix(in oklab, var(--warning) 44%, transparent);
+}
+
 /* 当前任务节点（currentNodeId，仅处理页返回）：与 flow-node-active 叠加——蓝 glow 之上加脉冲，
    与并行场景的其余活动节点（仅 glow 不脉冲）区分。reduced-motion 静止。 */
 @keyframes flow-node-pulse {

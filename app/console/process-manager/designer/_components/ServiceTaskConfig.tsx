@@ -10,19 +10,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
 import { getDelegateExpressions } from "@/lib/api/process";
 import type { SelectOption } from "@/types";
 import type { ProcessFlowNode, ProcessNodeData } from "@/components/process-flow/nodes";
+import { validationFieldHighlight } from "./ProcessValidationPanel";
 
 // 服务任务（serviceTask）属性配置：delegateExpression 委托表达式（下拉，远程拉取）+ async 异步开关。
 // 值入 node.data（delegateExpression=string / async=boolean），保存时随 rawData 入 rawData。
 export function ServiceTaskConfig({
   node,
   readOnly,
+  highlightField,
   onChange,
 }: {
   node: ProcessFlowNode;
   readOnly: boolean;
+  highlightField?: string | null;
   onChange: (patch: Partial<ProcessNodeData>) => void;
 }) {
   const d = node.data;
@@ -46,7 +50,10 @@ export function ServiceTaskConfig({
 
   return (
     <div className="flex flex-col gap-3 border-t pt-3">
-      <div className="grid gap-1.5">
+      <div
+        data-validation-field="delegateExpression"
+        className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "delegateExpression"))}
+      >
         <Label className="text-xs">委托表达式</Label>
         <Select
           value={delegateExpression}
@@ -69,7 +76,13 @@ export function ServiceTaskConfig({
         </Select>
       </div>
 
-      <div className="flex items-center justify-between gap-2">
+      <div
+        data-validation-field="async"
+        className={cn(
+          "flex items-center justify-between gap-2",
+          validationFieldHighlight(highlightField, "async"),
+        )}
+      >
         <Label htmlFor="service-async" className="text-xs">异步开启</Label>
         <Switch
           id="service-async"

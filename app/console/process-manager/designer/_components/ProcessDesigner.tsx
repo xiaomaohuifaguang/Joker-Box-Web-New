@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ReactFlow,
   ReactFlowProvider,
@@ -17,7 +17,19 @@ import {
   type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { ArrowLeft, Database, Play, RotateCcw, Save, Search, Square, Trash2, Undo2, Wand2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Database,
+  Play,
+  RotateCcw,
+  Save,
+  Search,
+  ShieldCheck,
+  Square,
+  Trash2,
+  Undo2,
+  Wand2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn, randomId } from "@/lib/utils";
 import { useIsDark } from "@/hooks/useIsDark";
@@ -25,11 +37,18 @@ import {
   addProcessDefinition,
   getProcessDefinitionInfo,
   saveProcessDefinition,
+  validateProcessDefinition,
 } from "@/lib/api/process";
 import { getPublishedForms } from "@/lib/api/dynamicForm";
 import { notifyApiError } from "@/lib/api";
 import { PROCESS_TYPES, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import type { DynamicFormPublishedVersion, ProcessRawData, ProcessGatewayConditionNode } from "@/types";
+import type {
+  DynamicFormPublishedVersion,
+  ProcessGatewayConditionNode,
+  ProcessRawData,
+  ProcessValidationIssue,
+  ProcessValidationResult,
+} from "@/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -93,6 +112,10 @@ import { UserTaskConfig } from "./UserTaskConfig";
 import { ServiceTaskConfig } from "./ServiceTaskConfig";
 import { InheritMainFormField } from "./InheritMainFormField";
 import { GatewayConditionEditor } from "./GatewayConditionEditor";
+import {
+  ProcessValidationPanel,
+  validationFieldHighlight,
+} from "./ProcessValidationPanel";
 
 const initialNodes: ProcessFlowNode[] = [
   { id: "start", type: "startEvent", position: { x: 120, y: 140 }, data: { label: "开始" } },
@@ -134,14 +157,13 @@ function normalizeConditionTree(nodes: ProcessGatewayConditionNode[]): ProcessGa
 }
 
 // 保存前剥离连线：只留语义字段（id/source/target/handle/label/data），剥掉 style/markerEnd/selected。
-// 样式是渲染细节（React Flow 特有 + Tailwind token），不该进 rawData——加载回填时由 createEdge 统一补。
-// 排他/包容网关出边：按源节点类型归一化，保证必须字段显式入库（不依赖 UI 是否触发过 onChange）——
-//   isDefault 必传（默认 false）；conditionType 默认 CUSTOM；NATIVE 时 nativeExpression 默认 ${false}；
-//   默认分支或 CUSTOM 时 nativeExpression 置空。
-function stripEdge(e: Edge, sourceKind?: string) {
+// 排他/包容网关出边：仅分叉场景（出线数 >= 2）按源节点类型归一化条件字段；
+// 单出线汇聚网关豁免条件，不注入默认空 ruleTree（并清理遗留空条件键）。
+function stripEdge(e: Edge, sourceKind?: string, sourceOutCount = 0) {
   const isConditionalGateway = sourceKind === "exclusiveGateway" || sourceKind === "inclusiveGateway";
+  const isBranchingGateway = isConditionalGateway && sourceOutCount >= 2;
   let data = e.data;
-  if (isConditionalGateway) {
+  if (isBranchingGateway) {
     const d = (e.data ?? {}) as ProcessEdgeData;
     const isDefault = d.isDefault ?? false;
     const conditionType = isDefault ? undefined : (d.conditionType ?? "CUSTOM");
@@ -153,6 +175,19 @@ function stripEdge(e: Edge, sourceKind?: string) {
         ? normalizeConditionTree(d.ruleTree ?? [{ nodeType: "AND", children: [] }])
         : undefined;
     data = { ...d, isDefault, conditionType, nativeExpression, ruleTree };
+  } else if (isConditionalGateway && data) {
+    const {
+      isDefault: _d,
+      conditionType: _c,
+      nativeExpression: _n,
+      ruleTree: _r,
+      ...rest
+    } = data as ProcessEdgeData;
+    void _d;
+    void _c;
+    void _n;
+    void _r;
+    data = Object.keys(rest).length > 0 ? rest : undefined;
   }
   return {
     id: e.id,
@@ -165,14 +200,14 @@ function stripEdge(e: Edge, sourceKind?: string) {
   };
 }
 
-// 序列化当前画布为 rawData（保存 + 查看数据共用，保证所见即所存）。
-// edges 经 stripEdge 归一化（排他/包容网关出边补必传字段）。
-// 反方向（rawData → nodes/edges）的 nodesFromRaw/edgesFromRaw 与网关锚点补算
-// 在 @/components/process-flow/flow-utils（前台流程预览共用）。
+// 序列化当前画布为 rawData（保存 + 预校验 + 查看数据共用，保证所见即所存）。
 function buildRawData(nodes: ProcessFlowNode[], edges: Edge[]): ProcessRawData {
+  const outCountByNode = new Map<string, number>();
+  for (const e of edges) outCountByNode.set(e.source, (outCountByNode.get(e.source) ?? 0) + 1);
+  const typeByNode = new Map(nodes.map((n) => [n.id, n.type]));
   return {
     nodes: nodes.map(stripNode),
-    edges: edges.map((e) => stripEdge(e, nodes.find((n) => n.id === e.source)?.type)),
+    edges: edges.map((e) => stripEdge(e, typeByNode.get(e.source), outCountByNode.get(e.source) ?? 0)),
   };
 }
 
@@ -184,12 +219,15 @@ export function ProcessDesigner({
   id,
   version,
   readOnly = false,
+  autoValidate = false,
   onBack,
   onSaved,
 }: {
   id: number | null;
   version?: string;
   readOnly?: boolean;
+  /** 列表页发布失败跳「前往编辑修复」时自动执行一次预校验，直接标出错误项 */
+  autoValidate?: boolean;
   onBack: () => void;
   onSaved?: (newId: number) => void;
 }) {
@@ -199,6 +237,7 @@ export function ProcessDesigner({
         id={id}
         version={version}
         readOnly={readOnly}
+        autoValidate={autoValidate}
         onBack={onBack}
         onSaved={onSaved}
       />
@@ -210,12 +249,14 @@ function DesignerInner({
   id,
   version,
   readOnly,
+  autoValidate,
   onBack,
   onSaved,
 }: {
   id: number | null;
   version?: string;
   readOnly: boolean;
+  autoValidate: boolean;
   onBack: () => void;
   onSaved?: (newId: number) => void;
 }) {
@@ -228,6 +269,11 @@ function DesignerInner({
   const [formId, setFormId] = useState("");
   const [formVersion, setFormVersion] = useState("");
   const [saving, setSaving] = useState(false);
+  const [validating, setValidating] = useState(false);
+  const [validationResult, setValidationResult] = useState<ProcessValidationResult | null>(null);
+  // 点击校验错误项时，高亮并滚动到右侧面板对应配置项（手工切换选中时清空）。
+  const [highlightField, setHighlightField] = useState<string | null>(null);
+  const rightPanelRef = useRef<HTMLElement>(null);
   const [dataOpen, setDataOpen] = useState(false);
   const [paletteSearch, setPaletteSearch] = useState("");
   // 节点右键菜单：{nodeId, x, y} 打开固定定位菜单。
@@ -286,12 +332,31 @@ function DesignerInner({
         const raw = info.rawData;
         const ns = nodesFromRaw(raw);
         const effNodes = ns.length > 0 ? ns : initialNodes;
+        const effEdges = edgesFromRaw(raw, effNodes);
+        const effName = info.processName ?? "";
+        const effCat = info.processCategory || DEFAULT_PROCESS_TYPE;
+        const effDesc = info.processDescription ?? "";
+        const effFormId = info.globalFormBinding?.formId ?? "";
+        const effFormVersion = info.globalFormBinding?.formVersion ?? "";
         setNodes(effNodes);
-        // 回填边需要节点坐标来补算网关扇出锚点，传同一份 nodes 保证一致。
-        setEdges(edgesFromRaw(raw, effNodes));
-        // 表单绑定回填（payload 顶层 globalFormBinding，与 processName 同级）。
-        setFormId(info.globalFormBinding?.formId ?? "");
-        setFormVersion(info.globalFormBinding?.formVersion ?? "");
+        setEdges(effEdges);
+        setFormId(effFormId);
+        setFormVersion(effFormVersion);
+        // 列表页发布失败点「前往编辑修复」进入：加载完自动跑一次预校验标出全部问题。
+        if (autoValidate && !readOnly) {
+          void validateProcessDefinition({
+            id,
+            processName: effName.trim(),
+            processCategory: effCat.trim() || DEFAULT_PROCESS_TYPE,
+            processDescription: effDesc.trim() || undefined,
+            rawData: buildRawData(effNodes, effEdges),
+            globalFormBinding: { formId: effFormId, formVersion: effFormVersion },
+          })
+            .then((res) => {
+              if (!cancelled) setValidationResult(res);
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => {
         if (!cancelled) notifyApiError(err, "加载失败");
@@ -302,7 +367,7 @@ function DesignerInner({
     return () => {
       cancelled = true;
     };
-  }, [id, version, setNodes, setEdges]);
+  }, [id, version, autoValidate, readOnly, setNodes, setEdges]);
 
   // 构造 add/save 接口的完整请求体（保存 + 查看数据共用——查看数据看的就是接口真正发送的 body）。
   // 编辑态（id!=null）额外带 id，与 saveProcessDefinition 的入参一致；新建态无 id，与 addProcessDefinition 一致。
@@ -317,6 +382,68 @@ function DesignerInner({
       globalFormBinding: { formId, formVersion },
     };
   }
+
+  // 画布发布预校验（只读不落库）：主动调 POST /processDefinition/validate，展示全量错误/警告并标亮画布。
+  async function runValidate() {
+    if (validating) return;
+    setValidating(true);
+    try {
+      const res = await validateProcessDefinition(buildPayload());
+      setValidationResult(res);
+      if (res.valid && res.warnings.length === 0) {
+        toast.success("校验通过，可发布");
+      } else if (res.valid) {
+        toast.warning(`校验通过，但有 ${res.warnings.length} 项警告`);
+      } else {
+        toast.error(
+          `发现 ${res.errors.length} 项错误${res.warnings.length > 0 ? `、${res.warnings.length} 项警告` : ""}`,
+        );
+      }
+    } catch (err) {
+      notifyApiError(err, "校验失败");
+    } finally {
+      setValidating(false);
+    }
+  }
+
+  // 点击校验条目定位：选中对应节点/连线并视角聚焦，右侧打开对应面板并高亮定位到出错字段。
+  const locateIssue = useCallback(
+    (issue: ProcessValidationIssue) => {
+      setHighlightField(issue.field ?? null);
+      if (issue.scope === "NODE" && issue.targetId) {
+        const targetId = issue.targetId;
+        setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === targetId })));
+        setEdges((eds) => eds.map((e) => (e.selected ? { ...e, selected: false } : e)));
+        setPaneActive(false);
+        setTimeout(() => {
+          void fitView({ nodes: [{ id: targetId }], duration: 300, maxZoom: 1.15, padding: 0.8 });
+        }, 30);
+        return;
+      }
+      if (issue.scope === "EDGE" && issue.targetId) {
+        const targetId = issue.targetId;
+        const targetEdge = edges.find((e) => e.id === targetId);
+        setNodes((nds) => nds.map((n) => (n.selected ? { ...n, selected: false } : n)));
+        setEdges((eds) => eds.map((e) => ({ ...e, selected: e.id === targetId })));
+        setPaneActive(false);
+        if (targetEdge) {
+          setTimeout(() => {
+            void fitView({
+              nodes: [{ id: targetEdge.source }, { id: targetEdge.target }],
+              duration: 300,
+              maxZoom: 1.15,
+              padding: 0.6,
+            });
+          }, 30);
+        }
+        return;
+      }
+      setNodes((nds) => nds.map((n) => (n.selected ? { ...n, selected: false } : n)));
+      setEdges((eds) => eds.map((e) => (e.selected ? { ...e, selected: false } : e)));
+      setPaneActive(true);
+    },
+    [edges, setNodes, setEdges, fitView],
+  );
 
   // 保存：id==null 新建（add，成功后留设计器并切 URL 为 ?design=newId）/ id!=null 修改（save，留在当前页）。
   async function save() {
@@ -765,13 +892,40 @@ function DesignerInner({
     [editing, nodes, onNodesChange],
   );
 
-  // 画布节点：仅注入模拟运行高亮 __active（__ 运行时字段，保存前 stripNode 剥离）。
-  // 节点序号不再派生注入——新节点默认名已由 onDrop 的 nextKindLabel 写进 label（画布/配置面板同读 label）。
+  // 预校验标错/警告的节点与连线集合（用于画布视觉提示，保存前 __ 前缀自动剥离）。
+  const validationSets = useMemo(() => {
+    const errorNodes = new Set<string>();
+    const warningNodes = new Set<string>();
+    const errorEdges = new Set<string>();
+    const warningEdges = new Set<string>();
+    if (!validationResult) return { errorNodes, warningNodes, errorEdges, warningEdges };
+    for (const i of validationResult.errors) {
+      if (i.scope === "NODE" && i.targetId) errorNodes.add(i.targetId);
+      if (i.scope === "EDGE" && i.targetId) errorEdges.add(i.targetId);
+    }
+    for (const i of validationResult.warnings) {
+      if (i.scope === "NODE" && i.targetId) warningNodes.add(i.targetId);
+      if (i.scope === "EDGE" && i.targetId) warningEdges.add(i.targetId);
+    }
+    return { errorNodes, warningNodes, errorEdges, warningEdges };
+  }, [validationResult]);
+
+  // 画布节点：注入模拟运行高亮 __active 与预校验 __error / __warning（均 __ 前缀，保存前 stripNode 剥离）。
   const simNodes = useMemo(() => {
-    if (!sim) return nodes;
-    const active = new Set(sim.activeIds);
-    return nodes.map((n) => ({ ...n, data: { ...n.data, __active: active.has(n.id) } }));
-  }, [nodes, sim]);
+    const active = sim ? new Set(sim.activeIds) : null;
+    const hasVal =
+      validationSets.errorNodes.size > 0 || validationSets.warningNodes.size > 0;
+    if (!active && !hasVal) return nodes;
+    return nodes.map((n) => ({
+      ...n,
+      data: {
+        ...n.data,
+        ...(active ? { __active: active.has(n.id) } : {}),
+        ...(validationSets.errorNodes.has(n.id) ? { __error: true } : {}),
+        ...(validationSets.warningNodes.has(n.id) ? { __warning: true } : {}),
+      },
+    }));
+  }, [nodes, sim, validationSets]);
 
   const startSim = useCallback(() => setSim({ running: true, runKey: Date.now(), activeIds: [] }), []);
   const stopSim = useCallback(() => setSim(null), []);
@@ -861,8 +1015,11 @@ function DesignerInner({
         id: `n_${newNodeIdSuffix()}`,
         type: kind as ProcessNodeKind,
         position: centerPos(kind as ProcessNodeKind),
-        // 默认名=类型标签+下一个同类序号（用户任务2），画布与配置面板名称同读 label，天然一致。
-        data: { label: nextKindLabel(kind as ProcessNodeKind, nodes) },
+        // 默认名=类型标签+下一个同类序号（用户任务2）；新建 userTask 默认预勾「通过」操作按钮（与发布强校验对齐）。
+        data: {
+          label: nextKindLabel(kind as ProcessNodeKind, nodes),
+          ...(kind === "userTask" ? { actionButtons: "pass" } : {}),
+        },
       };
       setNodes((nds) => nds.concat(node));
       // 落点压着连线 → 插入该线中间（仅任务/网关类）。传入新建节点——闭包 nodes 还是上一帧的。
@@ -938,17 +1095,47 @@ function DesignerInner({
     };
   }, [isConnecting, hoverFocus, selectedNode, selectedEdge, edges]);
 
-  // 边显示态：统一走共享 applyEdgeVisual（与前台预览/追踪同源）。
+  // 边显示态：统一走共享 applyEdgeVisual（优先级：拖入高亮 > 选中 > 校验错误 > 校验警告 > 默认分支 > 常态）。
   const displayEdges = useMemo(
     () =>
       edges.map((e) => {
         const dimCls = focusSets != null && !focusSets.edges.has(e.id) ? "flow-focus-dim" : undefined;
         if (e.id === hoverEdgeId) return applyEdgeVisual(e, "hover-insert", colors, dimCls);
         if (e.selected) return applyEdgeVisual(e, "selected", colors, dimCls);
+        if (validationSets.errorEdges.has(e.id)) return applyEdgeVisual(e, "error", colors, dimCls);
+        if (validationSets.warningEdges.has(e.id)) return applyEdgeVisual(e, "warning", colors, dimCls);
         if (e.data?.isDefault === true) return applyEdgeVisual(e, "default", colors, dimCls);
         return applyEdgeVisual(e, "base", colors, dimCls);
       }),
-    [edges, hoverEdgeId, colors, focusSets],
+    [edges, hoverEdgeId, colors, focusSets, validationSets],
+  );
+
+  // 点击校验条目后，把右侧属性面板中匹配 data-validation-field 的控件平滑滚入视野。
+  useEffect(() => {
+    if (!highlightField || !rightPanelRef.current) return;
+    const el = rightPanelRef.current.querySelector(
+      `[data-validation-field="${CSS.escape(highlightField)}"]`,
+    );
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [highlightField, selectedNode?.id, selectedEdge?.id, paneActive]);
+
+  // 校验列表目标友好名：连线无名称时展示「源节点名 → 目标节点名」，节点读实时 label。
+  const issueTargetDisplay = useCallback(
+    (issue: ProcessValidationIssue): string | undefined => {
+      if (issue.scope === "NODE" && issue.targetId) {
+        return nodes.find((n) => n.id === issue.targetId)?.data.label || issue.targetName || issue.targetId;
+      }
+      if (issue.scope === "EDGE" && issue.targetId) {
+        const edge = edges.find((e) => e.id === issue.targetId);
+        if (!edge) return issue.targetName || issue.targetId;
+        if (typeof edge.label === "string" && edge.label.trim()) return edge.label.trim();
+        const sLabel = nodes.find((n) => n.id === edge.source)?.data.label || edge.source;
+        const tLabel = nodes.find((n) => n.id === edge.target)?.data.label || edge.target;
+        return `${sLabel} → ${tLabel}`;
+      }
+      return undefined;
+    },
+    [nodes, edges],
   );
 
   // 节点聚焦 dim 注入（无聚焦时原样返回，避免无意义重渲染）。
@@ -1031,6 +1218,12 @@ function DesignerInner({
             <Database className="h-4 w-4" />
             查看数据
           </Button>
+          {!readOnly && !sim && (
+            <Button variant="outline" size="sm" onClick={runValidate} disabled={validating}>
+              <ShieldCheck className="h-4 w-4" />
+              {validating ? "校验中…" : "校验"}
+            </Button>
+          )}
           {!readOnly &&
             (sim ? (
               <Button variant="outline" size="sm" onClick={stopSim}>
@@ -1107,13 +1300,14 @@ function DesignerInner({
           </p>
         </aside>
 
-        <div
-          className="relative min-w-0 flex-1 overflow-hidden bg-muted/30"
-          onDrop={onDrop}
-          onDragOver={onDragOver}
-          onDragLeave={onDragLeave}
-        >
-          <FlowRouteContext.Provider value={routeCtx}>
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-muted/30">
+          <div
+            className="relative min-h-0 flex-1 overflow-hidden"
+            onDrop={onDrop}
+            onDragOver={onDragOver}
+            onDragLeave={onDragLeave}
+          >
+            <FlowRouteContext.Provider value={routeCtx}>
             <ReactFlow
               nodes={displayNodes}
               edges={displayEdges}
@@ -1136,9 +1330,18 @@ function DesignerInner({
               onNodeMouseLeave={() => setHoverFocus(null)}
               onEdgeMouseEnter={(_, e) => setHoverFocus({ kind: "edge", id: e.id })}
               onEdgeMouseLeave={() => setHoverFocus(null)}
-              onPaneClick={() => setPaneActive(true)}
-              onNodeClick={() => setPaneActive(false)}
-              onEdgeClick={() => setPaneActive(false)}
+              onPaneClick={() => {
+                setPaneActive(true);
+                setHighlightField(null);
+              }}
+              onNodeClick={() => {
+                setPaneActive(false);
+                setHighlightField(null);
+              }}
+              onEdgeClick={() => {
+                setPaneActive(false);
+                setHighlightField(null);
+              }}
               defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
               deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
               nodesDraggable={editing}
@@ -1156,9 +1359,26 @@ function DesignerInner({
               <HelperLines lines={helperLines} />
             </ReactFlow>
           </FlowRouteContext.Provider>
+          </div>
+          {validationResult && !sim && (
+            <ProcessValidationPanel
+              result={validationResult}
+              validating={validating}
+              targetDisplayOf={issueTargetDisplay}
+              onLocate={locateIssue}
+              onRevalidate={runValidate}
+              onClose={() => {
+                setValidationResult(null);
+                setHighlightField(null);
+              }}
+            />
+          )}
         </div>
 
-        <aside className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l bg-surface p-3">
+        <aside
+          ref={rightPanelRef}
+          className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l bg-surface p-3"
+        >
           {sim ? (
             <>
               <h2 className="text-xs font-medium text-muted-foreground">模拟运行</h2>
@@ -1174,7 +1394,18 @@ function DesignerInner({
           ) : selectedNode && !paneActive ? (
             <>
               <h2 className="text-xs font-medium text-muted-foreground">节点配置</h2>
-              <NodeConfig node={selectedNode} nodes={nodes} edges={edges} readOnly={readOnly} mainFormBound={formId !== "" && formVersion !== ""} formId={formId} formVersion={formVersion} onBlurNodeLabel={blurNodeLabel} onChange={updateSelected} />
+              <NodeConfig
+                node={selectedNode}
+                nodes={nodes}
+                edges={edges}
+                readOnly={readOnly}
+                mainFormBound={formId !== "" && formVersion !== ""}
+                formId={formId}
+                formVersion={formVersion}
+                highlightField={highlightField}
+                onBlurNodeLabel={blurNodeLabel}
+                onChange={updateSelected}
+              />
             </>
           ) : selectedEdge && !paneActive ? (
             <>
@@ -1182,10 +1413,12 @@ function DesignerInner({
               <EdgeConfig
                 edge={selectedEdge}
                 nodes={nodes}
+                sourceOutCount={edges.filter((e) => e.source === selectedEdge.source).length}
                 readOnly={readOnly}
                 mainFormBound={formId !== "" && formVersion !== ""}
                 formId={formId}
                 formVersion={formVersion}
+                highlightField={highlightField}
                 onResetRoute={() => {
                   const byId = new Map(nodes.map((n) => [n.id, n]));
                   const clean = {
@@ -1215,6 +1448,7 @@ function DesignerInner({
                 formId={formId}
                 formVersion={formVersion}
                 readOnly={readOnly}
+                highlightField={highlightField}
                 onNameChange={setName}
                 onCategoryChange={setCategory}
                 onDescriptionChange={setDescription}
@@ -1268,6 +1502,7 @@ function ProcessConfig({
   formId,
   formVersion,
   readOnly,
+  highlightField,
   onNameChange,
   onCategoryChange,
   onDescriptionChange,
@@ -1281,6 +1516,7 @@ function ProcessConfig({
   formId: string;
   formVersion: string;
   readOnly: boolean;
+  highlightField?: string | null;
   onNameChange: (v: string) => void;
   onCategoryChange: (v: string) => void;
   onDescriptionChange: (v: string) => void;
@@ -1319,7 +1555,10 @@ function ProcessConfig({
           {id == null ? "未保存" : `#${id}`}
         </span>
       </div>
-      <div className="grid gap-1.5">
+      <div
+        data-validation-field="processName"
+        className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "processName"))}
+      >
         <Label htmlFor="process-name" className="text-xs">流程名称</Label>
         <Input
           id="process-name"
@@ -1329,7 +1568,10 @@ function ProcessConfig({
           className="h-9"
         />
       </div>
-      <div className="grid gap-1.5">
+      <div
+        data-validation-field="processCategory"
+        className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "processCategory"))}
+      >
         <Label className="text-xs">流程分类</Label>
         {/* 下拉选择（注册表 PROCESS_TYPES，默认选中「默认分类」）；仅新建可改，编辑页只读（id!=null 禁用）。 */}
         <Select
@@ -1360,49 +1602,57 @@ function ProcessConfig({
         />
       </div>
 
-      {/* 表单绑定：选已发布表单 + 版本（两级联动），存 rawData.data.globalFormBinding。 */}
-      <div className="grid gap-1.5">
-        <Label className="text-xs">绑定表单</Label>
-        <Select
-          value={formId === "" ? NO_FORM_VALUE : formId}
-          onValueChange={(v) => onFormIdChange(v === NO_FORM_VALUE ? "" : v)}
-          disabled={readOnly || formsLoading}
-        >
-          <SelectTrigger className="h-9 w-full">
-            <SelectValue placeholder={formsLoading ? "加载中…" : "选择已发布表单（可选）"} />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectItem value={NO_FORM_VALUE}>不绑定表单</SelectItem>
-            {formOptions.map((f) => (
-              <SelectItem key={f.formId} value={f.formId ?? ""}>
-                {f.formName ?? f.formId}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-      {formId && (
+      {/* 表单绑定：选已发布表单 + 版本（两级联动），存 payload 顶层 globalFormBinding。 */}
+      <div
+        data-validation-field="globalFormBinding"
+        className={cn(
+          "flex flex-col gap-3",
+          validationFieldHighlight(highlightField, "globalFormBinding"),
+        )}
+      >
         <div className="grid gap-1.5">
-          <Label className="text-xs">表单版本</Label>
+          <Label className="text-xs">绑定表单</Label>
           <Select
-            value={formVersion}
-            onValueChange={onFormVersionChange}
-            disabled={readOnly}
+            value={formId === "" ? NO_FORM_VALUE : formId}
+            onValueChange={(v) => onFormIdChange(v === NO_FORM_VALUE ? "" : v)}
+            disabled={readOnly || formsLoading}
           >
             <SelectTrigger className="h-9 w-full">
-              <SelectValue placeholder="选择版本" />
+              <SelectValue placeholder={formsLoading ? "加载中…" : "选择已发布表单（可选）"} />
             </SelectTrigger>
             <SelectContent position="popper">
-              {versionOptions.map((v) => (
-                <SelectItem key={v.version} value={v.version ?? ""}>
-                  {v.version}
-                  {v.version === selectedForm?.latestVersion ? "（最新）" : ""}
+              <SelectItem value={NO_FORM_VALUE}>不绑定表单</SelectItem>
+              {formOptions.map((f) => (
+                <SelectItem key={f.formId} value={f.formId ?? ""}>
+                  {f.formName ?? f.formId}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
-      )}
+        {formId && (
+          <div className="grid gap-1.5">
+            <Label className="text-xs">表单版本</Label>
+            <Select
+              value={formVersion}
+              onValueChange={onFormVersionChange}
+              disabled={readOnly}
+            >
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue placeholder="选择版本" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {versionOptions.map((v) => (
+                  <SelectItem key={v.version} value={v.version ?? ""}>
+                    {v.version}
+                    {v.version === selectedForm?.latestVersion ? "（最新）" : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </div>
       <p className="text-xs text-muted-foreground">流程 key 等字段后续按后端约定扩展。</p>
     </fieldset>
   );
@@ -1417,6 +1667,7 @@ function NodeConfig({
   mainFormBound,
   formId,
   formVersion,
+  highlightField,
   onBlurNodeLabel,
   onChange,
 }: {
@@ -1432,6 +1683,8 @@ function NodeConfig({
   formId: string;
   /** 主表单版本（globalFormBinding.formVersion；字段权限配置用） */
   formVersion: string;
+  /** 当前预校验定位高亮的配置字段键名 */
+  highlightField?: string | null;
   /** 名称失焦回调（空则回退类型默认名） */
   onBlurNodeLabel: () => void;
   onChange: (patch: Partial<ProcessNodeData>) => void;
@@ -1457,7 +1710,10 @@ function NodeConfig({
           className="h-9 font-mono text-xs text-muted-foreground"
         />
       </div>
-      <div className="grid gap-1.5">
+      <div
+        data-validation-field="label"
+        className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "label"))}
+      >
         <Label htmlFor="node-label" className="text-xs">名称</Label>
         <Input
           id="node-label"
@@ -1480,7 +1736,18 @@ function NodeConfig({
       </div>
       {/* userTask 专属：审批类型/通过率/候选人 + 继承主表单字段 */}
       {node.type === "userTask" && (
-        <UserTaskConfig key={node.id} node={node} nodes={nodes} edges={edges} readOnly={readOnly} mainFormBound={mainFormBound} formId={formId} formVersion={formVersion} onChange={onChange} />
+        <UserTaskConfig
+          key={node.id}
+          node={node}
+          nodes={nodes}
+          edges={edges}
+          readOnly={readOnly}
+          mainFormBound={mainFormBound}
+          formId={formId}
+          formVersion={formVersion}
+          highlightField={highlightField}
+          onChange={onChange}
+        />
       )}
       {/* startEvent 专属：继承主表单字段（开始节点可作为流程发起表单，继承主表单字段） */}
       {node.type === "startEvent" && (
@@ -1491,17 +1758,29 @@ function NodeConfig({
           formVersion={formVersion}
           mainFormBound={mainFormBound}
           readOnly={readOnly}
+          highlightField={highlightField}
           onChange={onChange}
         />
       )}
       {/* serviceTask 专属：委托表达式/异步 */}
       {node.type === "serviceTask" && (
-        <ServiceTaskConfig node={node} readOnly={readOnly} onChange={onChange} />
+        <ServiceTaskConfig
+          node={node}
+          readOnly={readOnly}
+          highlightField={highlightField}
+          onChange={onChange}
+        />
       )}
       {node.type !== "userTask" && node.type !== "serviceTask" && node.type !== "startEvent" && (
-        <p className="text-xs text-muted-foreground">
+        <p
+          data-validation-field="defaultFlow"
+          className={cn(
+            "text-xs text-muted-foreground",
+            validationFieldHighlight(highlightField, "defaultFlow"),
+          )}
+        >
           {node.type === "exclusiveGateway" || node.type === "inclusiveGateway"
-            ? "该网关的分支条件挂在出线上（连线条件后续在连线上配置）。"
+            ? "该网关的分支条件与默认分支挂在出线上（点击对应出线配置）。"
             : node.type === "parallelGateway"
               ? "并行网关各出线并行执行，无需条件。"
               : "结束节点无额外 BPMN 属性。"}
@@ -1512,20 +1791,24 @@ function NodeConfig({
 }
 
 // 连线属性表单：label（名称，React Flow 原生字段、直接渲染在线上）+ description（备注，入 edge.data）。
-// 两者都随 rawData 保存（stripEdge 保留 label/data；加载 edgesFromRaw 还原）。readOnly 查看态禁用。
+// 排他/包容网关仅分叉场景（sourceOutCount >= 2）显示分支条件配置；单出线汇聚场景豁免。
 function EdgeConfig({
   edge,
   nodes,
+  sourceOutCount,
   readOnly,
   mainFormBound,
   formId,
   formVersion,
+  highlightField,
   onResetRoute,
   onChange,
 }: {
   edge: Edge;
   /** 画布全部节点（判断源节点是否排他/包容网关，决定是否显示条件配置） */
   nodes: ProcessFlowNode[];
+  /** 源节点的出线总数（>= 2 为分叉网关才显示条件配置；1 条为汇聚场景免配） */
+  sourceOutCount: number;
   readOnly: boolean;
   /** 流程是否已绑定表单+版本（决定自定义条件可否配置；条件字段=主表单字段） */
   mainFormBound: boolean;
@@ -1533,6 +1816,8 @@ function EdgeConfig({
   formId: string;
   /** 主表单版本 */
   formVersion: string;
+  /** 当前预校验定位高亮的配置字段键名 */
+  highlightField?: string | null;
   /** 清除手动折点/端口锁定，恢复自动避障走线 */
   onResetRoute?: () => void;
   onChange: (patch: { label?: string; data?: Partial<ProcessEdgeData> }) => void;
@@ -1546,12 +1831,13 @@ function EdgeConfig({
   const hasCustomRoute = Boolean(
     data.portLocked || (Array.isArray(data.waypoints) && data.waypoints.length > 0),
   );
-  // 仅「源节点是排他/包容网关」的出边可配置条件（并行网关全放行、任务/事件无条件分支）。
+  // 仅「源节点是排他/包容网关」的出边可配置条件；单出线汇聚场景豁免。
   const isConditionalGateway =
     sourceKind === "exclusiveGateway" || sourceKind === "inclusiveGateway";
+  const isBranchingGateway = isConditionalGateway && sourceOutCount >= 2;
 
   const isDefault = data.isDefault ?? false;
-  // conditionType：默认分支留空（不可配条件）；非默认分支缺省 CUSTOM（后续要做的自定义方式）。
+  // conditionType：默认分支留空（不可配条件）；非默认分支缺省 CUSTOM。
   const conditionType = data.conditionType ?? "CUSTOM";
   // 传统表达式：NATIVE 时缺省 ${false}（空值兜底）。
   const nativeExpression =
@@ -1601,17 +1887,29 @@ function EdgeConfig({
         />
       </div>
 
-      {/* 网关出边条件：仅排他/包容网关的出边显示。 */}
-      {isConditionalGateway && (
+      {/* 汇聚网关单出线豁免提示 */}
+      {isConditionalGateway && !isBranchingGateway && (
+        <p className="rounded-md border border-dashed px-2.5 py-2 text-xs text-muted-foreground">
+          该网关仅 1 条出线（汇聚场景），无需配置分支条件。
+        </p>
+      )}
+
+      {/* 网关出边条件：仅排他/包容分叉网关（出线 >= 2）显示。 */}
+      {isBranchingGateway && (
         <div className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
-          <div className="flex items-center justify-between gap-2">
+          <div
+            data-validation-field="defaultFlow"
+            className={cn(
+              "flex items-center justify-between gap-2",
+              validationFieldHighlight(highlightField, "defaultFlow"),
+            )}
+          >
             <Label htmlFor="edge-is-default" className="text-xs">是否默认分支</Label>
             <Switch
               id="edge-is-default"
               checked={isDefault}
               disabled={readOnly}
               onCheckedChange={(c) =>
-                // 默认分支不可配条件：选默认时清掉 conditionType/nativeExpression/ruleTree；取消默认时按缺省 CUSTOM。
                 onChange({
                   data:
                     c === true
@@ -1622,17 +1920,16 @@ function EdgeConfig({
             />
           </div>
 
-          {/* 默认分支不走条件：选「默认」后隐藏条件配置（conditionType 留空） */}
           {!isDefault && (
             <>
-              <div className="grid gap-1.5">
+              <div
+                data-validation-field="conditionType"
+                className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "conditionType"))}
+              >
                 <Label className="text-xs">条件类型</Label>
                 <Select
                   value={conditionType}
                   onValueChange={(v) =>
-                    // 切换条件类型时清掉另一类型的字段（互斥）。
-                    // 切到 NATIVE：清 ruleTree；nativeExpression 为空则补默认 ${false}（不只是显示兜底，写入数据随 rawData 保存）。
-                    // 切到 CUSTOM：清 nativeExpression。
                     onChange({
                       data:
                         v === "NATIVE"
@@ -1657,7 +1954,10 @@ function EdgeConfig({
               </div>
 
               {conditionType === "NATIVE" && (
-                <div className="grid gap-1.5">
+                <div
+                  data-validation-field="nativeExpression"
+                  className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "nativeExpression"))}
+                >
                   <Label htmlFor="edge-native-expr" className="text-xs">传统表达式</Label>
                   <Input
                     id="edge-native-expr"
@@ -1670,9 +1970,11 @@ function EdgeConfig({
                 </div>
               )}
 
-              {/* 自定义条件：条件字段=主表单字段，故需流程已绑定表单+版本；未绑定时禁用并提示。 */}
               {conditionType === "CUSTOM" && (
-                <div className="grid gap-1.5">
+                <div
+                  data-validation-field="ruleTree"
+                  className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "ruleTree"))}
+                >
                   <Label className="text-xs">条件规则</Label>
                   {mainFormBound ? (
                     <GatewayConditionEditor

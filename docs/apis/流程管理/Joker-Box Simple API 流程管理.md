@@ -640,112 +640,6 @@ _无请求体_
 | `data.backConfig.availableBackTargets[].nodeId` | string | 否 | BPMN 节点 ID |
 | `data.backConfig.availableBackTargets[].nodeName` | string | 否 | 节点名称 |
 | `data.taskForm` | TaskFormVO | 否 | 当前任务表单渲染数据 任务表单渲染数据 |
-| `data.taskForm.nodeForm` | DynamicFormVO | 否 | 节点独立表单（预留扩展口，当前未启用节点独立表单时恒为 null） 动态表单视图对象 |
-| `data.taskForm.nodeForm.id` | string | 否 | 表单 ID |
-| `data.taskForm.nodeForm.name` | string | 否 | 表单名称 |
-| `data.taskForm.nodeForm.description` | string | 否 | 表单描述 |
-| `data.taskForm.nodeForm.version` | string | 否 | 版本号（DRAFT 或发布数字版本） |
-| `data.taskForm.nodeForm.status` | string | 否 | 状态（0 草稿 / 1 已发布 / -1 已停用） |
-| `data.taskForm.nodeForm.createBy` | string | 否 | 创建人 ID |
-| `data.taskForm.nodeForm.createByName` | string | 否 | 创建人昵称 |
-| `data.taskForm.nodeForm.createTime` | string | 否 | 创建时间 |
-| `data.taskForm.nodeForm.updateTime` | string | 否 | 更新时间 |
-| `data.taskForm.nodeForm.fields` | DynamicFormFieldVO[] | 否 | 未分组字段列表 |
-| `data.taskForm.nodeForm.fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
-| `data.taskForm.nodeForm.fields[].id` | string | 否 | 字段记录 ID |
-| `data.taskForm.nodeForm.fields[].fieldId` | string | 否 | 前端设计字段标识 |
-| `data.taskForm.nodeForm.fields[].groupId` | string | 否 | 所属分组 ID |
-| `data.taskForm.nodeForm.fields[].title` | string | 否 | 字段标题 |
-| `data.taskForm.nodeForm.fields[].type` | string | 否 | 字段类型 |
-| `data.taskForm.nodeForm.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
-| `data.taskForm.nodeForm.fields[].defaultValue` | unknown | 否 | 默认值 |
-| `data.taskForm.nodeForm.fields[].placeholder` | string | 否 | 占位提示 |
-| `data.taskForm.nodeForm.fields[].options` | DynamicFormOption[] | 否 | 静态候选项 |
-| `data.taskForm.nodeForm.fields[].options[]` | DynamicFormOption | 否 | 动态表单候选项配置 |
-| `data.taskForm.nodeForm.fields[].options[].label` | string (截断) | 否 | 选项显示文本 |
-| `data.taskForm.nodeForm.fields[].options[].value` | string (截断) | 否 | 选项值 |
-| `data.taskForm.nodeForm.fields[].options[].visible` | boolean (截断) | 否 | 是否可见（默认 true） |
-| `data.taskForm.nodeForm.fields[].options[].children` | array (截断) | 否 | 子级选项（级联场景使用） |
-| `data.taskForm.nodeForm.fields[].optionSource` | DynamicFormOptionSource | 否 | 远程选项数据源配置 动态表单选项数据源配置 |
-| `data.taskForm.nodeForm.fields[].optionSource.type` | string | 否 | 选项来源类型：STATIC / API |
-| `data.taskForm.nodeForm.fields[].optionSource.url` | string | 否 | 同源相对路径 API 地址，仅 API 模式使用 |
-| `data.taskForm.nodeForm.fields[].optionSource.method` | string | 否 | 请求方式：GET / POST，仅 API 模式使用 |
-| `data.taskForm.nodeForm.fields[].optionSource.params` | object | 否 | 静态请求参数 |
-| `data.taskForm.nodeForm.fields[].optionSource.params.*` | unknown (截断) | 否 |  |
-| `data.taskForm.nodeForm.fields[].optionSource.mapping` | DynamicFormOptionMapping | 否 | API 响应字段映射配置 动态表单远程选项映射配置 |
-| `data.taskForm.nodeForm.fields[].optionSource.mapping.listPath` | string (截断) | 否 | 候选项数组路径，响应根数组使用 $ |
-| `data.taskForm.nodeForm.fields[].optionSource.mapping.labelPath` | string (截断) | 否 | 选项显示文本字段路径 |
-| `data.taskForm.nodeForm.fields[].optionSource.mapping.valuePath` | string (截断) | 否 | 选项值字段路径 |
-| `data.taskForm.nodeForm.fields[].optionSource.mapping.childrenPath` | string (截断) | 否 | 子选项字段路径（级联使用） |
-| `data.taskForm.nodeForm.fields[].minLength` | integer/int32 | 否 | 最小长度 / 最少上传数 |
-| `data.taskForm.nodeForm.fields[].maxLength` | integer/int32 | 否 | 最大长度 / 最多上传数 |
-| `data.taskForm.nodeForm.fields[].min` | integer/int32 | 否 | 最小值 / 最少选项或行数 |
-| `data.taskForm.nodeForm.fields[].max` | integer/int32 | 否 | 最大值 / 最多选项或行数 |
-| `data.taskForm.nodeForm.fields[].pattern` | string | 否 | 正则表达式 |
-| `data.taskForm.nodeForm.fields[].patternTips` | string | 否 | 正则校验提示 |
-| `data.taskForm.nodeForm.fields[].span` | integer/int32 | 否 | 栅格宽度（1-24） |
-| `data.taskForm.nodeForm.fields[].sort` | integer/int32 | 否 | 排序 |
-| `data.taskForm.nodeForm.fields[].columns` | DynamicFormTableColumn[] | 否 | 动态表格列定义（仅 TABLE 类型） |
-| `data.taskForm.nodeForm.fields[].columns[]` | DynamicFormTableColumn | 否 | 动态表格列定义 |
-| `data.taskForm.nodeForm.fields[].columns[].key` | string (截断) | 否 | 列标识 |
-| `data.taskForm.nodeForm.fields[].columns[].title` | string (截断) | 否 | 列标题 |
-| `data.taskForm.nodeForm.fields[].props` | unknown | 否 | 组件扩展配置 |
-| `data.taskForm.nodeForm.fields[].visible` | boolean | 否 | 是否可见 |
-| `data.taskForm.nodeForm.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
-| `data.taskForm.nodeForm.fields[].value` | unknown | 否 | 运行时实例回填值 |
-| `data.taskForm.nodeForm.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
-| `data.taskForm.nodeForm.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
-| `data.taskForm.nodeForm.groups[].id` | string | 否 | 分组 ID |
-| `data.taskForm.nodeForm.groups[].name` | string | 否 | 分组名称 |
-| `data.taskForm.nodeForm.groups[].description` | string | 否 | 分组描述 |
-| `data.taskForm.nodeForm.groups[].sort` | integer/int32 | 否 | 分组排序（越小越靠前） |
-| `data.taskForm.nodeForm.groups[].collapsed` | string | 否 | 默认折叠（0 展开 / 1 折叠） |
-| `data.taskForm.nodeForm.groups[].fields` | DynamicFormFieldVO[] | 否 | 分组内字段列表 |
-| `data.taskForm.nodeForm.groups[].fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
-| `data.taskForm.nodeForm.groups[].fields[].id` | string (截断) | 否 | 字段记录 ID |
-| `data.taskForm.nodeForm.groups[].fields[].fieldId` | string (截断) | 否 | 前端设计字段标识 |
-| `data.taskForm.nodeForm.groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
-| `data.taskForm.nodeForm.groups[].fields[].title` | string (截断) | 否 | 字段标题 |
-| `data.taskForm.nodeForm.groups[].fields[].type` | string (截断) | 否 | 字段类型 |
-| `data.taskForm.nodeForm.groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
-| `data.taskForm.nodeForm.groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
-| `data.taskForm.nodeForm.groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
-| `data.taskForm.nodeForm.groups[].fields[].options` | array (截断) | 否 | 静态候选项 |
-| `data.taskForm.nodeForm.groups[].fields[].optionSource` | DynamicFormOptionSource (截断) | 否 | 远程选项数据源配置 |
-| `data.taskForm.nodeForm.groups[].fields[].minLength` | integer/int32 (截断) | 否 | 最小长度 / 最少上传数 |
-| `data.taskForm.nodeForm.groups[].fields[].maxLength` | integer/int32 (截断) | 否 | 最大长度 / 最多上传数 |
-| `data.taskForm.nodeForm.groups[].fields[].min` | integer/int32 (截断) | 否 | 最小值 / 最少选项或行数 |
-| `data.taskForm.nodeForm.groups[].fields[].max` | integer/int32 (截断) | 否 | 最大值 / 最多选项或行数 |
-| `data.taskForm.nodeForm.groups[].fields[].pattern` | string (截断) | 否 | 正则表达式 |
-| `data.taskForm.nodeForm.groups[].fields[].patternTips` | string (截断) | 否 | 正则校验提示 |
-| `data.taskForm.nodeForm.groups[].fields[].span` | integer/int32 (截断) | 否 | 栅格宽度（1-24） |
-| `data.taskForm.nodeForm.groups[].fields[].sort` | integer/int32 (截断) | 否 | 排序 |
-| `data.taskForm.nodeForm.groups[].fields[].columns` | array (截断) | 否 | 动态表格列定义（仅 TABLE 类型） |
-| `data.taskForm.nodeForm.groups[].fields[].props` | unknown (截断) | 否 | 组件扩展配置 |
-| `data.taskForm.nodeForm.groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
-| `data.taskForm.nodeForm.groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
-| `data.taskForm.nodeForm.groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
-| `data.taskForm.nodeForm.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
-| `data.taskForm.nodeForm.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
-| `data.taskForm.nodeForm.linkageRules[].id` | string | 否 | 规则 ID |
-| `data.taskForm.nodeForm.linkageRules[].name` | string | 否 | 规则名称 |
-| `data.taskForm.nodeForm.linkageRules[].targetFieldId` | string | 否 | 目标字段 fieldId |
-| `data.taskForm.nodeForm.linkageRules[].actionType` | string | 否 | 动作类型 |
-| `data.taskForm.nodeForm.linkageRules[].actionValue` | unknown | 否 | 动作参数 |
-| `data.taskForm.nodeForm.linkageRules[].enable` | boolean | 否 | 是否启用 |
-| `data.taskForm.nodeForm.linkageRules[].sortOrder` | integer/int32 | 否 | 排序 |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree` | DynamicFormLinkageNodeVO[] | 否 | 条件树根节点列表 |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[]` | DynamicFormLinkageNodeVO | 否 | 动态表单联动条件节点视图对象 |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].id` | string (截断) | 否 | 节点 ID |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].ruleId` | string (截断) | 否 | 所属规则 ID |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].parentId` | string (截断) | 否 | 父节点 ID |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].nodeType` | string (截断) | 否 | 节点类型：AND / OR / CONDITION |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].triggerFieldId` | string (截断) | 否 | 触发字段 fieldId（仅 CONDITION 有效） |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].triggerCondition` | string (截断) | 否 | 条件运算符（EQ/NE/GT/LT/GE/LE/IN/NOT_IN/EMPTY/NOT_EMPTY/REGEX） |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].triggerValue` | unknown (截断) | 否 | 触发值（仅 CONDITION 有效） |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].sortOrder` | integer/int32 (截断) | 否 | 排序 |
-| `data.taskForm.nodeForm.linkageRules[].conditionTree[].children` | array (截断) | 否 | 子节点列表（AND / OR 逻辑节点） |
-| `data.taskForm.nodeForm.formInstanceId` | string | 否 | 关联表单实例 ID（实例详情回填时有值） |
 | `data.taskForm.globalForm` | DynamicFormVO | 否 | 全局主表单（含字段定义、节点字段权限、当前填报值、分组与联动规则；当前场景下表单统一落位在此字段） 动态表单视图对象 |
 | `data.taskForm.globalForm.id` | string | 否 | 表单 ID |
 | `data.taskForm.globalForm.name` | string | 否 | 表单名称 |
@@ -763,6 +657,7 @@ _无请求体_
 | `data.taskForm.globalForm.fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.taskForm.globalForm.fields[].title` | string | 否 | 字段标题 |
 | `data.taskForm.globalForm.fields[].type` | string | 否 | 字段类型 |
+| `data.taskForm.globalForm.fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.taskForm.globalForm.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.taskForm.globalForm.fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.taskForm.globalForm.fields[].placeholder` | string | 否 | 占位提示 |
@@ -799,6 +694,8 @@ _无请求体_
 | `data.taskForm.globalForm.fields[].visible` | boolean | 否 | 是否可见 |
 | `data.taskForm.globalForm.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.taskForm.globalForm.fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.taskForm.globalForm.fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.taskForm.globalForm.fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.taskForm.globalForm.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
 | `data.taskForm.globalForm.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
 | `data.taskForm.globalForm.groups[].id` | string | 否 | 分组 ID |
@@ -813,6 +710,7 @@ _无请求体_
 | `data.taskForm.globalForm.groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
 | `data.taskForm.globalForm.groups[].fields[].title` | string (截断) | 否 | 字段标题 |
 | `data.taskForm.globalForm.groups[].fields[].type` | string (截断) | 否 | 字段类型 |
+| `data.taskForm.globalForm.groups[].fields[].customType` | string (截断) | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.taskForm.globalForm.groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.taskForm.globalForm.groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
 | `data.taskForm.globalForm.groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
@@ -831,6 +729,8 @@ _无请求体_
 | `data.taskForm.globalForm.groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
 | `data.taskForm.globalForm.groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
 | `data.taskForm.globalForm.groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
+| `data.taskForm.globalForm.groups[].fields[].displayValue` | unknown (截断) | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.taskForm.globalForm.groups[].fields[].displaySummary` | string (截断) | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.taskForm.globalForm.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
 | `data.taskForm.globalForm.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
 | `data.taskForm.globalForm.linkageRules[].id` | string | 否 | 规则 ID |
@@ -862,6 +762,11 @@ _无请求体_
 | `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
 | `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
 | `data.nextUserTaskInfos[].candidateUsers[].nickname` | string | 否 | 用户昵称 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgIds[]` | integer/int32 | 否 |  |
+| `data.nextUserTaskInfos[].candidateUsers[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgNames[]` | string | 否 |  |
+| `data.nextUserTaskInfos[].candidateUsers[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
 | `data.processTrack` | ProcessTrackVO | 否 | 流程运行轨迹与审批记录 流程运行轨迹 |
 | `data.processTrack.doneNodeIds` | string[] | 否 | 已走过的节点 ID 列表（去重有序） |
 | `data.processTrack.doneNodeIds[]` | string | 否 |  |
@@ -943,151 +848,6 @@ _无请求体_
       ]
     },
     "taskForm": {
-      "nodeForm": {
-        "id": "",
-        "name": "",
-        "description": "",
-        "version": "",
-        "status": "",
-        "createBy": "",
-        "createByName": "",
-        "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00",
-        "fields": [
-          {
-            "id": "",
-            "fieldId": "",
-            "groupId": "",
-            "title": "",
-            "type": "INPUT",
-            "required": "",
-            "defaultValue": {},
-            "placeholder": "",
-            "options": [
-              {
-                "label": "",
-                "value": "",
-                "visible": true,
-                "children": []
-              }
-            ],
-            "optionSource": {
-              "type": "",
-              "url": "",
-              "method": "",
-              "params": {},
-              "mapping": {
-                "listPath": "",
-                "labelPath": "",
-                "valuePath": "",
-                "childrenPath": ""
-              }
-            },
-            "minLength": 0,
-            "maxLength": 0,
-            "min": 0,
-            "max": 0,
-            "pattern": "",
-            "patternTips": "",
-            "span": 0,
-            "sort": 0,
-            "columns": [
-              {
-                "key": "",
-                "title": ""
-              }
-            ],
-            "props": {},
-            "visible": true,
-            "permission": "",
-            "value": {}
-          }
-        ],
-        "groups": [
-          {
-            "id": "",
-            "name": "",
-            "description": "",
-            "sort": 0,
-            "collapsed": "",
-            "fields": [
-              {
-                "id": "",
-                "fieldId": "",
-                "groupId": "",
-                "title": "",
-                "type": "INPUT",
-                "required": "",
-                "defaultValue": {},
-                "placeholder": "",
-                "options": [
-                  {
-                    "label": "",
-                    "value": "",
-                    "visible": true,
-                    "children": []
-                  }
-                ],
-                "optionSource": {
-                  "type": "",
-                  "url": "",
-                  "method": "",
-                  "params": {},
-                  "mapping": {
-                    "listPath": "",
-                    "labelPath": "",
-                    "valuePath": "",
-                    "childrenPath": ""
-                  }
-                },
-                "minLength": 0,
-                "maxLength": 0,
-                "min": 0,
-                "max": 0,
-                "pattern": "",
-                "patternTips": "",
-                "span": 0,
-                "sort": 0,
-                "columns": [
-                  {
-                    "key": "",
-                    "title": ""
-                  }
-                ],
-                "props": {},
-                "visible": true,
-                "permission": "",
-                "value": {}
-              }
-            ]
-          }
-        ],
-        "linkageRules": [
-          {
-            "id": "",
-            "name": "",
-            "targetFieldId": "",
-            "actionType": "SHOW",
-            "actionValue": {},
-            "enable": true,
-            "sortOrder": 0,
-            "conditionTree": [
-              {
-                "id": "",
-                "ruleId": "",
-                "parentId": "",
-                "nodeType": "",
-                "triggerFieldId": "",
-                "triggerCondition": "",
-                "triggerValue": {},
-                "sortOrder": 0,
-                "children": []
-              }
-            ]
-          }
-        ],
-        "formInstanceId": ""
-      },
       "globalForm": {
         "id": "",
         "name": "",
@@ -1105,6 +865,7 @@ _无请求体_
             "groupId": "",
             "title": "",
             "type": "INPUT",
+            "customType": "",
             "required": "",
             "defaultValue": {},
             "placeholder": "",
@@ -1145,7 +906,9 @@ _无请求体_
             "props": {},
             "visible": true,
             "permission": "",
-            "value": {}
+            "value": {},
+            "displayValue": {},
+            "displaySummary": ""
           }
         ],
         "groups": [
@@ -1162,6 +925,7 @@ _无请求体_
                 "groupId": "",
                 "title": "",
                 "type": "INPUT",
+                "customType": "",
                 "required": "",
                 "defaultValue": {},
                 "placeholder": "",
@@ -1202,7 +966,9 @@ _无请求体_
                 "props": {},
                 "visible": true,
                 "permission": "",
-                "value": {}
+                "value": {},
+                "displayValue": {},
+                "displaySummary": ""
               }
             ]
           }
@@ -1243,7 +1009,14 @@ _无请求体_
           {
             "id": 0,
             "username": "",
-            "nickname": ""
+            "nickname": "",
+            "orgIds": [
+              0
+            ],
+            "orgNames": [
+              ""
+            ],
+            "deleted": true
           }
         ]
       }
@@ -1426,6 +1199,156 @@ _无请求体_
 
 # 流程定义管理
 流程设计、版本发布、停用回滚与发起配置接口
+
+## 画布发布预校验（只读不落库，返回全量错误与风险警告）
+
+**POST** `/processDefinition/validate`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessDefinitionValidateDTO` · **必填:** 否
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | integer/int32 | 否 | 流程定义 ID（可选，新建未保存草稿时可不传） |
+| `processName` | string | 否 | 流程定义名称 |
+| `processCategory` | string | 否 | 流程分类编码（default / oa） |
+| `processDescription` | string | 否 | 流程描述 |
+| `rawData` | RawData | 否 | 流程设计器画布数据 |
+| `rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
+| `rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
+| `rawData.nodes[].id` | string | 否 | 节点 ID |
+| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
+| `rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
+| `rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
+| `rawData.nodes[].data` | object | 否 | 节点业务配置数据 |
+| `rawData.nodes[].data.*` | unknown | 否 |  |
+| `rawData.edges` | DesignerEdge[] | 否 | 连线列表 |
+| `rawData.edges[]` | DesignerEdge | 否 | 流程画布连线 |
+| `rawData.edges[].id` | string | 否 | 连线 ID |
+| `rawData.edges[].source` | string | 否 | 源节点 ID |
+| `rawData.edges[].target` | string | 否 | 目标节点 ID |
+| `rawData.edges[].sourceHandle` | string | 否 | 源节点连接锚点 ID（如网关多分支出口锚点） |
+| `rawData.edges[].targetHandle` | string | 否 | 目标节点连接锚点 ID |
+| `rawData.edges[].label` | string | 否 | 连线展示标签 |
+| `rawData.edges[].data` | object | 否 | 连线业务数据（条件表达式、规则树、默认分支等） |
+| `rawData.edges[].data.*` | unknown | 否 |  |
+| `globalFormBinding` | ProcessDefinitionFormBindingDTO | 否 | 全局主表单绑定（可选） 流程定义全局表单绑定入参 |
+| `globalFormBinding.formId` | string | 否 | 动态表单 ID |
+| `globalFormBinding.formVersion` | string | 否 | 绑定的动态表单版本号（必须为已发布版本，不可为 DRAFT） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "id": 0,
+  "processName": "",
+  "processCategory": "",
+  "processDescription": "",
+  "rawData": {
+    "nodes": [
+      {
+        "id": "",
+        "type": "",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "data": {}
+      }
+    ],
+    "edges": [
+      {
+        "id": "",
+        "source": "",
+        "target": "",
+        "sourceHandle": "",
+        "targetHandle": "",
+        "label": "",
+        "data": {}
+      }
+    ]
+  },
+  "globalFormBinding": {
+    "formId": "",
+    "formVersion": ""
+  }
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultProcessValidationResultVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultProcessValidationResultVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ProcessValidationResultVO | 否 | 响应数据 流程定义发布预校验结果 |
+| `data.valid` | boolean | 否 | 是否可发布（errors 为空时为 true，warnings 不阻断发布） |
+| `data.errors` | ProcessValidationIssueVO[] | 否 | 阻断发布的错误列表 |
+| `data.errors[]` | ProcessValidationIssueVO | 否 | 流程定义校验问题项 |
+| `data.errors[].scope` | string | 否 | 归属层级（GLOBAL / NODE / EDGE） |
+| `data.errors[].targetId` | string | 否 | 画布节点 ID 或连线 ID（GLOBAL 时为 null） |
+| `data.errors[].targetName` | string | 否 | 节点或连线显示名称 |
+| `data.errors[].field` | string | 否 | 出错配置项键名 |
+| `data.errors[].message` | string | 否 | 面向用户的中文说明 |
+| `data.warnings` | ProcessValidationIssueVO[] | 否 | 非阻断风险提醒列表 |
+| `data.warnings[]` | ProcessValidationIssueVO | 否 | 流程定义校验问题项 |
+| `data.warnings[].scope` | string | 否 | 归属层级（GLOBAL / NODE / EDGE） |
+| `data.warnings[].targetId` | string | 否 | 画布节点 ID 或连线 ID（GLOBAL 时为 null） |
+| `data.warnings[].targetName` | string | 否 | 节点或连线显示名称 |
+| `data.warnings[].field` | string | 否 | 出错配置项键名 |
+| `data.warnings[].message` | string | 否 | 面向用户的中文说明 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "valid": true,
+    "errors": [
+      {
+        "scope": "",
+        "targetId": "",
+        "targetName": "",
+        "field": "",
+        "message": ""
+      }
+    ],
+    "warnings": [
+      {
+        "scope": "",
+        "targetId": "",
+        "targetName": "",
+        "field": "",
+        "message": ""
+      }
+    ]
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
 
 ## 停用已发布流程定义
 
@@ -2152,6 +2075,7 @@ _无请求参数_
 | 参数名 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | `id` | query | integer/int32 | 是 | 流程定义 ID |
+| `publishRemark` | query | string | 否 | 版本发布说明（可选） |
 
 #### 请求参数 `id`
 
@@ -2161,6 +2085,16 @@ _无请求参数_
 
 ```
 0
+```
+
+#### 请求参数 `publishRemark`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
 ```
 
 ### 请求体
@@ -2677,12 +2611,17 @@ _无请求体_
 | `code` | integer/int64 | 否 | 状态码（200 表示成功） |
 | `data` | ProcessDefinitionVersionVO[] | 否 | 响应数据 |
 | `data[]` | ProcessDefinitionVersionVO | 否 | 流程定义历史版本摘要 |
-| `data[].id` | string | 否 | 快照记录 ID |
+| `data[].id` | string | 否 | 版本主键 ID |
 | `data[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
-| `data[].version` | string | 否 | 版本号（1 / 2 / 3 ...） |
-| `data[].createBy` | string | 否 | 创建人用户 ID |
-| `data[].createByName` | string | 否 | 创建人昵称 |
+| `data[].version` | string | 否 | 版本标识（1 / 2 / 3 ...） |
+| `data[].versionNum` | integer/int32 | 否 | 数字版本号 |
+| `data[].flowableDeploymentId` | string | 否 | Flowable 部署 ID |
+| `data[].flowableProcDefId` | string | 否 | Flowable 流程定义 ID |
+| `data[].publishRemark` | string | 否 | 版本发布说明/变更备注 |
+| `data[].createBy` | string | 否 | 发布人用户 ID |
+| `data[].createByName` | string | 否 | 发布人昵称 |
 | `data[].createTime` | string | 否 | 发布时间 |
+| `data[].updateTime` | string | 否 | 更新时间 |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -2698,9 +2637,14 @@ _无请求体_
       "id": "",
       "processDefinitionId": 0,
       "version": "",
+      "versionNum": 0,
+      "flowableDeploymentId": "",
+      "flowableProcDefId": "",
+      "publishRemark": "",
       "createBy": "",
       "createByName": "",
-      "createTime": "2025-01-01 12:00:00"
+      "createTime": "2025-01-01 12:00:00",
+      "updateTime": "2025-01-01 12:00:00"
     }
   ],
   "msg": "请求成功",
@@ -2772,112 +2716,6 @@ _无请求体_
 | `data.updateTime` | string | 否 | 更新时间 |
 | `data.deletable` | boolean | 否 | 是否可删除（仅从未发布过的草稿可删除） |
 | `data.startForm` | TaskFormVO | 否 | 发起页表单配置 任务表单渲染数据 |
-| `data.startForm.nodeForm` | DynamicFormVO | 否 | 节点独立表单（预留扩展口，当前未启用节点独立表单时恒为 null） 动态表单视图对象 |
-| `data.startForm.nodeForm.id` | string | 否 | 表单 ID |
-| `data.startForm.nodeForm.name` | string | 否 | 表单名称 |
-| `data.startForm.nodeForm.description` | string | 否 | 表单描述 |
-| `data.startForm.nodeForm.version` | string | 否 | 版本号（DRAFT 或发布数字版本） |
-| `data.startForm.nodeForm.status` | string | 否 | 状态（0 草稿 / 1 已发布 / -1 已停用） |
-| `data.startForm.nodeForm.createBy` | string | 否 | 创建人 ID |
-| `data.startForm.nodeForm.createByName` | string | 否 | 创建人昵称 |
-| `data.startForm.nodeForm.createTime` | string | 否 | 创建时间 |
-| `data.startForm.nodeForm.updateTime` | string | 否 | 更新时间 |
-| `data.startForm.nodeForm.fields` | DynamicFormFieldVO[] | 否 | 未分组字段列表 |
-| `data.startForm.nodeForm.fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
-| `data.startForm.nodeForm.fields[].id` | string | 否 | 字段记录 ID |
-| `data.startForm.nodeForm.fields[].fieldId` | string | 否 | 前端设计字段标识 |
-| `data.startForm.nodeForm.fields[].groupId` | string | 否 | 所属分组 ID |
-| `data.startForm.nodeForm.fields[].title` | string | 否 | 字段标题 |
-| `data.startForm.nodeForm.fields[].type` | string | 否 | 字段类型 |
-| `data.startForm.nodeForm.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
-| `data.startForm.nodeForm.fields[].defaultValue` | unknown | 否 | 默认值 |
-| `data.startForm.nodeForm.fields[].placeholder` | string | 否 | 占位提示 |
-| `data.startForm.nodeForm.fields[].options` | DynamicFormOption[] | 否 | 静态候选项 |
-| `data.startForm.nodeForm.fields[].options[]` | DynamicFormOption | 否 | 动态表单候选项配置 |
-| `data.startForm.nodeForm.fields[].options[].label` | string (截断) | 否 | 选项显示文本 |
-| `data.startForm.nodeForm.fields[].options[].value` | string (截断) | 否 | 选项值 |
-| `data.startForm.nodeForm.fields[].options[].visible` | boolean (截断) | 否 | 是否可见（默认 true） |
-| `data.startForm.nodeForm.fields[].options[].children` | array (截断) | 否 | 子级选项（级联场景使用） |
-| `data.startForm.nodeForm.fields[].optionSource` | DynamicFormOptionSource | 否 | 远程选项数据源配置 动态表单选项数据源配置 |
-| `data.startForm.nodeForm.fields[].optionSource.type` | string | 否 | 选项来源类型：STATIC / API |
-| `data.startForm.nodeForm.fields[].optionSource.url` | string | 否 | 同源相对路径 API 地址，仅 API 模式使用 |
-| `data.startForm.nodeForm.fields[].optionSource.method` | string | 否 | 请求方式：GET / POST，仅 API 模式使用 |
-| `data.startForm.nodeForm.fields[].optionSource.params` | object | 否 | 静态请求参数 |
-| `data.startForm.nodeForm.fields[].optionSource.params.*` | unknown (截断) | 否 |  |
-| `data.startForm.nodeForm.fields[].optionSource.mapping` | DynamicFormOptionMapping | 否 | API 响应字段映射配置 动态表单远程选项映射配置 |
-| `data.startForm.nodeForm.fields[].optionSource.mapping.listPath` | string (截断) | 否 | 候选项数组路径，响应根数组使用 $ |
-| `data.startForm.nodeForm.fields[].optionSource.mapping.labelPath` | string (截断) | 否 | 选项显示文本字段路径 |
-| `data.startForm.nodeForm.fields[].optionSource.mapping.valuePath` | string (截断) | 否 | 选项值字段路径 |
-| `data.startForm.nodeForm.fields[].optionSource.mapping.childrenPath` | string (截断) | 否 | 子选项字段路径（级联使用） |
-| `data.startForm.nodeForm.fields[].minLength` | integer/int32 | 否 | 最小长度 / 最少上传数 |
-| `data.startForm.nodeForm.fields[].maxLength` | integer/int32 | 否 | 最大长度 / 最多上传数 |
-| `data.startForm.nodeForm.fields[].min` | integer/int32 | 否 | 最小值 / 最少选项或行数 |
-| `data.startForm.nodeForm.fields[].max` | integer/int32 | 否 | 最大值 / 最多选项或行数 |
-| `data.startForm.nodeForm.fields[].pattern` | string | 否 | 正则表达式 |
-| `data.startForm.nodeForm.fields[].patternTips` | string | 否 | 正则校验提示 |
-| `data.startForm.nodeForm.fields[].span` | integer/int32 | 否 | 栅格宽度（1-24） |
-| `data.startForm.nodeForm.fields[].sort` | integer/int32 | 否 | 排序 |
-| `data.startForm.nodeForm.fields[].columns` | DynamicFormTableColumn[] | 否 | 动态表格列定义（仅 TABLE 类型） |
-| `data.startForm.nodeForm.fields[].columns[]` | DynamicFormTableColumn | 否 | 动态表格列定义 |
-| `data.startForm.nodeForm.fields[].columns[].key` | string (截断) | 否 | 列标识 |
-| `data.startForm.nodeForm.fields[].columns[].title` | string (截断) | 否 | 列标题 |
-| `data.startForm.nodeForm.fields[].props` | unknown | 否 | 组件扩展配置 |
-| `data.startForm.nodeForm.fields[].visible` | boolean | 否 | 是否可见 |
-| `data.startForm.nodeForm.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
-| `data.startForm.nodeForm.fields[].value` | unknown | 否 | 运行时实例回填值 |
-| `data.startForm.nodeForm.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
-| `data.startForm.nodeForm.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
-| `data.startForm.nodeForm.groups[].id` | string | 否 | 分组 ID |
-| `data.startForm.nodeForm.groups[].name` | string | 否 | 分组名称 |
-| `data.startForm.nodeForm.groups[].description` | string | 否 | 分组描述 |
-| `data.startForm.nodeForm.groups[].sort` | integer/int32 | 否 | 分组排序（越小越靠前） |
-| `data.startForm.nodeForm.groups[].collapsed` | string | 否 | 默认折叠（0 展开 / 1 折叠） |
-| `data.startForm.nodeForm.groups[].fields` | DynamicFormFieldVO[] | 否 | 分组内字段列表 |
-| `data.startForm.nodeForm.groups[].fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
-| `data.startForm.nodeForm.groups[].fields[].id` | string (截断) | 否 | 字段记录 ID |
-| `data.startForm.nodeForm.groups[].fields[].fieldId` | string (截断) | 否 | 前端设计字段标识 |
-| `data.startForm.nodeForm.groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
-| `data.startForm.nodeForm.groups[].fields[].title` | string (截断) | 否 | 字段标题 |
-| `data.startForm.nodeForm.groups[].fields[].type` | string (截断) | 否 | 字段类型 |
-| `data.startForm.nodeForm.groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
-| `data.startForm.nodeForm.groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
-| `data.startForm.nodeForm.groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
-| `data.startForm.nodeForm.groups[].fields[].options` | array (截断) | 否 | 静态候选项 |
-| `data.startForm.nodeForm.groups[].fields[].optionSource` | DynamicFormOptionSource (截断) | 否 | 远程选项数据源配置 |
-| `data.startForm.nodeForm.groups[].fields[].minLength` | integer/int32 (截断) | 否 | 最小长度 / 最少上传数 |
-| `data.startForm.nodeForm.groups[].fields[].maxLength` | integer/int32 (截断) | 否 | 最大长度 / 最多上传数 |
-| `data.startForm.nodeForm.groups[].fields[].min` | integer/int32 (截断) | 否 | 最小值 / 最少选项或行数 |
-| `data.startForm.nodeForm.groups[].fields[].max` | integer/int32 (截断) | 否 | 最大值 / 最多选项或行数 |
-| `data.startForm.nodeForm.groups[].fields[].pattern` | string (截断) | 否 | 正则表达式 |
-| `data.startForm.nodeForm.groups[].fields[].patternTips` | string (截断) | 否 | 正则校验提示 |
-| `data.startForm.nodeForm.groups[].fields[].span` | integer/int32 (截断) | 否 | 栅格宽度（1-24） |
-| `data.startForm.nodeForm.groups[].fields[].sort` | integer/int32 (截断) | 否 | 排序 |
-| `data.startForm.nodeForm.groups[].fields[].columns` | array (截断) | 否 | 动态表格列定义（仅 TABLE 类型） |
-| `data.startForm.nodeForm.groups[].fields[].props` | unknown (截断) | 否 | 组件扩展配置 |
-| `data.startForm.nodeForm.groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
-| `data.startForm.nodeForm.groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
-| `data.startForm.nodeForm.groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
-| `data.startForm.nodeForm.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
-| `data.startForm.nodeForm.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
-| `data.startForm.nodeForm.linkageRules[].id` | string | 否 | 规则 ID |
-| `data.startForm.nodeForm.linkageRules[].name` | string | 否 | 规则名称 |
-| `data.startForm.nodeForm.linkageRules[].targetFieldId` | string | 否 | 目标字段 fieldId |
-| `data.startForm.nodeForm.linkageRules[].actionType` | string | 否 | 动作类型 |
-| `data.startForm.nodeForm.linkageRules[].actionValue` | unknown | 否 | 动作参数 |
-| `data.startForm.nodeForm.linkageRules[].enable` | boolean | 否 | 是否启用 |
-| `data.startForm.nodeForm.linkageRules[].sortOrder` | integer/int32 | 否 | 排序 |
-| `data.startForm.nodeForm.linkageRules[].conditionTree` | DynamicFormLinkageNodeVO[] | 否 | 条件树根节点列表 |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[]` | DynamicFormLinkageNodeVO | 否 | 动态表单联动条件节点视图对象 |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].id` | string (截断) | 否 | 节点 ID |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].ruleId` | string (截断) | 否 | 所属规则 ID |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].parentId` | string (截断) | 否 | 父节点 ID |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].nodeType` | string (截断) | 否 | 节点类型：AND / OR / CONDITION |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].triggerFieldId` | string (截断) | 否 | 触发字段 fieldId（仅 CONDITION 有效） |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].triggerCondition` | string (截断) | 否 | 条件运算符（EQ/NE/GT/LT/GE/LE/IN/NOT_IN/EMPTY/NOT_EMPTY/REGEX） |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].triggerValue` | unknown (截断) | 否 | 触发值（仅 CONDITION 有效） |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].sortOrder` | integer/int32 (截断) | 否 | 排序 |
-| `data.startForm.nodeForm.linkageRules[].conditionTree[].children` | array (截断) | 否 | 子节点列表（AND / OR 逻辑节点） |
-| `data.startForm.nodeForm.formInstanceId` | string | 否 | 关联表单实例 ID（实例详情回填时有值） |
 | `data.startForm.globalForm` | DynamicFormVO | 否 | 全局主表单（含字段定义、节点字段权限、当前填报值、分组与联动规则；当前场景下表单统一落位在此字段） 动态表单视图对象 |
 | `data.startForm.globalForm.id` | string | 否 | 表单 ID |
 | `data.startForm.globalForm.name` | string | 否 | 表单名称 |
@@ -2895,6 +2733,7 @@ _无请求体_
 | `data.startForm.globalForm.fields[].groupId` | string | 否 | 所属分组 ID |
 | `data.startForm.globalForm.fields[].title` | string | 否 | 字段标题 |
 | `data.startForm.globalForm.fields[].type` | string | 否 | 字段类型 |
+| `data.startForm.globalForm.fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.startForm.globalForm.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.startForm.globalForm.fields[].defaultValue` | unknown | 否 | 默认值 |
 | `data.startForm.globalForm.fields[].placeholder` | string | 否 | 占位提示 |
@@ -2931,6 +2770,8 @@ _无请求体_
 | `data.startForm.globalForm.fields[].visible` | boolean | 否 | 是否可见 |
 | `data.startForm.globalForm.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
 | `data.startForm.globalForm.fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.startForm.globalForm.fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.startForm.globalForm.fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.startForm.globalForm.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
 | `data.startForm.globalForm.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
 | `data.startForm.globalForm.groups[].id` | string | 否 | 分组 ID |
@@ -2945,6 +2786,7 @@ _无请求体_
 | `data.startForm.globalForm.groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
 | `data.startForm.globalForm.groups[].fields[].title` | string (截断) | 否 | 字段标题 |
 | `data.startForm.globalForm.groups[].fields[].type` | string (截断) | 否 | 字段类型 |
+| `data.startForm.globalForm.groups[].fields[].customType` | string (截断) | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
 | `data.startForm.globalForm.groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
 | `data.startForm.globalForm.groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
 | `data.startForm.globalForm.groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
@@ -2963,6 +2805,8 @@ _无请求体_
 | `data.startForm.globalForm.groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
 | `data.startForm.globalForm.groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
 | `data.startForm.globalForm.groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
+| `data.startForm.globalForm.groups[].fields[].displayValue` | unknown (截断) | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.startForm.globalForm.groups[].fields[].displaySummary` | string (截断) | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
 | `data.startForm.globalForm.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
 | `data.startForm.globalForm.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
 | `data.startForm.globalForm.linkageRules[].id` | string | 否 | 规则 ID |
@@ -2994,6 +2838,11 @@ _无请求体_
 | `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
 | `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
 | `data.nextUserTaskInfos[].candidateUsers[].nickname` | string | 否 | 用户昵称 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgIds[]` | integer/int32 | 否 |  |
+| `data.nextUserTaskInfos[].candidateUsers[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgNames[]` | string | 否 |  |
+| `data.nextUserTaskInfos[].candidateUsers[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -3018,151 +2867,6 @@ _无请求体_
     "updateTime": "2025-01-01 12:00:00",
     "deletable": true,
     "startForm": {
-      "nodeForm": {
-        "id": "",
-        "name": "",
-        "description": "",
-        "version": "",
-        "status": "",
-        "createBy": "",
-        "createByName": "",
-        "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00",
-        "fields": [
-          {
-            "id": "",
-            "fieldId": "",
-            "groupId": "",
-            "title": "",
-            "type": "INPUT",
-            "required": "",
-            "defaultValue": {},
-            "placeholder": "",
-            "options": [
-              {
-                "label": "",
-                "value": "",
-                "visible": true,
-                "children": []
-              }
-            ],
-            "optionSource": {
-              "type": "",
-              "url": "",
-              "method": "",
-              "params": {},
-              "mapping": {
-                "listPath": "",
-                "labelPath": "",
-                "valuePath": "",
-                "childrenPath": ""
-              }
-            },
-            "minLength": 0,
-            "maxLength": 0,
-            "min": 0,
-            "max": 0,
-            "pattern": "",
-            "patternTips": "",
-            "span": 0,
-            "sort": 0,
-            "columns": [
-              {
-                "key": "",
-                "title": ""
-              }
-            ],
-            "props": {},
-            "visible": true,
-            "permission": "",
-            "value": {}
-          }
-        ],
-        "groups": [
-          {
-            "id": "",
-            "name": "",
-            "description": "",
-            "sort": 0,
-            "collapsed": "",
-            "fields": [
-              {
-                "id": "",
-                "fieldId": "",
-                "groupId": "",
-                "title": "",
-                "type": "INPUT",
-                "required": "",
-                "defaultValue": {},
-                "placeholder": "",
-                "options": [
-                  {
-                    "label": "",
-                    "value": "",
-                    "visible": true,
-                    "children": []
-                  }
-                ],
-                "optionSource": {
-                  "type": "",
-                  "url": "",
-                  "method": "",
-                  "params": {},
-                  "mapping": {
-                    "listPath": "",
-                    "labelPath": "",
-                    "valuePath": "",
-                    "childrenPath": ""
-                  }
-                },
-                "minLength": 0,
-                "maxLength": 0,
-                "min": 0,
-                "max": 0,
-                "pattern": "",
-                "patternTips": "",
-                "span": 0,
-                "sort": 0,
-                "columns": [
-                  {
-                    "key": "",
-                    "title": ""
-                  }
-                ],
-                "props": {},
-                "visible": true,
-                "permission": "",
-                "value": {}
-              }
-            ]
-          }
-        ],
-        "linkageRules": [
-          {
-            "id": "",
-            "name": "",
-            "targetFieldId": "",
-            "actionType": "SHOW",
-            "actionValue": {},
-            "enable": true,
-            "sortOrder": 0,
-            "conditionTree": [
-              {
-                "id": "",
-                "ruleId": "",
-                "parentId": "",
-                "nodeType": "",
-                "triggerFieldId": "",
-                "triggerCondition": "",
-                "triggerValue": {},
-                "sortOrder": 0,
-                "children": []
-              }
-            ]
-          }
-        ],
-        "formInstanceId": ""
-      },
       "globalForm": {
         "id": "",
         "name": "",
@@ -3180,6 +2884,7 @@ _无请求体_
             "groupId": "",
             "title": "",
             "type": "INPUT",
+            "customType": "",
             "required": "",
             "defaultValue": {},
             "placeholder": "",
@@ -3220,7 +2925,9 @@ _无请求体_
             "props": {},
             "visible": true,
             "permission": "",
-            "value": {}
+            "value": {},
+            "displayValue": {},
+            "displaySummary": ""
           }
         ],
         "groups": [
@@ -3237,6 +2944,7 @@ _无请求体_
                 "groupId": "",
                 "title": "",
                 "type": "INPUT",
+                "customType": "",
                 "required": "",
                 "defaultValue": {},
                 "placeholder": "",
@@ -3277,7 +2985,9 @@ _无请求体_
                 "props": {},
                 "visible": true,
                 "permission": "",
-                "value": {}
+                "value": {},
+                "displayValue": {},
+                "displaySummary": ""
               }
             ]
           }
@@ -3318,7 +3028,14 @@ _无请求体_
           {
             "id": 0,
             "username": "",
-            "nickname": ""
+            "nickname": "",
+            "orgIds": [
+              0
+            ],
+            "orgNames": [
+              ""
+            ],
+            "deleted": true
           }
         ]
       }
