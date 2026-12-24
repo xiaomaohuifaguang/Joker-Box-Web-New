@@ -64,10 +64,22 @@ export interface ProcessNodeData extends Record<string, unknown> {
   actionButtons?: string;
   /** 驳回方式（勾选「驳回」后显示）：prev 上一节点 / specific 驳回到指定节点 / choose 用户自选 */
   backType?: string;
-  /** 驳回节点 id（backType=specific 时显示；当前流程内某节点的 id） */
+  /** 驳回节点 id（backType=specific 时显示；当前流程内某 userTask 的 id） */
   backNodeId?: string;
+  /** 驳回可选目标白名单（仅 backType=choose 时有效，逗号分隔 userTask id 串；空=不限） */
+  backCandidateNodeIds?: string;
   /** 回退后任务分配策略：auto 智能默认（有上次办理人则派回，无则按配置重分配）/ last_handler 派给上次办理人 / reassign 按 candidate 重分配 */
   backAssigneePolicy?: string;
+  /** 退回重提后的流转策略：normal 按原流程重走 / direct_return 直返本节点 / choose_on_back 驳回时由操作人选择 */
+  backReturnStrategy?: string;
+  /** 直返网关防绕过开关（backReturnStrategy 为 direct_return / choose_on_back 时有效，默认 true） */
+  backGatewayGuard?: boolean;
+  /** 并行/包容分支活跃时的退回粒度：collapse_all 撤销全部分支收敛 / current_branch_only 仅退当前分支 / forbid_in_parallel 并行中禁退 */
+  backParallelPolicy?: string;
+  /** 目标侧属性（任意 userTask 常驻，默认 true）：false 标记为不可逆节点，禁止退回至此及跨过本节点退回上游 */
+  backTargetAllowed?: boolean;
+  /** 目标会签节点重审粒度（approvalType 为 1/5/8 时显示）：re_approve_all 全员重审 / skip_approved 上次已通过免重审 */
+  backMultiInstancePolicy?: string;
   /** 是否开启自审批自动通过（String："1" 开启 / "0" 关闭；默认不开启。处理人为申请人时自动通过） */
   autoApproveIfSelf?: string;
   /** 候选 id → 展示名 的运行时映射（__ 前缀，保存前 stripNode 剥离，不入库） */

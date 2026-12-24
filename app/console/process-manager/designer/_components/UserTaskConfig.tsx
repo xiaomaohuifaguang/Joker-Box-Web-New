@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Check } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -71,6 +71,205 @@ const BACK_ASSIGNEE_POLICIES = [
   { value: "reassign", label: "重新分配", hint: "按节点 candidate 配置" },
 ];
 
+// 重提后流转策略（backReturnStrategy，默认 normal）。
+const BACK_RETURN_STRATEGIES = [
+  { value: "normal", label: "按原流程重走", hint: "目标节点修改重提后，按原流程图顺序重新审批" },
+  { value: "direct_return", label: "修改后直返本节点", hint: "目标节点修改重提后，直接返回当前驳回节点" },
+  { value: "choose_on_back", label: "驳回时由操作人选择", hint: "发起驳回时在弹窗中动态选择重走或直返" },
+];
+
+// 并行/包容分支活跃时的退回粒度（backParallelPolicy，默认 collapse_all）。
+const BACK_PARALLEL_POLICIES = [
+  { value: "collapse_all", label: "撤销全部分支统一收敛", hint: "存在并行活跃分支时，撤销其余分支并统一回退至目标节点" },
+  { value: "current_branch_only", label: "仅退回当前同一分支", hint: "不打断兄弟并行分支；跨并行分叉网关退回时拦截报错" },
+  { value: "forbid_in_parallel", label: "并行进行中禁止退回", hint: "存在多个并行活跃分支时禁止执行驳回" },
+];
+
+// 会签节点被退回时的重审粒度（backMultiInstancePolicy，默认 re_approve_all）。
+const BACK_MULTI_INSTANCE_POLICIES = [
+  { value: "re_approve_all", label: "全员重审", hint: "被退回至本会签节点时，所有会签人员重新审批" },
+  { value: "skip_approved", label: "已通过人员免重审", hint: "仅未通过或新增人员重审，按整轮总人数折算通过率" },
+];
+
+function splitCsv(s?: string): string[] {
+  return (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+}
+
+// ===== 退回前置目标同源拓扑算法（与后端 BackEngine / ProcessDefinitionValidator 100% 对齐）=====
+// 1. StrictUpstream(X) = ForwardReachable(startEvent, stopAt=X) ∩ BackwardReachableWithBarrier(X)
+//    - 正向从 startEvent 出发、遇 X 不再向外扩散（防带环回边/多轮退回把下游误判为上游）
+//    - 反向从 X 沿入边扩散、遇 backTargetAllowed===false 的不可逆 userTask 剪枝停止（不收录、不继续穿透）
+// 2. branchScope(N) 成对深度计数（防并行汇合后退进并行块死锁 + current_branch_only 同分支约束）：
+//    - 反向遍历遇并行/包容汇合（in>=2 && out<2）depth+1；遇分叉（out>=2）depth>0 则 depth-1，depth===0 命中分支入口连线 ID
+function isParallelBlockGateway(type?: string): boolean {
+  return type === "parallelGateway" || type === "inclusiveGateway";
+}
+
+function computeBranchScope(
+  targetId: string,
+  nodeById: ReadonlyMap<string, ProcessFlowNode>,
+  inEdgesByNode: ReadonlyMap<string, Edge[]>,
+  outEdgesByNode: ReadonlyMap<string, Edge[]>,
+): string | null {
+  const visited = new Set<string>([`${targetId}:0`]);
+  const queue: Array<{ id: string; depth: number }> = [{ id: targetId, depth: 0 }];
+
+  while (queue.length > 0) {
+    const { id, depth } = queue.shift()!;
+    for (const e of inEdgesByNode.get(id) ?? []) {
+      const pred = nodeById.get(e.source);
+      if (!pred) continue;
+      let nextDepth = depth;
+      if (isParallelBlockGateway(pred.type)) {
+        const predOut = outEdgesByNode.get(pred.id)?.length ?? 0;
+        const predIn = inEdgesByNode.get(pred.id)?.length ?? 0;
+        if (predOut >= 2) {
+          if (depth === 0) return e.id;
+          nextDepth = depth - 1;
+        } else if (predIn >= 2) {
+          nextDepth = depth + 1;
+        }
+      }
+      const nextKey = `${pred.id}:${nextDepth}`;
+      if (!visited.has(nextKey)) {
+        visited.add(nextKey);
+        queue.push({ id: pred.id, depth: nextDepth });
+      }
+    }
+  }
+  return null;
+}
+
+function analyzeValidBackTargets(
+  nodeId: string,
+  nodes: ProcessFlowNode[],
+  edges: Edge[],
+  backParallelPolicy: string,
+): { options: ProcessFlowNode[]; emptyReason: string | null } {
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  const outEdgesByNode = new Map<string, Edge[]>();
+  const inEdgesByNode = new Map<string, Edge[]>();
+
+  for (const e of edges) {
+    let outs = outEdgesByNode.get(e.source);
+    if (!outs) {
+      outs = [];
+      outEdgesByNode.set(e.source, outs);
+    }
+    outs.push(e);
+    let ins = inEdgesByNode.get(e.target);
+    if (!ins) {
+      ins = [];
+      inEdgesByNode.set(e.target, ins);
+    }
+    ins.push(e);
+  }
+
+  // 1) 正向可达（从 startEvent 出发，遇到当前节点停止扩散）
+  const startNode = nodes.find((n) => n.type === "startEvent");
+  const forwardBeforeSelf = new Set<string>();
+  let connectedFromStart = false;
+  if (startNode) {
+    const visited = new Set<string>([startNode.id]);
+    const queue = [startNode.id];
+    while (queue.length > 0) {
+      const cur = queue.shift()!;
+      if (cur === nodeId) {
+        connectedFromStart = true;
+        continue;
+      }
+      forwardBeforeSelf.add(cur);
+      for (const e of outEdgesByNode.get(cur) ?? []) {
+        if (e.target === nodeId) {
+          connectedFromStart = true;
+          continue;
+        }
+        if (!visited.has(e.target)) {
+          visited.add(e.target);
+          queue.push(e.target);
+        }
+      }
+    }
+  }
+
+  if (!connectedFromStart) {
+    return {
+      options: [],
+      emptyReason: "当前节点尚未从「开始」节点连通，请先连线形成上游路径，否则发布校验将不通过。",
+    };
+  }
+
+  // 2) 反向可达（遇 backTargetAllowed === false 的不可逆 userTask 剪枝停止）
+  const backwardAllowed = new Set<string>();
+  const backwardVisited = new Set<string>([nodeId]);
+  let hitIrreversibleBarrier = false;
+  const bQueue = [nodeId];
+  while (bQueue.length > 0) {
+    const cur = bQueue.shift()!;
+    for (const e of inEdgesByNode.get(cur) ?? []) {
+      const srcId = e.source;
+      if (backwardVisited.has(srcId)) continue;
+      backwardVisited.add(srcId);
+      const srcNode = nodeById.get(srcId);
+      if (srcNode?.type === "userTask" && srcNode.data.backTargetAllowed === false) {
+        if (forwardBeforeSelf.has(srcId)) hitIrreversibleBarrier = true;
+        continue;
+      }
+      backwardAllowed.add(srcId);
+      bQueue.push(srcId);
+    }
+  }
+
+  // 3) 取严格前置上游 userTask，并套用并行块边界防死锁（规则 2）
+  const scopeCache = new Map<string, string | null>();
+  const scopeOf = (id: string) => {
+    if (!scopeCache.has(id)) {
+      scopeCache.set(id, computeBranchScope(id, nodeById, inEdgesByNode, outEdgesByNode));
+    }
+    return scopeCache.get(id)!;
+  };
+  const myScope = scopeOf(nodeId);
+
+  const strictUpstreamTasks = nodes.filter(
+    (n) =>
+      n.id !== nodeId &&
+      n.type === "userTask" &&
+      forwardBeforeSelf.has(n.id) &&
+      backwardAllowed.has(n.id),
+  );
+
+  const validBeforeParallelPolicy = strictUpstreamTasks.filter((t) => {
+    const tScope = scopeOf(t.id);
+    return tScope == null || tScope === myScope;
+  });
+
+  // 4) 若配置了 current_branch_only 且当前在并行分支内，仅保留同分支前置节点
+  const options =
+    backParallelPolicy === "current_branch_only" && myScope != null
+      ? validBeforeParallelPolicy.filter((t) => scopeOf(t.id) === myScope)
+      : validBeforeParallelPolicy;
+
+  if (options.length > 0) return { options, emptyReason: null };
+
+  if (validBeforeParallelPolicy.length > 0) {
+    return {
+      options: [],
+      emptyReason:
+        "当前节点在并行分支内且设为「仅退回当前同一分支」，同分支内无可退回前置节点；请改用「撤销全部分支统一收敛」或取消勾选驳回。",
+    };
+  }
+  if (hitIrreversibleBarrier) {
+    return {
+      options: [],
+      emptyReason: "上游用户任务已被不可逆节点截断，当前无合法可退回前置节点，直接发布将校验不通过。",
+    };
+  }
+  return {
+    options: [],
+    emptyReason: "当前节点上游无合法可退回的用户任务节点，直接发布将校验不通过。",
+  };
+}
+
 // 用户任务（userTask）属性配置：approvalType / passRate（仅会签）/ 候选用户/角色/部门。
 // 候选值=逗号串入 node.data；展示名走 node.data.__names（运行时映射，保存前剥离）。
 export function UserTaskConfig({
@@ -104,44 +303,37 @@ export function UserTaskConfig({
   const approvalType = d.approvalType ?? "";
   const passRate = d.passRate ?? "1.00";
   const names = d.__names ?? {};
-  const actionButtons = (d.actionButtons ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const actionButtons = splitCsv(d.actionButtons);
   const backEnabled = actionButtons.includes("back");
   // 驳回默认值已显式落库（勾选「驳回」时写入），这里不再 ?? 兜底——保证「所见即所存」。
   const backType = d.backType ?? "prev";
   const backNodeId = d.backNodeId ?? "";
+  const backCandidateNodeIds = splitCsv(d.backCandidateNodeIds);
   const backAssigneePolicy = d.backAssigneePolicy ?? "auto";
+  const backReturnStrategy = d.backReturnStrategy ?? "normal";
+  const backGatewayGuard = d.backGatewayGuard !== false;
+  const backParallelPolicy = d.backParallelPolicy ?? "collapse_all";
+  const backTargetAllowed = d.backTargetAllowed !== false;
+  const backMultiInstancePolicy = d.backMultiInstancePolicy ?? "re_approve_all";
   // 随机人数（仅随机多人会签5/或签6 时可配；默认 1）。
   const randomCount = d.randomCount ?? 1;
   // 申请人自审：隐藏候选人/通过率/随机人数等联动配置（本人审批）。
   const isSelfReview = approvalType === SELF_REVIEW_TYPE;
-  // 申请节点（固定 id=applyNode）：审批类型锁定「申请人自审」，只读不可改。
+  // 申请节点（固定 id=applyNode）：审批类型锁定「申请人自审」且禁开自审自动通过。
   const isApplyNode = node.id === APPLY_NODE.nodeId;
   // 自审批自动通过：String "1" 开 / "0" 关（默认关）。处理人为申请人时自动通过。
   const autoApproveIfSelf = d.autoApproveIfSelf === "1";
 
-  // 驳回节点候选：沿入边反向 BFS 收集当前节点的所有上游（祖先），仅保留 userTask（与后端强校验一致）。
-  // 「驳回」语义是回退到上游人工节点，不允许跳下游或服务任务/开始/结束/网关。
-  const backNodeOptions = (() => {
-    const upstream = new Set<string>();
-    const queue = [node.id];
-    while (queue.length > 0) {
-      const cur = queue.shift()!;
-      for (const e of edges) {
-        if (e.target === cur && !upstream.has(e.source)) {
-          upstream.add(e.source);
-          queue.push(e.source);
-        }
-      }
-    }
-    upstream.delete(node.id); // 防御：成环时可能绕回自身，去掉
-    return nodes.filter((n) => upstream.has(n.id) && n.type === "userTask");
-  })();
+  // 驳回节点候选（backNodeId 与 backCandidateNodeIds 同源）：未开启驳回时直接跳过拓扑计算。
+  const { options: backNodeOptions, emptyReason: backEmptyReason } = backEnabled
+    ? analyzeValidBackTargets(node.id, nodes, edges, backParallelPolicy)
+    : { options: [], emptyReason: null };
 
   // 回显候选用户名：按已存 candidateUsers ids 拉展示名并入 __names（若无）。
   // 依赖 node.id + candidateUsers：切换到另一个 userTask 节点时必须重跑（否则两节点 candidateUsers 相同
   // 时 effect 不触发、第二节点 __names 缺失 → 显示 #id）。
   useEffect(() => {
-    const ids = (d.candidateUsers ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    const ids = splitCsv(d.candidateUsers);
     const missing = ids.filter((id) => !names[id]);
     if (missing.length === 0) return;
     let cancelled = false;
@@ -194,9 +386,13 @@ export function UserTaskConfig({
             // 选「随机多人会签/或签」（5/6）时补默认随机人数 1；切走则清掉。
             if (RANDOM_MULTI_TYPES.includes(v)) patch.randomCount = d.randomCount ?? 1;
             else patch.randomCount = undefined;
-            // 选会签类（1/5/8）时补默认通过率；切走则清掉。
-            if (COUNTERSIGN_TYPES.includes(v)) patch.passRate = d.passRate ?? "1.00";
-            else patch.passRate = undefined;
+            // 选会签类（1/5/8）时补默认通过率；切走则清掉通过率与会签重审粒度。
+            if (COUNTERSIGN_TYPES.includes(v)) {
+              patch.passRate = d.passRate ?? "1.00";
+            } else {
+              patch.passRate = undefined;
+              patch.backMultiInstancePolicy = undefined;
+            }
             // 选「申请人自审」时清掉候选人配置（本人审批，无需候选用户/角色/部门）；切走不恢复。
             if (v === SELF_REVIEW_TYPE) {
               patch.candidateUsers = undefined;
@@ -220,7 +416,7 @@ export function UserTaskConfig({
         </Select>
       </div>
 
-      {/* 自审批自动通过：String "1"/"0" 显式落库（所见即所存），默认不勾选。 */}
+      {/* 自审批自动通过：applyNode 禁止开启（退回后须停留在申请人处修改；旧草稿若已开允许关闭）。 */}
       <div
         data-validation-field="autoApproveIfSelf"
         className={cn(
@@ -231,36 +427,93 @@ export function UserTaskConfig({
         <Label htmlFor="auto-approve-if-self" className="text-xs">
           自审批自动通过
           <span className="block text-xs font-normal text-muted-foreground">
-            处理人为申请人时自动通过
+            {isApplyNode
+              ? "申请节点不支持开启（退回后需停留申请人修改）"
+              : "处理人为申请人时自动通过"}
           </span>
         </Label>
         <Switch
           id="auto-approve-if-self"
           checked={autoApproveIfSelf}
-          disabled={readOnly}
+          disabled={readOnly || (isApplyNode && !autoApproveIfSelf)}
           onCheckedChange={(c) => onChange({ autoApproveIfSelf: c === true ? "1" : "0" })}
         />
       </div>
 
+      {/* 目标侧通用属性（任意 userTask 常驻，与本节点是否开启驳回无关）：关闭即标记为不可逆节点。 */}
+      <div
+        data-validation-field="backTargetAllowed"
+        className={cn(
+          "flex items-center justify-between gap-2",
+          validationFieldHighlight(highlightField, "backTargetAllowed"),
+        )}
+      >
+        <Label htmlFor="back-target-allowed" className="text-xs">
+          允许作为退回目标
+          <span className="block text-xs font-normal text-muted-foreground">
+            {backTargetAllowed
+              ? "关闭后标记为不可逆节点（如已打款/已签章）"
+              : "不可逆节点：禁止退回至此及跨过本节点退回上游"}
+          </span>
+        </Label>
+        <Switch
+          id="back-target-allowed"
+          checked={backTargetAllowed}
+          disabled={readOnly}
+          onCheckedChange={(c) => onChange({ backTargetAllowed: c === true })}
+        />
+      </div>
+
       {COUNTERSIGN_TYPES.includes(approvalType) && (
-        <div
-          data-validation-field="passRate"
-          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "passRate"))}
-        >
-          <Label htmlFor="pass-rate" className="text-xs">会签通过率（0.01~1，两位小数）</Label>
-          <Input
-            id="pass-rate"
-            type="number"
-            min={0.01}
-            max={1}
-            step={0.01}
-            value={passRate}
-            disabled={readOnly}
-            onChange={(e) => onPassRateChange(e.target.value)}
-            onBlur={onPassRateBlur}
-            className="h-9"
-          />
-        </div>
+        <>
+          <div
+            data-validation-field="passRate"
+            className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "passRate"))}
+          >
+            <Label htmlFor="pass-rate" className="text-xs">会签通过率（0.01~1，两位小数）</Label>
+            <Input
+              id="pass-rate"
+              type="number"
+              min={0.01}
+              max={1}
+              step={0.01}
+              value={passRate}
+              disabled={readOnly}
+              onChange={(e) => onPassRateChange(e.target.value)}
+              onBlur={onPassRateBlur}
+              className="h-9"
+            />
+          </div>
+
+          <div
+            data-validation-field="backMultiInstancePolicy"
+            className={cn(
+              "grid gap-1.5",
+              validationFieldHighlight(highlightField, "backMultiInstancePolicy"),
+            )}
+          >
+            <Label className="text-xs">被退回时重审粒度</Label>
+            <Select
+              value={backMultiInstancePolicy}
+              onValueChange={(v) => onChange({ backMultiInstancePolicy: v })}
+              disabled={readOnly}
+            >
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue placeholder="选择重审粒度" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {BACK_MULTI_INSTANCE_POLICIES.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs leading-snug text-muted-foreground">
+              {BACK_MULTI_INSTANCE_POLICIES.find((p) => p.value === backMultiInstancePolicy)?.hint}
+            </p>
+          </div>
+        </>
       )}
 
       {/* 随机人数：仅「随机多人会签/或签」（5/6）显示。正整数，默认 1，失焦钳制。 */}
@@ -355,15 +608,20 @@ export function UserTaskConfig({
                     : [...actionButtons, b.value];
                   const patch: Partial<ProcessNodeData> = { actionButtons: next.join(",") };
                   if (b.value === "back" && on) {
-                    // 取消勾选「驳回」时清掉驳回相关配置。
+                    // 取消勾选「驳回」时仅清 7 项发起驳回侧字段，保留目标侧 backTargetAllowed / backMultiInstancePolicy。
                     patch.backType = undefined;
                     patch.backNodeId = undefined;
+                    patch.backCandidateNodeIds = undefined;
                     patch.backAssigneePolicy = undefined;
+                    patch.backReturnStrategy = undefined;
+                    patch.backGatewayGuard = undefined;
+                    patch.backParallelPolicy = undefined;
                   } else if (b.value === "back" && !on) {
-                    // 勾选「驳回」时把默认值显式落库（不只显示兜底），保证保存传给接口：
-                    //   驳回方式默认 prev(上一节点)、回退分配策略默认 auto(智能默认)。
+                    // 勾选「驳回」时显式写入默认值，保证所见即所存。
                     patch.backType = "prev";
                     patch.backAssigneePolicy = "auto";
+                    patch.backReturnStrategy = "normal";
+                    patch.backParallelPolicy = "collapse_all";
                   }
                   onChange(patch);
                 }}
@@ -393,6 +651,12 @@ export function UserTaskConfig({
       {/* 驳回配置：勾选「驳回」后显示。 */}
       {backEnabled && (
         <div className="flex flex-col gap-3 rounded-md border bg-muted/30 p-3">
+          {backEmptyReason && (
+            <div className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-xs leading-relaxed text-warning">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{backEmptyReason}</span>
+            </div>
+          )}
           <div
             data-validation-field="backType"
             className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "backType"))}
@@ -402,8 +666,8 @@ export function UserTaskConfig({
               value={backType}
               onValueChange={(v) => {
                 const patch: Partial<ProcessNodeData> = { backType: v };
-                // 切到非「指定节点」时清掉驳回节点。
                 if (v !== "specific") patch.backNodeId = undefined;
+                if (v !== "choose") patch.backCandidateNodeIds = undefined;
                 onChange(patch);
               }}
               disabled={readOnly}
@@ -452,6 +716,77 @@ export function UserTaskConfig({
             </div>
           )}
 
+          {backType === "choose" && (
+            <div
+              data-validation-field="backCandidateNodeIds"
+              className={cn(
+                "grid gap-1.5",
+                validationFieldHighlight(highlightField, "backCandidateNodeIds"),
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs">可选目标白名单（可选）</Label>
+                {!readOnly && backCandidateNodeIds.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => onChange({ backCandidateNodeIds: undefined })}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    清空
+                  </button>
+                )}
+              </div>
+              {backNodeOptions.length === 0 ? (
+                <p className="rounded-md border border-dashed px-2.5 py-2 text-xs text-muted-foreground">
+                  暂无可约束的上游用户任务节点
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5">
+                  {backNodeOptions.map((n) => {
+                    const checked = backCandidateNodeIds.includes(n.id);
+                    return (
+                      <button
+                        key={n.id}
+                        type="button"
+                        disabled={readOnly}
+                        onClick={() => {
+                          const next = checked
+                            ? backCandidateNodeIds.filter((x) => x !== n.id)
+                            : [...backCandidateNodeIds, n.id];
+                          onChange({
+                            backCandidateNodeIds: next.length > 0 ? next.join(",") : undefined,
+                          });
+                        }}
+                        className={cn(
+                          "flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-colors",
+                          checked
+                            ? "border-primary bg-primary/10 text-primary"
+                            : "bg-background text-muted-foreground hover:bg-accent",
+                          readOnly && "cursor-not-allowed opacity-60",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border",
+                            checked && "border-primary bg-primary text-primary-foreground",
+                          )}
+                        >
+                          {checked && <Check className="h-2.5 w-2.5" />}
+                        </span>
+                        <span className="truncate">{n.data.label || n.id}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-xs leading-snug text-muted-foreground">
+                {backCandidateNodeIds.length === 0
+                  ? "未选择表示不限范围（所有合规上游历史节点均可选）"
+                  : `已限定 ${backCandidateNodeIds.length} 个候选目标节点`}
+              </p>
+            </div>
+          )}
+
           <div
             data-validation-field="backAssigneePolicy"
             className={cn(
@@ -479,6 +814,97 @@ export function UserTaskConfig({
             <p className="text-xs leading-snug text-muted-foreground">
               {BACK_ASSIGNEE_POLICIES.find((p) => p.value === backAssigneePolicy)?.hint ??
                 "有上次办理人则派回，无则按配置重新分配"}
+            </p>
+          </div>
+
+          {/* 重提后流转策略：normal / direct_return / choose_on_back */}
+          <div
+            data-validation-field="backReturnStrategy"
+            className={cn(
+              "grid gap-1.5",
+              validationFieldHighlight(highlightField, "backReturnStrategy"),
+            )}
+          >
+            <Label className="text-xs">重提后流转策略</Label>
+            <Select
+              value={backReturnStrategy}
+              onValueChange={(v) => {
+                const patch: Partial<ProcessNodeData> = { backReturnStrategy: v };
+                if (v === "direct_return" || v === "choose_on_back") {
+                  patch.backGatewayGuard = d.backGatewayGuard ?? true;
+                } else {
+                  patch.backGatewayGuard = undefined;
+                }
+                onChange(patch);
+              }}
+              disabled={readOnly}
+            >
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue placeholder="选择重提后流转策略" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {BACK_RETURN_STRATEGIES.map((s) => (
+                  <SelectItem key={s.value} value={s.value}>
+                    {s.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs leading-snug text-muted-foreground">
+              {BACK_RETURN_STRATEGIES.find((s) => s.value === backReturnStrategy)?.hint}
+            </p>
+          </div>
+
+          {(backReturnStrategy === "direct_return" || backReturnStrategy === "choose_on_back") && (
+            <div
+              data-validation-field="backGatewayGuard"
+              className={cn(
+                "flex items-center justify-between gap-2",
+                validationFieldHighlight(highlightField, "backGatewayGuard"),
+              )}
+            >
+              <Label htmlFor="back-gateway-guard" className="text-xs">
+                网关防绕过
+                <span className="block text-xs font-normal text-muted-foreground">
+                  表单条件字段变更导致网关路由变化时，自动降级重走流程
+                </span>
+              </Label>
+              <Switch
+                id="back-gateway-guard"
+                checked={backGatewayGuard}
+                disabled={readOnly}
+                onCheckedChange={(c) => onChange({ backGatewayGuard: c === true })}
+              />
+            </div>
+          )}
+
+          {/* 并行/包容分支活跃时的退回粒度 */}
+          <div
+            data-validation-field="backParallelPolicy"
+            className={cn(
+              "grid gap-1.5",
+              validationFieldHighlight(highlightField, "backParallelPolicy"),
+            )}
+          >
+            <Label className="text-xs">并行分支退回粒度</Label>
+            <Select
+              value={backParallelPolicy}
+              onValueChange={(v) => onChange({ backParallelPolicy: v })}
+              disabled={readOnly}
+            >
+              <SelectTrigger className="h-9 w-full">
+                <SelectValue placeholder="选择并行退回粒度" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {BACK_PARALLEL_POLICIES.map((p) => (
+                  <SelectItem key={p.value} value={p.value}>
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-xs leading-snug text-muted-foreground">
+              {BACK_PARALLEL_POLICIES.find((p) => p.value === backParallelPolicy)?.hint}
             </p>
           </div>
         </div>

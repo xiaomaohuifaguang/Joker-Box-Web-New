@@ -337,6 +337,8 @@ export interface ProcessInstance {
   buttonActions?: string[];
   /** 驳回配置（info 返回，与 buttonActions 同级；含驳回按钮时携带） */
   backConfig?: BackConfig;
+  /** 当前待办命中直返栈时的提示信息（无待直返时为 null） */
+  pendingDirectReturn?: PendingDirectReturn | null;
   /** 任务表单（含已存数据 value；无表单缺省） */
   taskForm?: TaskFormVO;
   /** 可能的下一个用户任务（info 返回，与 processDefinitionName 同级；含 7/8/9 时需处理人预选定人） */
@@ -439,6 +441,8 @@ export interface ProcessTaskBackPayload {
   remark?: string;
   /** 驳回目标节点 ID（仅 backType=choose 时必填） */
   targetNodeId?: string;
+  /** 重提后流转策略：normal / direct_return（仅节点配置为 choose_on_back 动态选择模式时必填） */
+  returnStrategy?: "normal" | "direct_return";
 }
 
 // 实例状态徽标映射。0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
@@ -477,16 +481,36 @@ export interface BackTargetNode {
   nodeName?: string;
 }
 
-// 驳回配置（info / backConfig 返回）。
+// 当前待办命中直返栈时的提示信息（info 返回 PendingDirectReturnVO）。
+export interface PendingDirectReturn {
+  /** 提交后将直返的目标节点 ID */
+  returnToNodeId?: string;
+  /** 提交后将直返的目标节点名称 */
+  returnToNodeName?: string;
+  /** 是否开启网关防绕过（true 时修改分支条件字段将自动降级按原流程重走） */
+  gatewayGuardEnabled?: boolean;
+}
+
+// 驳回配置（info / backConfig 返回 BackConfigVO）。
 export interface BackConfig {
-  /** 是否允许驳回 */
+  /** 是否允许驳回（受阻时仍保持 true，由 backBlockedReason 表达禁用原因） */
   allowBack?: boolean;
   /** 驳回方式：prev 上一节点 / specific 指定节点（后端定） / choose 由用户选目标节点 */
   backType?: "prev" | "specific" | "choose";
   /** 固定驳回目标节点 ID */
-  backNodeId?: string;
+  backNodeId?: string | null;
   /** 回退后分配策略：auto / last_handler / reassign */
   backAssigneePolicy?: string;
+  /** 重提后流转策略：normal / direct_return / choose_on_back */
+  backReturnStrategy?: "normal" | "direct_return" | "choose_on_back";
+  /** 是否开启直返网关防绕过 */
+  backGatewayGuard?: boolean;
+  /** 并行分支退回粒度：collapse_all / current_branch_only / forbid_in_parallel */
+  backParallelPolicy?: "collapse_all" | "current_branch_only" | "forbid_in_parallel";
+  /** 当前无法执行驳回时的受阻原因（非空时前端置灰按钮并展示提示） */
+  backBlockedReason?: string | null;
+  /** 预计退回目标节点（prev / specific 且未受阻时返回，供确认弹窗提示） */
+  resolvedBackTarget?: BackTargetNode | null;
   /** 可驳回的目标节点（仅 backType=choose 时有值，需用户手动选择） */
   availableBackTargets?: BackTargetNode[];
 }

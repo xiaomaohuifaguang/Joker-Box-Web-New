@@ -520,6 +520,7 @@ _无请求参数_
 | `taskId` | string | 是 | Flowable 任务 ID |
 | `remark` | string | 否 | 审批意见/操作备注 |
 | `targetNodeId` | string | 否 | 目标回退节点 ID（仅节点配置为 choose 自选模式时必填） |
+| `returnStrategy` | string | 否 | 重提后流转策略：normal / direct_return（仅节点配置为 choose_on_back 动态选择模式时必填） |
 
 #### 请求示例
 
@@ -529,7 +530,8 @@ _无请求参数_
 {
   "taskId": "a",
   "remark": "",
-  "targetNodeId": ""
+  "targetNodeId": "",
+  "returnStrategy": ""
 }
 ```
 
@@ -635,10 +637,21 @@ _无请求体_
 | `data.backConfig.backType` | string | 否 | 驳回方式：prev / specific / choose |
 | `data.backConfig.backNodeId` | string | 否 | 固定驳回目标节点 ID |
 | `data.backConfig.backAssigneePolicy` | string | 否 | 回退后分配策略：auto / last_handler / reassign |
+| `data.backConfig.backReturnStrategy` | string | 否 | 重提后流转策略：normal / direct_return / choose_on_back |
+| `data.backConfig.backGatewayGuard` | boolean | 否 | 是否开启直返网关防绕过 |
+| `data.backConfig.backParallelPolicy` | string | 否 | 并行分支退回粒度：collapse_all / current_branch_only / forbid_in_parallel |
+| `data.backConfig.backBlockedReason` | string | 否 | 当前无法执行驳回时的受阻原因（非空时前端置灰按钮并展示提示） |
+| `data.backConfig.resolvedBackTarget` | BackTargetNodeVO | 否 | 预计退回目标节点（prev / specific 且未受阻时返回，供确认弹窗提示） 可驳回目标节点 |
+| `data.backConfig.resolvedBackTarget.nodeId` | string | 否 | BPMN 节点 ID |
+| `data.backConfig.resolvedBackTarget.nodeName` | string | 否 | 节点名称 |
 | `data.backConfig.availableBackTargets` | BackTargetNodeVO[] | 否 | 可驳回的目标节点列表 |
 | `data.backConfig.availableBackTargets[]` | BackTargetNodeVO | 否 | 可驳回目标节点 |
 | `data.backConfig.availableBackTargets[].nodeId` | string | 否 | BPMN 节点 ID |
 | `data.backConfig.availableBackTargets[].nodeName` | string | 否 | 节点名称 |
+| `data.pendingDirectReturn` | PendingDirectReturnVO | 否 | 当前待办命中直返栈时的提示信息（无待直返时为 null） 待直返目标提示 |
+| `data.pendingDirectReturn.returnToNodeId` | string | 否 | 提交后将直返的目标节点 ID |
+| `data.pendingDirectReturn.returnToNodeName` | string | 否 | 提交后将直返的目标节点名称 |
+| `data.pendingDirectReturn.gatewayGuardEnabled` | boolean | 否 | 是否开启网关防绕过（true 时修改分支条件字段将自动降级按原流程重走） |
 | `data.taskForm` | TaskFormVO | 否 | 当前任务表单渲染数据 任务表单渲染数据 |
 | `data.taskForm.globalForm` | DynamicFormVO | 否 | 全局主表单（含字段定义、节点字段权限、当前填报值、分组与联动规则；当前场景下表单统一落位在此字段） 动态表单视图对象 |
 | `data.taskForm.globalForm.id` | string | 否 | 表单 ID |
@@ -840,12 +853,25 @@ _无请求体_
       "backType": "",
       "backNodeId": "",
       "backAssigneePolicy": "",
+      "backReturnStrategy": "",
+      "backGatewayGuard": true,
+      "backParallelPolicy": "",
+      "backBlockedReason": "",
+      "resolvedBackTarget": {
+        "nodeId": "",
+        "nodeName": ""
+      },
       "availableBackTargets": [
         {
           "nodeId": "",
           "nodeName": ""
         }
       ]
+    },
+    "pendingDirectReturn": {
+      "returnToNodeId": "",
+      "returnToNodeName": "",
+      "gatewayGuardEnabled": true
     },
     "taskForm": {
       "globalForm": {
@@ -1100,6 +1126,13 @@ _无请求体_
 | `data.backType` | string | 否 | 驳回方式：prev / specific / choose |
 | `data.backNodeId` | string | 否 | 固定驳回目标节点 ID |
 | `data.backAssigneePolicy` | string | 否 | 回退后分配策略：auto / last_handler / reassign |
+| `data.backReturnStrategy` | string | 否 | 重提后流转策略：normal / direct_return / choose_on_back |
+| `data.backGatewayGuard` | boolean | 否 | 是否开启直返网关防绕过 |
+| `data.backParallelPolicy` | string | 否 | 并行分支退回粒度：collapse_all / current_branch_only / forbid_in_parallel |
+| `data.backBlockedReason` | string | 否 | 当前无法执行驳回时的受阻原因（非空时前端置灰按钮并展示提示） |
+| `data.resolvedBackTarget` | BackTargetNodeVO | 否 | 预计退回目标节点（prev / specific 且未受阻时返回，供确认弹窗提示） 可驳回目标节点 |
+| `data.resolvedBackTarget.nodeId` | string | 否 | BPMN 节点 ID |
+| `data.resolvedBackTarget.nodeName` | string | 否 | 节点名称 |
 | `data.availableBackTargets` | BackTargetNodeVO[] | 否 | 可驳回的目标节点列表 |
 | `data.availableBackTargets[]` | BackTargetNodeVO | 否 | 可驳回目标节点 |
 | `data.availableBackTargets[].nodeId` | string | 否 | BPMN 节点 ID |
@@ -1119,6 +1152,14 @@ _无请求体_
     "backType": "",
     "backNodeId": "",
     "backAssigneePolicy": "",
+    "backReturnStrategy": "",
+    "backGatewayGuard": true,
+    "backParallelPolicy": "",
+    "backBlockedReason": "",
+    "resolvedBackTarget": {
+      "nodeId": "",
+      "nodeName": ""
+    },
     "availableBackTargets": [
       {
         "nodeId": "",
