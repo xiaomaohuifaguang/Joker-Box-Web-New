@@ -24,7 +24,34 @@ const HANDLE_MARKER: Record<string, string> = {
 };
 const MARKER_FALLBACK = "bg-muted-foreground/50";
 
-// 单条处理记录（时间轴条目：章 + 人 首行，mono 时间次行，备注再下）。
+// 安全解析处理记录 extra JSON（退回/直返/网关降级留痕）；非 JSON 或空串静默返回 null。
+interface HandleExtraInfo {
+  targetNodeId?: string;
+  targetNodeName?: string;
+  returnStrategy?: string;
+  backParallelPolicy?: string;
+  directReturned?: boolean;
+  returnToNodeId?: string;
+  returnToNodeName?: string;
+  directReturnDegraded?: boolean;
+  originalReturnToNodeId?: string;
+  originalReturnToNodeName?: string;
+  degradeReason?: string;
+}
+
+function parseHandleExtra(raw?: string): HandleExtraInfo | null {
+  if (!raw || !raw.trim()) return null;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as HandleExtraInfo)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// 单条处理记录（时间轴条目：章 + 人 首行，mono 时间次行，退回/直返留痕 + 备注再下）。
 // showNode（流程时间线态）：节点名提为首行标题（混排时不靠它分不清记录属于哪个节点），
 // 章+人退居第二行；会签栏头部已是节点名，不重复。taskName 空时用 taskDefinitionKey 兜底查节点 label。
 // 空字段不渲染占位符：to_claim 无处理人（孤零零一枚章，形态本身即信息）、活动任务无时间。
@@ -42,6 +69,10 @@ function recordItem(
   const nodeName =
     h.taskName ||
     (h.taskDefinitionKey != null ? opts?.nodeLabelOf?.(h.taskDefinitionKey) : undefined);
+  const extra = parseHandleExtra(h.extra);
+  const backTargetName = extra?.targetNodeName || extra?.targetNodeId;
+  const directTargetName = extra?.returnToNodeName || extra?.returnToNodeId;
+  const degradeOrigName = extra?.originalReturnToNodeName || extra?.originalReturnToNodeId;
   return (
     <li key={key} className="relative pl-5">
       <span
@@ -73,6 +104,28 @@ function recordItem(
         <time className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
           {h.handleTime.slice(0, 19)}
         </time>
+      )}
+      {h.handleType?.toLowerCase() === "back" && backTargetName && (
+        <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+          <span>退回至「{backTargetName}」</span>
+          {extra?.returnStrategy === "direct_return" && (
+            <span className="rounded bg-info/12 px-1.5 py-0.5 text-info">直返模式</span>
+          )}
+          {extra?.backParallelPolicy === "current_branch_only" && (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">仅当前分支</span>
+          )}
+        </div>
+      )}
+      {extra?.directReturned && directTargetName && (
+        <div className="mt-1 inline-flex items-center rounded border border-info/25 bg-info/10 px-1.5 py-0.5 text-[11px] text-info">
+          直返至「{directTargetName}」
+        </div>
+      )}
+      {extra?.directReturnDegraded && (
+        <p className="mt-1 rounded border border-warning/30 bg-warning/10 px-2 py-1 text-[11px] leading-snug text-warning">
+          {degradeOrigName ? `原定直返「${degradeOrigName}」已降级重走：` : "直返已降级重走："}
+          {extra.degradeReason || "分支条件变更，已转为按原流程重走"}
+        </p>
       )}
       {h.remark && (
         <p className="mt-1 break-words text-xs leading-relaxed text-muted-foreground">
