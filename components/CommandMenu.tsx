@@ -17,6 +17,7 @@ import { Kbd } from "@/components/ui/kbd";
 import { useMenuTree } from "@/hooks/useMenuTree";
 import { useUserDisplay } from "@/hooks/useUserDisplay";
 import { flattenMenuLeaves } from "@/lib/nav-match";
+import { cn } from "@/lib/utils";
 import { MENU_TYPE, type MenuType } from "@/types";
 
 // 本组件只在外壳的 useMounted 门控之后渲染，这里读 navigator 不会有水合差异。
@@ -58,7 +59,7 @@ function MenuGroup({
 
 // 全局搜索：Ctrl/Cmd+K 或顶栏按钮打开，搜索当前用户有权限的页面（菜单树已由后端过滤）。
 // 后台菜单只对管理员挂载，避免普通用户多发请求。
-export function CommandMenu() {
+export function CommandMenu({ className }: { className?: string } = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useUserDisplay();
@@ -94,7 +95,10 @@ export function CommandMenu() {
         variant="outline"
         size="sm"
         onClick={() => setOpen(true)}
-        className="hidden w-44 justify-start gap-2 font-normal text-muted-foreground lg:inline-flex"
+        className={cn(
+          "hidden w-44 justify-start gap-2 font-normal text-muted-foreground lg:inline-flex",
+          className,
+        )}
       >
         <Search className="h-4 w-4" />
         <span className="flex-1 text-left">搜索页面</span>

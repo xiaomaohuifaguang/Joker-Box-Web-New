@@ -2,7 +2,7 @@
 
 import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import Link from "next/link";
-import { Home, LayoutDashboard, LogOut, Settings } from "lucide-react";
+import { ChevronRight, Home, LayoutDashboard, LogOut, Settings } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,7 +11,16 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useUserDisplay } from "@/hooks/useUserDisplay";
 import { LogoutConfirmDialog } from "./LogoutConfirmDialog";
+import {
+  USER_ACTION_CHEVRON_CLASS,
+  USER_ACTION_TILE_CLASS,
+  USER_DIVIDER_CLASS,
+  USER_LOGOUT_TILE_CLASS,
+} from "./menuStyles";
 import { UserIdentity } from "./UserIdentity";
+
+const actionItemClass =
+  "group/act flex items-center gap-2.5 rounded-lg px-2 py-2 text-[13px] font-medium text-foreground transition-colors focus:bg-foreground/[0.06] dark:focus:bg-foreground/[0.09]";
 
 // 用户菜单下拉：前台顶栏、前台侧栏、后台侧栏共用。
 // context=front 显示「后台管理」（仅管理员），context=console 显示「返回前台」。
@@ -47,8 +56,10 @@ export function UserMenuDropdown({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           side={side}
+          sideOffset={10}
           align={align}
-          className="w-72 p-0"
+          data-slot="user-menu-panel"
+          className="w-[340px] max-w-[calc(100vw-1rem)] rounded-[calc(var(--radius)*2)] border-border/70 bg-surface/92 p-1.5 shadow-2xl backdrop-blur-xl"
           onPointerDownCapture={() => {
             downInsideRef.current = true;
           }}
@@ -57,37 +68,49 @@ export function UserMenuDropdown({
           }}
         >
           <UserIdentity />
-          <div className="border-t p-1">
+          <div className="mt-1.5 flex flex-col gap-0.5 p-0.5">
             {context === "console" ? (
-              <DropdownMenuItem asChild>
+              <DropdownMenuItem asChild className={actionItemClass}>
                 <Link href="/">
-                  <Home className="h-4 w-4" />
-                  返回前台
+                  <span className={USER_ACTION_TILE_CLASS}>
+                    <Home className="size-4" />
+                  </span>
+                  <span className="flex-1">返回前台</span>
+                  <ChevronRight className={USER_ACTION_CHEVRON_CLASS} />
                 </Link>
               </DropdownMenuItem>
             ) : user?.admin ? (
-              <DropdownMenuItem asChild>
+              <DropdownMenuItem asChild className={actionItemClass}>
                 <Link href="/console">
-                  <LayoutDashboard className="h-4 w-4" />
-                  后台管理
+                  <span className={USER_ACTION_TILE_CLASS}>
+                    <LayoutDashboard className="size-4" />
+                  </span>
+                  <span className="flex-1">后台管理</span>
+                  <ChevronRight className={USER_ACTION_CHEVRON_CLASS} />
                 </Link>
               </DropdownMenuItem>
             ) : null}
-            <DropdownMenuItem asChild>
+            <DropdownMenuItem asChild className={actionItemClass}>
               <Link href="/settings">
-                <Settings className="h-4 w-4" />
-                个人设置
+                <span className={USER_ACTION_TILE_CLASS}>
+                  <Settings className="size-4" />
+                </span>
+                <span className="flex-1">个人设置</span>
+                <ChevronRight className={USER_ACTION_CHEVRON_CLASS} />
               </Link>
             </DropdownMenuItem>
+            <div className={USER_DIVIDER_CLASS} aria-hidden="true" />
             <DropdownMenuItem
               onSelect={(e) => {
                 e.preventDefault(); // 保持下拉打开，避免 AlertDialog 焦点冲突
                 setConfirmLogout(true);
               }}
-              className="text-destructive focus:text-destructive"
+              className="group/logout flex items-center gap-2.5 rounded-lg px-2 py-2 text-[13px] font-medium text-destructive transition-colors focus:bg-destructive/10 focus:text-destructive"
             >
-              <LogOut className="h-4 w-4 text-destructive" />
-              退出登录
+              <span className={USER_LOGOUT_TILE_CLASS}>
+                <LogOut className="size-4 text-destructive" />
+              </span>
+              <span className="flex-1">退出登录</span>
             </DropdownMenuItem>
           </div>
         </DropdownMenuContent>

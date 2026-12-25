@@ -73,9 +73,8 @@ export function AppSidebar({
   };
 
   return (
-    <Sidebar collapsible="icon">
-      {/* 高度与主区顶栏（h-14）对齐，分隔线连成一条 */}
-      <SidebarHeader className="h-14 justify-center border-b py-0">
+    <Sidebar variant="floating" collapsible="icon">
+      <SidebarHeader className="px-3 pt-3.5 pb-2 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-3">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild className="h-10 text-foreground hover:bg-transparent">
@@ -94,7 +93,7 @@ export function AppSidebar({
       </SidebarHeader>
 
       <SidebarContent>
-        <SidebarGroup>
+        <SidebarGroup className="px-2.5 py-2">
           <SidebarGroupContent>
             <SidebarMenu>
               {pinHome && (
@@ -103,6 +102,12 @@ export function AppSidebar({
                     <Link href="/" onClick={closeMobile}>
                       <MenuIcon name="Home" />
                       <span>首页</span>
+                      {pathname === "/" && (
+                        <span
+                          className="ml-auto size-1.5 shrink-0 rounded-full bg-brand group-data-[collapsible=icon]:hidden"
+                          aria-hidden="true"
+                        />
+                      )}
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
@@ -131,13 +136,19 @@ export function AppSidebar({
                           >
                             <MenuIcon name={item.icon ?? ""} />
                             <span>{item.name}</span>
+                            {active && (
+                              <span
+                                className="ml-auto size-1.5 shrink-0 rounded-full bg-brand group-data-[collapsible=icon]:hidden"
+                                aria-hidden="true"
+                              />
+                            )}
                           </Link>
                         </SidebarMenuButton>
                       </SidebarMenuItem>
                     );
                   }
 
-                  // 折叠态：点开向右浮层，子项自动关闭并跳转
+                  // 折叠态：点开向右毛玻璃浮层，子项自动关闭并跳转
                   if (state === "collapsed" && !isMobile) {
                     return (
                       <SidebarMenuItem key={item.path}>
@@ -149,23 +160,44 @@ export function AppSidebar({
                               <ChevronRight className="ml-auto group-data-[collapsible=icon]:hidden" />
                             </SidebarMenuButton>
                           </DropdownMenuTrigger>
-                          <DropdownMenuContent side="right" align="start" sideOffset={8} className="w-52">
-                            <DropdownMenuLabel>{item.name}</DropdownMenuLabel>
+                          <DropdownMenuContent
+                            side="right"
+                            align="start"
+                            sideOffset={8}
+                            className="w-52 rounded-xl border-border/70 bg-surface/92 p-1.5 shadow-xl backdrop-blur-xl"
+                          >
+                            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+                              {item.name}
+                            </DropdownMenuLabel>
                             <DropdownMenuSeparator />
-                            {item.children.map((child) => (
-                              <DropdownMenuItem
-                                asChild
-                                key={child.path}
-                                className={cn(
-                                  menuContains(child, activePath) &&
-                                    "bg-brand/12 font-medium focus:bg-brand/18",
-                                )}
-                              >
-                                <Link href={child.path} onClick={(e) => navTo(e, child.path)}>
-                                  {child.name}
-                                </Link>
-                              </DropdownMenuItem>
-                            ))}
+                            {item.children.map((child) => {
+                              const childActive = menuContains(child, activePath);
+                              return (
+                                <DropdownMenuItem
+                                  asChild
+                                  key={child.path}
+                                  className={cn(
+                                    "rounded-lg",
+                                    childActive &&
+                                      "bg-foreground/[0.06] font-medium text-foreground focus:bg-foreground/[0.08]",
+                                  )}
+                                >
+                                  <Link
+                                    href={child.path}
+                                    onClick={(e) => navTo(e, child.path)}
+                                    className="flex items-center gap-2"
+                                  >
+                                    <span className="truncate">{child.name}</span>
+                                    {childActive && (
+                                      <span
+                                        className="ml-auto size-1.5 shrink-0 rounded-full bg-brand"
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                  </Link>
+                                </DropdownMenuItem>
+                              );
+                            })}
                           </DropdownMenuContent>
                         </DropdownMenu>
                       </SidebarMenuItem>
@@ -192,24 +224,30 @@ export function AppSidebar({
                         </CollapsibleTrigger>
                         <CollapsibleContent>
                           <SidebarMenuSub>
-                            {item.children.map((child) => (
-                              <SidebarMenuSubItem key={child.path}>
-                                <SidebarMenuSubButton
-                                  asChild
-                                  isActive={menuContains(child, activePath)}
-                                >
-                                  <Link
-                                    href={child.path}
-                                    onClick={(e) => {
-                                      navTo(e, child.path);
-                                      closeMobile();
-                                    }}
-                                  >
-                                    <span>{child.name}</span>
-                                  </Link>
-                                </SidebarMenuSubButton>
-                              </SidebarMenuSubItem>
-                            ))}
+                            {item.children.map((child) => {
+                              const childActive = menuContains(child, activePath);
+                              return (
+                                <SidebarMenuSubItem key={child.path}>
+                                  <SidebarMenuSubButton asChild isActive={childActive}>
+                                    <Link
+                                      href={child.path}
+                                      onClick={(e) => {
+                                        navTo(e, child.path);
+                                        closeMobile();
+                                      }}
+                                    >
+                                      {childActive && (
+                                        <span
+                                          className="absolute top-1/2 left-3.5 size-1.5 -translate-y-1/2 rounded-full bg-brand"
+                                          aria-hidden="true"
+                                        />
+                                      )}
+                                      <span>{child.name}</span>
+                                    </Link>
+                                  </SidebarMenuSubButton>
+                                </SidebarMenuSubItem>
+                              );
+                            })}
                           </SidebarMenuSub>
                         </CollapsibleContent>
                       </SidebarMenuItem>
@@ -222,7 +260,7 @@ export function AppSidebar({
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t">{footer}</SidebarFooter>
+      <SidebarFooter className="p-2.5 group-data-[collapsible=icon]:px-1.5">{footer}</SidebarFooter>
     </Sidebar>
   );
 }

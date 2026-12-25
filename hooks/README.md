@@ -20,3 +20,4 @@
 
 ## 其它
 - `use-mobile.ts`(`useIsMobile`)：断点检测，Console sidebar 移动端自动 `Sheet` 抽屉用。
+- `useSlidingIndicator.ts`：顶栏浮岛导航滑块定位（DOM 直写 + ResizeObserver，支持异步菜单重算）。
