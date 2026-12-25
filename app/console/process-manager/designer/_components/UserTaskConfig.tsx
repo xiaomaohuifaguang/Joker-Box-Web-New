@@ -14,6 +14,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   CandidateDeptsSelect,
   CandidateRolesSelect,
   CandidateUsersSelect,
@@ -145,7 +151,12 @@ function analyzeValidBackTargets(
   nodes: ProcessFlowNode[],
   edges: Edge[],
   backParallelPolicy: string,
-): { options: ProcessFlowNode[]; emptyReason: string | null } {
+): {
+  options: ProcessFlowNode[];
+  emptyReason: string | null;
+  hasBaseTargets: boolean;
+  disableReason: string | null;
+} {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const outEdgesByNode = new Map<string, Edge[]>();
   const inEdgesByNode = new Map<string, Edge[]>();
@@ -195,6 +206,8 @@ function analyzeValidBackTargets(
   if (!connectedFromStart) {
     return {
       options: [],
+      hasBaseTargets: false,
+      disableReason: "请先从「开始」节点连线至当前节点后再开启驳回",
       emptyReason: "当前节点尚未从「开始」节点连通，请先连线形成上游路径，否则发布校验将不通过。",
     };
   }
@@ -249,11 +262,15 @@ function analyzeValidBackTargets(
       ? validBeforeParallelPolicy.filter((t) => scopeOf(t.id) === myScope)
       : validBeforeParallelPolicy;
 
-  if (options.length > 0) return { options, emptyReason: null };
+  if (options.length > 0) {
+    return { options, emptyReason: null, hasBaseTargets: true, disableReason: null };
+  }
 
   if (validBeforeParallelPolicy.length > 0) {
     return {
       options: [],
+      hasBaseTargets: true,
+      disableReason: null,
       emptyReason:
         "当前节点在并行分支内且设为「仅退回当前同一分支」，同分支内无可退回前置节点；请改用「撤销全部分支统一收敛」或取消勾选驳回。",
     };
@@ -261,11 +278,15 @@ function analyzeValidBackTargets(
   if (hitIrreversibleBarrier) {
     return {
       options: [],
+      hasBaseTargets: false,
+      disableReason: "上游用户任务已被不可逆节点截断，不可开启驳回",
       emptyReason: "上游用户任务已被不可逆节点截断，当前无合法可退回前置节点，直接发布将校验不通过。",
     };
   }
   return {
     options: [],
+    hasBaseTargets: false,
+    disableReason: "当前节点上游无可驳回的用户任务节点",
     emptyReason: "当前节点上游无合法可退回的用户任务节点，直接发布将校验不通过。",
   };
 }
@@ -324,10 +345,13 @@ export function UserTaskConfig({
   // 自审批自动通过：String "1" 开 / "0" 关（默认关）。处理人为申请人时自动通过。
   const autoApproveIfSelf = d.autoApproveIfSelf === "1";
 
-  // 驳回节点候选（backNodeId 与 backCandidateNodeIds 同源）：未开启驳回时直接跳过拓扑计算。
-  const { options: backNodeOptions, emptyReason: backEmptyReason } = backEnabled
-    ? analyzeValidBackTargets(node.id, nodes, edges, backParallelPolicy)
-    : { options: [], emptyReason: null };
+  // 驳回节点候选（backNodeId 与 backCandidateNodeIds 同源）及驳回按钮可用性判定。
+  const {
+    options: backNodeOptions,
+    emptyReason: backEmptyReason,
+    hasBaseTargets: hasBaseBackTargets,
+    disableReason: backDisableReason,
+  } = analyzeValidBackTargets(node.id, nodes, edges, backParallelPolicy);
 
   // 回显候选用户名：按已存 candidateUsers ids 拉展示名并入 __names（若无）。
   // 依赖 node.id + candidateUsers：切换到另一个 userTask 节点时必须重跑（否则两节点 candidateUsers 相同
@@ -588,64 +612,84 @@ export function UserTaskConfig({
         </div>
       )}
 
-      {/* 操作按钮：固定枚举多选，逗号串入 node.data.actionButtons。 */}
+      {/* 操作按钮：固定枚举多选，逗号串入 node.data.actionButtons。无基础合法前置时禁新勾选「驳回」，已勾选允许取消（取消后即恢复禁用）。 */}
       <div
         data-validation-field="actionButtons"
         className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "actionButtons"))}
       >
         <Label className="text-xs">操作按钮</Label>
-        <div className="flex flex-wrap gap-1.5">
-          {ACTION_BUTTONS.map((b) => {
-            const on = actionButtons.includes(b.value);
-            return (
-              <button
-                key={b.value}
-                type="button"
-                disabled={readOnly}
-                onClick={() => {
-                  const next = on
-                    ? actionButtons.filter((x) => x !== b.value)
-                    : [...actionButtons, b.value];
-                  const patch: Partial<ProcessNodeData> = { actionButtons: next.join(",") };
-                  if (b.value === "back" && on) {
-                    // 取消勾选「驳回」时仅清 7 项发起驳回侧字段，保留目标侧 backTargetAllowed / backMultiInstancePolicy。
-                    patch.backType = undefined;
-                    patch.backNodeId = undefined;
-                    patch.backCandidateNodeIds = undefined;
-                    patch.backAssigneePolicy = undefined;
-                    patch.backReturnStrategy = undefined;
-                    patch.backGatewayGuard = undefined;
-                    patch.backParallelPolicy = undefined;
-                  } else if (b.value === "back" && !on) {
-                    // 勾选「驳回」时显式写入默认值，保证所见即所存。
-                    patch.backType = "prev";
-                    patch.backAssigneePolicy = "auto";
-                    patch.backReturnStrategy = "normal";
-                    patch.backParallelPolicy = "collapse_all";
-                  }
-                  onChange(patch);
-                }}
-                className={cn(
-                  "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors",
-                  on
-                    ? "border-primary bg-primary/10 text-primary"
-                    : "bg-background text-muted-foreground hover:bg-accent",
-                  readOnly && "cursor-not-allowed opacity-60",
-                )}
-              >
-                <span
+        <TooltipProvider>
+          <div className="flex flex-wrap gap-1.5">
+            {ACTION_BUTTONS.map((b) => {
+              const on = actionButtons.includes(b.value);
+              const backBlocked = b.value === "back" && !on && !hasBaseBackTargets;
+              const chipDisabled = readOnly || backBlocked;
+              const chip = (
+                <button
+                  key={b.value}
+                  type="button"
+                  disabled={chipDisabled}
+                  onClick={() => {
+                    const next = on
+                      ? actionButtons.filter((x) => x !== b.value)
+                      : [...actionButtons, b.value];
+                    const patch: Partial<ProcessNodeData> = { actionButtons: next.join(",") };
+                    if (b.value === "back" && on) {
+                      // 取消勾选「驳回」时仅清 7 项发起驳回侧字段，保留目标侧 backTargetAllowed / backMultiInstancePolicy。
+                      patch.backType = undefined;
+                      patch.backNodeId = undefined;
+                      patch.backCandidateNodeIds = undefined;
+                      patch.backAssigneePolicy = undefined;
+                      patch.backReturnStrategy = undefined;
+                      patch.backGatewayGuard = undefined;
+                      patch.backParallelPolicy = undefined;
+                    } else if (b.value === "back" && !on) {
+                      // 勾选「驳回」时显式写入默认值，保证所见即所存。
+                      patch.backType = "prev";
+                      patch.backAssigneePolicy = "auto";
+                      patch.backReturnStrategy = "normal";
+                      patch.backParallelPolicy = "collapse_all";
+                    }
+                    onChange(patch);
+                  }}
                   className={cn(
-                    "flex h-3.5 w-3.5 items-center justify-center rounded-full border",
-                    on && "border-primary bg-primary text-primary-foreground",
+                    "flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs transition-colors",
+                    on
+                      ? "border-primary bg-primary/10 text-primary"
+                      : "bg-background text-muted-foreground hover:bg-accent",
+                    chipDisabled && "cursor-not-allowed opacity-50 hover:bg-background",
                   )}
                 >
-                  {on && <Check className="h-2.5 w-2.5" />}
-                </span>
-                {b.label}
-              </button>
-            );
-          })}
-        </div>
+                  <span
+                    className={cn(
+                      "flex h-3.5 w-3.5 items-center justify-center rounded-full border",
+                      on && "border-primary bg-primary text-primary-foreground",
+                    )}
+                  >
+                    {on && <Check className="h-2.5 w-2.5" />}
+                  </span>
+                  {b.label}
+                </button>
+              );
+
+              if (backBlocked && !readOnly && backDisableReason) {
+                return (
+                  <Tooltip key={b.value}>
+                    <TooltipTrigger asChild>
+                      <span tabIndex={0} className="inline-flex cursor-not-allowed">
+                        {chip}
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" className="max-w-xs">
+                      {backDisableReason}
+                    </TooltipContent>
+                  </Tooltip>
+                );
+              }
+              return chip;
+            })}
+          </div>
+        </TooltipProvider>
       </div>
 
       {/* 驳回配置：勾选「驳回」后显示。 */}
