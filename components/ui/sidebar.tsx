@@ -139,7 +139,7 @@ function SidebarProvider({
             } as React.CSSProperties
           }
           className={cn(
-            "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar",
+            "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar has-data-[variant=floating]:bg-[color-mix(in_oklab,var(--foreground)_4%,var(--background))] dark:has-data-[variant=floating]:bg-[color-mix(in_oklab,var(--background)_75%,black)]",
             className
           )}
           {...props}
@@ -218,25 +218,32 @@ function Sidebar({
       <div
         data-slot="sidebar-gap"
         className={cn(
-          "relative w-(--sidebar-width) bg-transparent transition-[width] duration-200 ease-linear",
+          "relative bg-transparent transition-[width] duration-200 ease-linear",
           "group-data-[collapsible=offcanvas]:w-0",
           "group-data-[side=right]:rotate-180",
-          variant === "floating" || variant === "inset"
-            ? "group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+          variant === "floating"
+            ? "w-[calc(var(--sidebar-width)+(--spacing(3)))] group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3)))]"
+            : variant === "inset"
+              ? "w-(--sidebar-width) group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+              : "w-(--sidebar-width) group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
         )}
       />
       <div
         data-slot="sidebar-container"
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear md:flex",
+          "fixed inset-y-0 z-10 hidden h-svh transition-[left,right,width] duration-200 ease-linear md:flex",
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
           // Adjust the padding for floating and inset variants.
-          variant === "floating" || variant === "inset"
-            ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-            : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+          variant === "floating"
+            ? cn(
+                "w-[calc(var(--sidebar-width)+(--spacing(3)))] py-3 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3)))]",
+                side === "left" ? "pl-3 pr-0" : "pr-3 pl-0",
+              )
+            : variant === "inset"
+              ? "w-(--sidebar-width) p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+              : "w-(--sidebar-width) group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className
         )}
         {...props}
@@ -244,7 +251,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:border group-data-[variant=floating]:border-sidebar-border group-data-[variant=floating]:shadow-sm"
+          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-[calc(var(--radius)*1.8)] group-data-[variant=floating]:border group-data-[variant=floating]:border-border/70 group-data-[variant=floating]:bg-surface group-data-[variant=floating]:shadow-[inset_0_1px_0_rgb(255_255_255/0.6),var(--elevation-xl)] dark:group-data-[variant=floating]:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),var(--elevation-xl)]"
         >
           {children}
         </div>
@@ -311,6 +318,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       className={cn(
         "relative flex w-full flex-1 flex-col bg-background",
         "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
+        "md:peer-data-[variant=floating]:m-3 md:peer-data-[variant=floating]:rounded-[calc(var(--radius)*1.8)] md:peer-data-[variant=floating]:border md:peer-data-[variant=floating]:border-border/70 md:peer-data-[variant=floating]:shadow-xs",
         className
       )}
       {...props}
@@ -474,16 +482,29 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm text-muted-foreground ring-sidebar-ring outline-hidden transition-[width,height,padding,color,background-color] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-[11px]! group-data-[collapsible=icon]:[&>span:not([aria-hidden]):not([data-slot=avatar])]:hidden hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-brand/15 data-[active=true]:font-medium data-[active=true]:text-foreground data-[active=true]:shadow-[inset_3px_0_0_var(--brand)] data-[active=true]:hover:bg-brand/20 data-[active=true]:[&>svg]:text-brand data-[group-active=true]:font-medium data-[group-active=true]:text-foreground data-[group-active=true]:[&>svg:first-child]:text-brand data-[state=open]:hover:bg-sidebar-accent data-[state=open]:hover:text-sidebar-accent-foreground [&>span:last-child]:truncate [&>svg]:size-[18px] [&>svg]:shrink-0",
+  [
+    // 基础布局与排版
+    "peer/menu-button flex w-full items-center gap-2.5 overflow-hidden rounded-lg px-3 py-2 text-left text-[13px] text-muted-foreground ring-sidebar-ring outline-hidden transition-[width,height,padding,color,background-color,box-shadow] duration-150",
+    "group-has-data-[sidebar=menu-action]/menu-item:pr-8 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50",
+    // 折叠图标态
+    "group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-2.5! group-data-[collapsible=icon]:[&>span:not([aria-hidden]):not([data-slot=avatar])]:hidden",
+    // 悬停、聚焦、按压
+    "hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 active:bg-foreground/[0.08] active:text-foreground data-[state=open]:hover:bg-foreground/[0.05] data-[state=open]:hover:text-foreground",
+    // 选中态（反白实心胶囊）与分组激活态
+    "data-[active=true]:bg-foreground data-[active=true]:font-medium data-[active=true]:text-background data-[active=true]:shadow-[0_8px_20px_-8px_color-mix(in_oklab,var(--foreground)_60%,transparent)] data-[active=true]:hover:bg-foreground/92 data-[active=true]:hover:text-background data-[active=true]:[&>svg]:text-background",
+    "data-[group-active=true]:font-medium data-[group-active=true]:text-foreground",
+    // 标签截断与图标尺寸
+    "[&>span:last-child]:truncate [&>svg]:size-[17px] [&>svg]:shrink-0",
+  ].join(" "),
   {
     variants: {
       variant: {
-        default: "hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+        default: "",
         outline:
           "bg-background shadow-[0_0_0_1px_var(--sidebar-border)] hover:bg-sidebar-accent hover:text-sidebar-accent-foreground hover:shadow-[0_0_0_1px_var(--sidebar-accent)]",
       },
       size: {
-        default: "h-10 text-sm",
+        default: "h-9 text-[13px]",
         sm: "h-8 text-xs",
         lg: "h-12 text-sm group-data-[collapsible=icon]:p-0!",
       },
@@ -615,12 +636,12 @@ function SidebarMenuSkeleton({
     <div
       data-slot="sidebar-menu-skeleton"
       data-sidebar="menu-skeleton"
-      className={cn("flex h-8 items-center gap-2 rounded-md px-2", className)}
+      className={cn("flex h-9 items-center gap-2.5 rounded-lg px-3", className)}
       {...props}
     >
       {showIcon && (
         <Skeleton
-          className="size-4 rounded-md"
+          className="size-[18px] rounded-md"
           data-sidebar="menu-skeleton-icon"
         />
       )}
@@ -643,7 +664,7 @@ function SidebarMenuSub({ className, ...props }: React.ComponentProps<"ul">) {
       data-slot="sidebar-menu-sub"
       data-sidebar="menu-sub"
       className={cn(
-        "my-1 mr-1 ml-[19px] flex min-w-0 flex-col gap-1 border-l border-sidebar-border pl-3",
+        "mx-1 mt-1 mb-1.5 flex min-w-0 flex-col gap-0.5 rounded-lg bg-foreground/[0.04] p-1 animate-in fade-in-0 slide-in-from-top-1 duration-150 dark:bg-black/28",
         "group-data-[collapsible=icon]:hidden",
         className
       )}
@@ -686,10 +707,10 @@ function SidebarMenuSubButton({
       data-size={size}
       data-active={isActive}
       className={cn(
-        "flex h-9 min-w-0 items-center gap-2 overflow-hidden rounded-md px-2.5 text-muted-foreground ring-sidebar-ring outline-hidden transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
-        "data-[active=true]:bg-brand/15 data-[active=true]:font-medium data-[active=true]:text-foreground data-[active=true]:hover:bg-brand/20",
+        "relative flex h-8 min-w-0 items-center gap-2 overflow-hidden rounded-[calc(var(--radius)*0.75)] pr-2.5 pl-8 text-muted-foreground ring-sidebar-ring outline-hidden transition-[background-color,color,box-shadow] duration-150 hover:text-foreground focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground",
+        "data-[active=true]:bg-surface data-[active=true]:font-medium data-[active=true]:text-foreground data-[active=true]:shadow-sm data-[active=true]:ring-1 data-[active=true]:ring-border/60 dark:data-[active=true]:bg-[color-mix(in_oklab,var(--surface)_90%,white)] dark:data-[active=true]:ring-white/15 dark:data-[active=true]:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_2px_6px_rgb(0_0_0/0.35)]",
         size === "sm" && "text-xs",
-        size === "md" && "text-sm",
+        size === "md" && "text-[13px]",
         "group-data-[collapsible=icon]:hidden",
         className
       )}
