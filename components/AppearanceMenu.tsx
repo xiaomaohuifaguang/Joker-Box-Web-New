@@ -32,8 +32,12 @@ export function AppearanceMenu({
         </TooltipTrigger>
         <TooltipContent>外观设置</TooltipContent>
       </Tooltip>
-      <PopoverContent align="end" className="w-72">
-        <AppearancePanel showLayout={showLayout} />
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="w-[324px] overflow-hidden rounded-2xl border-border/80 bg-surface p-0 shadow-lg"
+      >
+        <AppearancePanel showLayout={showLayout} framed={false} />
       </PopoverContent>
     </Popover>
   );

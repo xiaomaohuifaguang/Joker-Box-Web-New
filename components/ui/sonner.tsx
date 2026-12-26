@@ -1,54 +1,76 @@
-"use client"
+"use client";
 
+import type { CSSProperties } from "react";
 import {
   CircleCheckIcon,
   InfoIcon,
   Loader2Icon,
   OctagonXIcon,
   TriangleAlertIcon,
-} from "lucide-react"
-import { useTheme } from "@/hooks/useTheme"
-import { Toaster as Sonner, type ToasterProps } from "sonner"
+} from "lucide-react";
+import { Toaster as Sonner, type ToasterProps } from "sonner";
+import { useTheme } from "@/hooks/useTheme";
 
+// Toast 通知（方案 B · 轻盈浮岛）：毛玻璃卡片 + 28px 柔和语义徽标 + 清晰正文。
+// 用项目自有 useTheme().scheme，不依赖 next-themes。
 const Toaster = ({ ...props }: ToasterProps) => {
-  // 用项目自有的主题系统（scheme 跟随 <html>.dark），而非 next-themes（未挂 Provider）。
-  const { scheme } = useTheme()
+  const { scheme } = useTheme();
 
   return (
     <Sonner
       theme={scheme}
-      richColors
       className="toaster group"
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-success/30 bg-success/10 text-success">
+            <CircleCheckIcon className="!m-0 size-4" />
+          </span>
+        ),
+        info: (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-info/30 bg-info/10 text-info">
+            <InfoIcon className="!m-0 size-4" />
+          </span>
+        ),
+        warning: (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-warning/35 bg-warning/10 text-warning">
+            <TriangleAlertIcon className="!m-0 size-4" />
+          </span>
+        ),
+        error: (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-error/30 bg-error/10 text-error">
+            <OctagonXIcon className="!m-0 size-4" />
+          </span>
+        ),
+        loading: (
+          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-brand/30 bg-brand/10 text-brand">
+            <Loader2Icon className="!m-0 size-4 motion-safe:animate-spin" />
+          </span>
+        ),
+      }}
+      toastOptions={{
+        classNames: {
+          toast:
+            "!items-center !gap-3 !rounded-xl !px-3.5 !py-2.5 !shadow-md backdrop-blur-md",
+          icon: "!m-0 !size-7 shrink-0 !items-center !justify-center [&>svg]:!m-0",
+          title: "!text-xs !font-semibold !text-foreground",
+          description: "!text-[11px] !text-muted-foreground",
+          success: "!border-success/35",
+          info: "!border-info/35",
+          warning: "!border-warning/35",
+          error: "!border-error/35",
+        },
       }}
       style={
         {
-          "--normal-bg": "var(--surface)",
+          "--normal-bg": "color-mix(in oklab, var(--surface) 95%, transparent)",
           "--normal-text": "var(--foreground)",
           "--normal-border": "var(--border)",
-          "--success-bg": "color-mix(in srgb, var(--success) 12%, var(--surface))",
-          "--success-text": "var(--success)",
-          "--success-border": "color-mix(in srgb, var(--success) 35%, var(--border))",
-          "--info-bg": "color-mix(in srgb, var(--info) 12%, var(--surface))",
-          "--info-text": "var(--info)",
-          "--info-border": "color-mix(in srgb, var(--info) 35%, var(--border))",
-          "--warning-bg": "color-mix(in srgb, var(--warning) 12%, var(--surface))",
-          "--warning-text": "var(--warning)",
-          "--warning-border": "color-mix(in srgb, var(--warning) 35%, var(--border))",
-          "--error-bg": "color-mix(in srgb, var(--error) 12%, var(--surface))",
-          "--error-text": "var(--error)",
-          "--error-border": "color-mix(in srgb, var(--error) 35%, var(--border))",
-          "--border-radius": "var(--radius, 0.5rem)",
-        } as React.CSSProperties
+          "--border-radius": "0.75rem",
+        } as CSSProperties
       }
       {...props}
     />
-  )
-}
+  );
+};
 
-export { Toaster }
+export { Toaster };

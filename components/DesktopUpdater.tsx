@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Download } from "lucide-react";
 import { toast } from "sonner";
-import { isTauri } from "@/lib/api/fetch";
+import type { Update } from "@tauri-apps/plugin-updater";
+import { JokerBoxMark } from "@/components/JokerBoxMark";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -13,12 +15,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { Update } from "@tauri-apps/plugin-updater";
+import { OBSIDIAN_INK_VARS } from "@/components/user-menu/obsidian";
+import { isTauri } from "@/lib/api/fetch";
+import { cn } from "@/lib/utils";
 
-// 桌面端自动更新（仅生产构建的 Tauri 环境生效；web / tauri dev 均跳过）：
+// 桌面端自动更新（方案 A · 曜石精工；仅生产构建的 Tauri 环境生效）：
 // 启动 3s 后静默拉取 Gitee releases 固定 tag「desktop」下的 latest.json，
 // 有新版弹确认框 → 下载（进度 toast）→ 验签安装 → 重启生效。
-// 检查失败（断网/仓库不可达）静默忽略，不影响使用；下次启动会再查。
 export function DesktopUpdater() {
   const [update, setUpdate] = useState<Update | null>(null);
   const installing = useRef(false);
@@ -87,16 +90,49 @@ export function DesktopUpdater() {
         if (!open && !installing.current) setUpdate(null);
       }}
     >
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>发现新版本 v{update?.version}</AlertDialogTitle>
-          <AlertDialogDescription className="whitespace-pre-wrap">
+      <AlertDialogContent
+        className={cn(
+          OBSIDIAN_INK_VARS,
+          "gap-0 overflow-hidden rounded-2xl p-0 data-[size=default]:sm:max-w-[420px]",
+        )}
+      >
+        <div
+          className="flex items-center gap-3.5 border-b border-(--ink-line) bg-(--ink) px-5 py-4 text-left text-(--ink-fg)"
+          style={{
+            backgroundImage:
+              "radial-gradient(120% 95% at 8% 0%, color-mix(in oklab, var(--brand) 16%, transparent), transparent 62%)",
+          }}
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/8">
+            <JokerBoxMark className="size-5.5" />
+          </span>
+          <AlertDialogHeader className="block min-w-0 flex-1 space-y-0.5 text-left">
+            <div className="flex items-center gap-2">
+              <AlertDialogTitle className="text-base font-semibold text-(--ink-fg)">
+                发现新版本
+              </AlertDialogTitle>
+              {update?.version && (
+                <span className="shrink-0 rounded-full border border-white/15 bg-white/10 px-2 py-0.5 font-mono text-[10px] font-medium text-(--ink-brand)">
+                  v{update.version}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-(--ink-muted)">Joker Box 桌面端更新</p>
+          </AlertDialogHeader>
+        </div>
+
+        <div className="max-h-[45vh] overflow-y-auto bg-surface px-5 py-4">
+          <AlertDialogDescription className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
             {update?.body || "包含功能更新与问题修复，建议立即更新。"}
           </AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>以后再说</AlertDialogCancel>
-          <AlertDialogAction onClick={handleUpdate}>立即更新</AlertDialogAction>
+        </div>
+
+        <AlertDialogFooter className="border-t border-border/60 bg-background/65 px-5 py-3">
+          <AlertDialogCancel size="sm">以后再说</AlertDialogCancel>
+          <AlertDialogAction size="sm" onClick={handleUpdate}>
+            <Download className="size-3.5" />
+            立即更新
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
