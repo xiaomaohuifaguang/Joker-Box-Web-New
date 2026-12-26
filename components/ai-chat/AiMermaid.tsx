@@ -55,13 +55,13 @@ export function AiMermaid({ code }: { code: string }) {
   return (
     <>
       {error && (
-        <div className="mb-2 rounded-md border border-border/60 bg-muted/40 p-3 text-xs text-muted-foreground">
+        <div className="mb-2.5 rounded-2xl border border-border/55 bg-surface/70 p-3 text-xs text-muted-foreground">
           图表渲染失败
         </div>
       )}
       <div
         ref={ref}
-        className={`ai-md-mermaid mb-2 overflow-x-auto rounded-md border border-border/60 bg-surface p-3${error ? " hidden" : ""}`}
+        className={`ai-md-mermaid mb-2.5 overflow-x-auto rounded-2xl border border-border/55 bg-surface p-3${error ? " hidden" : ""}`}
       />
     </>
   );

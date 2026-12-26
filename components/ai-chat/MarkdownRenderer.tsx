@@ -164,8 +164,8 @@ export function MarkdownRenderer({
         "prose-pre:bg-muted prose-pre:text-foreground prose-pre:border prose-pre:border-border/60",
         "prose-code:before:content-none prose-code:after:content-none",
         "prose-code:bg-muted prose-code:px-1 prose-code:py-0.5 prose-code:rounded",
-        // 段落/列表间距收紧，聊天气泡里更紧凑。
-        "prose-p:my-2 prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-headings:my-2",
+        // 段落/列表间距与行高更贴合浮岛书页流阅读感。
+        "prose-p:my-2 prose-p:leading-[1.78] prose-ul:my-2 prose-ol:my-2 prose-li:my-0.5 prose-headings:my-2",
         "prose-a:text-brand prose-a:underline",
         className,
       )}

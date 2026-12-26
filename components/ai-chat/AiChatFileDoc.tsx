@@ -34,18 +34,18 @@ export function AiChatFileDoc({ file }: { file: ChatFileInfo }) {
       type="button"
       onClick={download}
       title={`${file.filename}（点击下载）`}
-      className="flex max-w-full items-center gap-2 rounded-md border bg-background/20 px-2.5 py-1.5 text-left transition-opacity hover:opacity-80"
+      className="flex max-w-full items-center gap-2 rounded-xl border border-border/50 bg-background/85 px-2.5 py-1.5 text-left text-foreground shadow-2xs transition-opacity hover:opacity-85"
     >
       {downloading ? (
-        <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+        <Loader2 className="h-4 w-4 shrink-0 animate-spin text-brand" />
       ) : (
-        <FileText className="h-4 w-4 shrink-0" />
+        <FileText className="h-4 w-4 shrink-0 text-brand" />
       )}
       <span className="min-w-0">
-        <span className="block truncate text-xs leading-tight">
+        <span className="block truncate text-xs leading-tight font-medium">
           {file.filename}
         </span>
-        <span className="block text-[10px] leading-tight opacity-70">
+        <span className="block text-[10px] leading-tight text-muted-foreground">
           {formatSize(file.size)}
         </span>
       </span>

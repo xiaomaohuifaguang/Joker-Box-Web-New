@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Check, ChevronDown, CircleAlert, Copy, Loader2, RotateCcw, Terminal } from "lucide-react";
+import { Check, ChevronDown, CircleAlert, Copy, Loader2, RotateCcw, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { JokerBoxMark } from "@/components/JokerBoxMark";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
@@ -20,9 +21,23 @@ function isImageFile(f: ChatFileInfo): boolean {
   return ["jpg", "jpeg", "png", "gif", "webp"].includes(ext);
 }
 
-// 单条思考块（signature「进程终端」）：mono 字体 + felt 左竖线 + 弱化底。
-// 打字机效果：pending 一进来就亮卡（哪怕 reason 还空），标题实时计时「思考中 · Ns」，
-// reason 逐字往外冒 + 跟随光标；正文 content 一出现自动折叠（可手开）。
+const STARTER_PROMPTS = [
+  {
+    title: "拆解需求清单",
+    prompt: "帮我把接下来的功能拆成前端状态、接口与异常处理清单",
+  },
+  {
+    title: "审查一段代码",
+    prompt: "检查这段代码在边界条件与异步竞态下有无潜在问题",
+  },
+  {
+    title: "整理方案对比",
+    prompt: "帮我对比两个实现思路在维护成本与体验上的取舍",
+  },
+];
+
+// 单条思考块（方案 B · 柔和圆角胶囊 + 可展开书页卡片）：
+// 移除整块呼吸闪烁，思考中仅图标旋转与秒数计时，正文出现后自动折叠（可手开）。
 function ReasonBlock({
   reason,
   statusText,
@@ -56,42 +71,43 @@ function ReasonBlock({
   }, [thinking]);
 
   return (
-    <div
-      className={cn(
-        "mb-2 rounded-r-md border-l-2 border-brand-2/60 bg-muted/40 font-mono text-xs",
-        // 思考中的呼吸微光（felt 淡染，随主题）。
-        thinking && "animate-pulse",
-      )}
-    >
+    <div className="mb-3">
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-center gap-1.5 px-2.5 py-1.5 text-left text-muted-foreground"
+        className="inline-flex max-w-full items-center gap-1.5 rounded-full bg-surface px-3 py-1 text-[11px] text-muted-foreground shadow-2xs ring-1 ring-border/55 transition-colors hover:text-foreground"
       >
-        <Terminal className="h-3 w-3 shrink-0 text-brand-2" />
-        <span className="min-w-0 truncate tracking-wide">
+        {thinking ? (
+          <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand" />
+        ) : (
+          <Sparkles className="h-3 w-3 shrink-0 text-brand" />
+        )}
+        <span className="min-w-0 truncate">
           {thinking ? (statusText || "思考中") : "思考过程"}
         </span>
         {thinking && (
-          <span className="shrink-0 tabular-nums">· {elapsed}s</span>
+          <span className="shrink-0 tabular-nums text-muted-foreground/80">· {elapsed}s</span>
         )}
-        {thinking && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand-2" />}
-        <ChevronDown className={cn("ml-auto h-3 w-3 shrink-0 transition-transform", open && "rotate-180")} />
+        <ChevronDown
+          className={cn(
+            "h-3 w-3 shrink-0 transition-transform",
+            open && "rotate-180",
+          )}
+        />
       </button>
       {open && (
-        <div className="whitespace-pre-wrap px-2.5 pb-2.5 pt-0.5 leading-relaxed text-muted-foreground/90">
+        <div className="mt-2 rounded-2xl bg-surface/85 px-4 py-3 font-mono text-xs leading-relaxed whitespace-pre-wrap text-muted-foreground ring-1 ring-border/45">
           {reason}
           {thinking && reason && statusText && (
-            <div className="mt-1 text-muted-foreground/70">{statusText}</div>
+            <div className="mt-1.5 text-muted-foreground/75">{statusText}</div>
           )}
           {thinking && !reason && (
-            <span className="text-muted-foreground/60">
+            <span className="text-muted-foreground/70">
               {statusText || "正在整理思路…"}
             </span>
           )}
           {thinking && (
-            // 跟随光标：文字逐字增长时贴在末尾，营造打字机感。
-            <span className="ml-0.5 inline-block h-3 w-[2px] animate-pulse bg-brand-2 align-middle" />
+            <span className="ml-0.5 inline-block h-3 w-[2px] animate-pulse bg-brand align-middle" />
           )}
         </div>
       )}
@@ -99,7 +115,7 @@ function ReasonBlock({
   );
 }
 
-// 单条助手消息的「复制全文」钮：hover 浮现（移动端常驻，见 globals.css .ai-md-msgops）。
+// 单条助手消息的「复制全文」钮：hover 浮现（移动端常驻，见 ai-markdown.css .ai-md-msgops）。
 function CopyMsgBtn({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   async function copy() {
@@ -113,10 +129,17 @@ function CopyMsgBtn({ text }: { text: string }) {
     }
   }
   return (
-    <div className="ai-md-msgops mt-1 flex justify-end">
-      <Button variant="ghost" size="icon-xs" onClick={copy} aria-label="复制全文" title="复制全文">
+    <div className="ai-md-msgops mt-1.5 flex justify-end">
+      <button
+        type="button"
+        onClick={copy}
+        aria-label="复制全文"
+        title="复制全文"
+        className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground"
+      >
         {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
-      </Button>
+        <span>{copied ? "已复制" : "复制"}</span>
+      </button>
     </div>
   );
 }
@@ -136,14 +159,14 @@ function ErrorCard({
   showRetry?: boolean;
 }) {
   return (
-    <div className="mt-1 flex items-center gap-2 rounded-md border border-error/35 bg-error/10 px-3 py-2 text-xs text-error">
+    <div className="mt-2 flex items-center gap-2 rounded-2xl border border-error/30 bg-error/8 px-3.5 py-2.5 text-xs text-error">
       <CircleAlert className="h-4 w-4 shrink-0" />
       <span className="min-w-0 flex-1 break-words">{message}</span>
       {showRetry && (
         <Button
           variant="outline"
           size="sm"
-          className="h-7 shrink-0 gap-1 border-error/35 px-2 text-xs text-error hover:bg-error/10 hover:text-error"
+          className="h-7 shrink-0 gap-1 rounded-full border-error/35 px-2.5 text-xs text-error hover:bg-error/10 hover:text-error"
           onClick={onRetry}
           disabled={disabled}
         >
@@ -162,6 +185,7 @@ export function AiChatMessages({
   loading,
   streaming,
   onRetry,
+  onPickStarter,
   centered = false,
   sessionKey = null,
   hasOlder = false,
@@ -174,7 +198,9 @@ export function AiChatMessages({
   /** 流式/请求进行中：禁用失败卡的重试钮。 */
   streaming: boolean;
   onRetry: (failedKey: string) => void;
-  /** 独立全屏页开启：居中限宽 max-w-3xl 提升长文阅读舒适度。 */
+  /** 空态起手胶囊点击回填回调（未传时仅显示标题与副文案）。 */
+  onPickStarter?: (text: string) => void;
+  /** 独立全屏页开启：居中限宽 max-w-[740px] 提升长文阅读舒适度。 */
   centered?: boolean;
   /** 当前会话标识，用于切换会话时复位滚动与顶部触发门控。 */
   sessionKey?: string | null;
@@ -338,10 +364,33 @@ export function AiChatMessages({
 
   if (messages.length === 0) {
     return (
-      <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center">
-        <Terminal className="h-5 w-5 text-brand-2" />
-        <p className="font-display text-lg tracking-tight text-foreground">开始新的对话</p>
-        <p className="text-sm text-muted-foreground">输入问题，Enter 发送</p>
+      <div className="flex flex-1 flex-col items-center justify-center px-6 py-8 text-center">
+        <JokerBoxMark className="mb-3.5 size-10 opacity-90" />
+        <p className="font-brand text-2xl font-normal tracking-tight text-foreground">
+          想先聊聊哪件事？
+        </p>
+        <p className="mt-2 max-w-sm text-xs leading-relaxed text-muted-foreground">
+          没有多余边框的安静写作空间，切换模型与附件都收在下方输入坞。
+        </p>
+        {onPickStarter && (
+          <div
+            className={cn(
+              "mt-6 flex flex-wrap justify-center gap-2",
+              centered ? "max-w-xl" : "max-w-xs",
+            )}
+          >
+            {STARTER_PROMPTS.map((item) => (
+              <button
+                key={item.title}
+                type="button"
+                onClick={() => onPickStarter(item.prompt)}
+                className="rounded-full border border-border/60 bg-surface/80 px-3.5 py-1.5 text-xs text-foreground/85 shadow-2xs transition-colors hover:border-brand/40 hover:bg-brand/8 hover:text-foreground"
+              >
+                {item.title}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -349,14 +398,14 @@ export function AiChatMessages({
   return (
     // relative 容器：回到底部浮钮的定位祖先（不滚动），ScrollArea 仍 flex-1 内部滚动。
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1 px-4 py-3">
+      <ScrollArea className="min-h-0 flex-1 px-4 py-3 sm:px-6">
         {/* min-w-0：flex 容器/项默认 min-width:auto，会被宽代码卡(<pre> 超长行)顶破、
             把超出部分顶到 viewport(overflowX:hidden)被裁 → 显示不全。补 0 让链收缩，
             宽内容交给代码卡 <pre> 内部 overflow-x-auto 滚动。 */}
         <div
           className={cn(
-            "flex min-w-0 flex-col gap-3",
-            centered && "mx-auto w-full max-w-3xl gap-5 py-3",
+            "flex min-w-0 flex-col gap-5",
+            centered && "mx-auto w-full max-w-[740px] gap-6 py-4",
           )}
         >
         {/* 顶部：更早历史消息加载态 / 兜底手动按钮 */}
@@ -369,7 +418,7 @@ export function AiChatMessages({
               disabled={loadingOlder}
               onClick={triggerLoadOlder}
               className={cn(
-                "h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground",
+                "h-7 gap-1.5 rounded-full text-xs text-muted-foreground hover:text-foreground",
                 olderError && "text-error hover:text-error",
               )}
             >
@@ -392,10 +441,10 @@ export function AiChatMessages({
         {messages.map((m, idx) => (
           <div key={m.key} className={cn("flex min-w-0", m.role === "user" ? "justify-end" : "justify-start")}>
             {m.role === "user" ? (
-              // 用户：唯一实心气泡（brand），右侧。图片附件排在文字上方（内联缩略图，点击下载原图）。
-              <div className="max-w-[85%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground">
+              // 用户消息（方案 B）：暖染纸笺气泡，低饱和无压迫感。
+              <div className="max-w-[85%] rounded-2xl border border-brand/22 bg-brand/10 px-4 py-2.5 text-sm leading-[1.7] text-foreground">
                 {m.files && m.files.length > 0 && (
-                  <div className="mb-1.5 flex flex-wrap gap-1.5">
+                  <div className="mb-2 flex flex-wrap gap-1.5">
                     {m.files.map((f) =>
                       isImageFile(f) ? (
                         <AiChatFileThumb key={f.id} file={f} />
@@ -408,12 +457,14 @@ export function AiChatMessages({
                 <div className="whitespace-pre-wrap break-words">{m.content}</div>
               </div>
             ) : (
-              // 助手：无气泡——felt 左竖线 + 裸 markdown 散文，读起来像正在书写的文档（编辑感）。
-              // group/msg：hover 浮现消息操作条（复制全文）。min-w-0：flex 项默认 min-width:auto，
-              // 内容（宽代码/mermaid）会把容器撑破导致右侧被裁——给 0 让 flex 收缩、内部靠 overflow-x 滚动。
-              <div className="group/msg relative min-w-0 max-w-full flex-1 border-l border-brand-2/40 pl-3 text-sm">
+              // 助手消息（方案 B）：全宽无竖线书页流，顶部极淡细线轻分隔轮次。
+              <div
+                className={cn(
+                  "group/msg relative min-w-0 max-w-full flex-1 text-sm",
+                  idx > 0 && "border-t border-border/40 pt-5",
+                )}
+              >
                 {(m.reason || m.pending) && (
-                  // pending 即渲染（静默期也亮卡计时）；历史/完成后只在有 reason 时显示。
                   <ReasonBlock
                     reason={m.reason}
                     statusText={m.statusText}
@@ -425,13 +476,13 @@ export function AiChatMessages({
                   <div className="relative">
                     <AiMarkdown content={m.content} plain={!!m.pending} />
                     {m.pending && (
-                      <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-current align-middle" />
+                      <span className="ml-0.5 inline-block h-4 w-[2px] animate-pulse bg-brand align-middle" />
                     )}
                   </div>
                 )}
                 {m.pending && m.content && m.statusText && (
                   <div className="mt-1.5 flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
-                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand-2" />
+                    <Loader2 className="h-3 w-3 shrink-0 animate-spin text-brand" />
                     <span className="min-w-0 break-words">{m.statusText}</span>
                   </div>
                 )}
@@ -457,7 +508,7 @@ export function AiChatMessages({
         <Button
           variant="outline"
           size="sm"
-          className="absolute bottom-3 right-3 z-10 shadow-md"
+          className="absolute bottom-3 right-3 z-10 rounded-full border-border/65 bg-surface/95 shadow-md backdrop-blur-sm"
           onClick={() => {
             stickToBottomRef.current = true;
             bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

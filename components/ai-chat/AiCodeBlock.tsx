@@ -4,7 +4,6 @@ import { useState, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 
 // Mermaid 图组件懒加载（mermaid 库很重，仅出现 mermaid 代码块时才拉取；模块级满足 static-components）。
 const AiMermaid = dynamic(() => import("./AiMermaid").then((m) => ({ default: m.AiMermaid })), {
@@ -78,16 +77,23 @@ export function AiCodeBlock({
   return (
     // max-w-full + overflow-hidden：block 容器会被 <pre> 里的超长行顶宽（min-w-0 对 block 无效），
     // 把卡片钳回父宽、长行交给内部 <pre> 的 overflow-x-auto 滚动，不向上传导撑破消息列。
-    <div className="group/code relative mb-2 w-full max-w-full overflow-hidden rounded-md border border-border/60 bg-muted">
-      {/* 顶栏：hover 浮现（移动端常驻，靠全局 CSS [data-ai-md] 下 hover:none 处理）。 */}
-      <div className="ai-md-codebar flex items-center justify-between border-b border-border/60 bg-muted/80 px-2.5 py-1">
-        <span className="font-mono text-xs text-muted-foreground">{lang || "code"}</span>
-        <Button variant="ghost" size="icon-xs" onClick={copy} aria-label="复制代码" title="复制代码">
+    <div className="group/code relative mb-2.5 w-full max-w-full overflow-hidden rounded-2xl bg-surface/90 ring-1 ring-border/55">
+      {/* 顶栏常驻：清晰展示语言名与胶囊复制钮。 */}
+      <div className="flex items-center justify-between border-b border-border/40 px-4 py-1.5">
+        <span className="text-[11px] font-medium text-muted-foreground">{lang || "code"}</span>
+        <button
+          type="button"
+          onClick={copy}
+          aria-label="复制代码"
+          title="复制代码"
+          className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground"
+        >
           {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
-        </Button>
+          <span>{copied ? "已复制" : "复制"}</span>
+        </button>
       </div>
       {/* 代码区：横向滚动。pre 样式走 [data-ai-md] 作用域（清掉顶栏带来的圆角/边框重叠）。 */}
-      <pre className="ai-md-pre overflow-x-auto p-3 text-xs">{children}</pre>
+      <pre className="ai-md-pre overflow-x-auto p-4 text-xs">{children}</pre>
     </div>
   );
 }

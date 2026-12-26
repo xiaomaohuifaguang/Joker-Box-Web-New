@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { PanelLeft, SquarePen } from "lucide-react";
-import { AiChatHeader } from "@/components/ai-chat/AiChatHeader";
 import { AiChatInput } from "@/components/ai-chat/AiChatInput";
 import { AiChatMessages } from "@/components/ai-chat/AiChatMessages";
 import { useAiChatContext } from "@/components/ai-chat/AiChatProvider";
@@ -17,13 +16,15 @@ import { readLastChatSessionId } from "@/hooks/useAiChat";
 import { cn } from "@/lib/utils";
 import { ChatSessionSidebar } from "./ChatSessionSidebar";
 
-// 独立全屏 AI 对话页主体（复用根级 AiChatProvider 会话与消息流）：
-// - 桌面端：左侧可折叠历史会话栏 + 右侧居中宽屏对话区（max-w-3xl）；
-// - 移动端：左侧会话栏收入抽屉，顶栏一键唤出。
+// 独立全屏 AI 对话页主体（方案 B · 浮岛书斋，复用根级 AiChatProvider 会话与消息流）：
+// - 桌面端：左侧可折叠独立浮岛圆角会话栏 + 右侧无硬边框书页阅读区（max-w-[740px]）；
+// - 移动端：左侧会话栏收入抽屉，顶栏一键唤出；
+// - 模型选择、刷新与流式开关全部下沉至底部浮岛作曲坞。
 export function ChatFullPage() {
   const ctx = useAiChatContext();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSessionsOpen, setMobileSessionsOpen] = useState(false);
+  const [prefill, setPrefill] = useState<{ text: string; seq: number } | null>(null);
   const restoredRef = useRef(false);
   const fromPopstateRef = useRef(false);
 
@@ -106,16 +107,17 @@ export function ChatFullPage() {
 
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden bg-background">
-      {/* 桌面端：左侧可折叠会话栏 */}
+      {/* 桌面端：左侧独立浮岛圆角会话栏（留出四周呼吸距） */}
       <aside
         aria-label="历史会话"
         className={cn(
-          "hidden h-full shrink-0 overflow-hidden transition-[width] duration-200 ease-out md:block",
-          sidebarOpen ? "w-64 border-r lg:w-72" : "w-0 border-r-0",
+          "hidden h-full shrink-0 overflow-hidden transition-[width,padding] duration-200 ease-out md:block",
+          sidebarOpen ? "w-72 p-2.5 pr-0" : "w-0 p-0",
         )}
       >
         {sidebarOpen && (
           <ChatSessionSidebar
+            floating
             sessions={chat.sessions}
             activeId={chat.sessionId}
             search={chat.sessionSearch}
@@ -137,10 +139,11 @@ export function ChatFullPage() {
         <SheetContent
           side="left"
           showCloseButton={false}
-          className="w-72 gap-0 p-0"
+          className="w-72 gap-0 border-r border-border/55 bg-surface/95 p-0 backdrop-blur-xl"
         >
           <SheetTitle className="sr-only">历史会话</SheetTitle>
           <ChatSessionSidebar
+            floating={false}
             sessions={chat.sessions}
             activeId={chat.sessionId}
             search={chat.sessionSearch}
@@ -165,8 +168,8 @@ export function ChatFullPage() {
 
       {/* 主对话工作区 */}
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3 sm:px-4">
-          <div className="flex min-w-0 items-center gap-1.5">
+        <div className="flex h-13 shrink-0 items-center justify-between gap-2 bg-gradient-to-b from-background via-background/85 to-transparent px-4">
+          <div className="flex min-w-0 items-center gap-2">
             {/* 桌面折叠钮 */}
             <Tooltip>
               <TooltipTrigger asChild>
@@ -174,7 +177,7 @@ export function ChatFullPage() {
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="hidden h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground md:inline-flex"
+                  className="hidden h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground md:inline-flex"
                   onClick={() => setSidebarOpen((o) => !o)}
                   aria-label={sidebarOpen ? "收起会话列表" : "展开会话列表"}
                 >
@@ -191,53 +194,35 @@ export function ChatFullPage() {
               type="button"
               variant="ghost"
               size="icon"
-              className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground md:hidden"
+              className="h-8 w-8 shrink-0 rounded-full text-muted-foreground hover:text-foreground md:hidden"
               onClick={() => setMobileSessionsOpen(true)}
               aria-label="打开会话列表"
             >
               <PanelLeft className="h-4 w-4" />
             </Button>
 
-            {/* 左侧栏折叠时或移动端：顶栏补一个快捷新建会话按钮 */}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className={cn(
-                    "h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground",
-                    sidebarOpen && "md:hidden",
-                  )}
-                  onClick={chat.newSession}
-                  aria-label="新建会话"
-                >
-                  <SquarePen className="h-4 w-4" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>新建会话</TooltipContent>
-            </Tooltip>
-
             <span
-              className="hidden truncate text-sm font-medium text-foreground/90 lg:inline"
+              className="truncate font-brand text-[15px] font-normal text-foreground"
               title={displayTitle}
             >
               {displayTitle}
             </span>
           </div>
 
-          <AiChatHeader
-            channels={chat.channels}
-            modelId={chat.modelId}
-            onModelChange={chat.setModelId}
-            loadingModels={chat.loadingModels}
-            onRefreshModels={chat.refreshModels}
-            stream={chat.stream}
-            onStreamChange={chat.setStream}
-            showNewSession={false}
-            showSessionsToggle={false}
-            className="min-w-0 max-w-md flex-1 justify-end border-b-0 p-0"
-          />
+          {/* 左侧栏折叠时或移动端：顶栏补一个轻量胶囊新建钮 */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className={cn(
+              "h-7 shrink-0 gap-1 rounded-full text-xs text-muted-foreground hover:bg-foreground/6 hover:text-foreground",
+              sidebarOpen && "md:hidden",
+            )}
+            onClick={chat.newSession}
+          >
+            <SquarePen className="h-3.5 w-3.5" />
+            新建
+          </Button>
         </div>
 
         <AiChatMessages
@@ -251,6 +236,9 @@ export function ChatFullPage() {
           olderError={chat.olderMessagesError}
           onLoadOlder={chat.loadOlderMessages}
           onRetry={chat.retry}
+          onPickStarter={(text) =>
+            setPrefill((prev) => ({ text, seq: (prev?.seq ?? 0) + 1 }))
+          }
         />
         <AiChatInput
           centered
@@ -258,6 +246,14 @@ export function ChatFullPage() {
           stopping={chat.stopping}
           disabled={!chat.modelId || chat.loadingMessages}
           vision={vision}
+          channels={chat.channels}
+          modelId={chat.modelId}
+          onModelChange={chat.setModelId}
+          loadingModels={chat.loadingModels}
+          onRefreshModels={chat.refreshModels}
+          stream={chat.stream}
+          onStreamChange={chat.setStream}
+          prefill={prefill}
           onSend={chat.send}
           onStop={chat.stop}
         />
