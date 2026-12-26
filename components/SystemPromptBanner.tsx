@@ -10,14 +10,15 @@ import {
   pruneReadIds,
 } from "@/lib/systemPromptRead";
 import { useUser } from "@/hooks/useUser";
+import { cn } from "@/lib/utils";
 import type { SystemPrompt } from "@/types";
 
-// 全局公告横幅：挂载时拉生效中的系统提示（白名单接口），过滤当前身份已读的后垂直堆叠展示，
-// 每条独立可关——点 X = markRead（已登录记 userId 名下、未登录记 anon）+ 从视图移除。
-// **悬浮展示**：fixed 贴在 sticky Header（h-16）下方、浮于内容之上不挤压布局，z-40 让 Header
-// （z-50）滚动时仍盖住它；外层 pointer-events-none 只让卡片本身可点。
-// 挂在 (front)/layout.tsx Header 下方；无公告时不渲染。登录后 anon 已读由 UserBootstrap 合并进账号。
-export function SystemPromptBanner() {
+// 全局公告横幅（方案 B · 轻盈浮岛）：挂载时拉生效中的系统提示（白名单接口），
+// 过滤当前身份已读的后垂直堆叠展示，每条独立可关——点 X = markRead（已登录记 userId 名下、未登录记 anon）。
+// 悬浮展示不挤压布局，z-40 让 Header（z-50）滚动时仍盖住它；外层 pointer-events-none 只让卡片本身可点。
+// - top 布局（inset=false）：fixed 贴 sticky Header（h-16）下方，right 随 --ai-panel-w 自动避让 AI 面板。
+// - side 布局（inset=true）：absolute 贴 SidebarInset 顶栏（h-14）下方，自动避让左导航与右 AI 面板。
+export function SystemPromptBanner({ inset = false }: { inset?: boolean }) {
   const { user } = useUser();
   const owner = user?.userId != null ? String(user.userId) : ANON_OWNER;
 
@@ -58,29 +59,37 @@ export function SystemPromptBanner() {
 
   return (
     <div
-      className="pointer-events-none fixed left-0 top-16 z-40 mt-2 flex justify-center transition-[right] duration-200"
-      style={{ right: "var(--ai-panel-w, 0px)" }}
+      className={cn(
+        "pointer-events-none z-40 mt-2 flex justify-center",
+        inset
+          ? "absolute inset-x-0 top-14 px-5"
+          : "fixed left-0 top-16 px-4 transition-[right] duration-200",
+      )}
+      style={inset ? undefined : { right: "var(--ai-panel-w, 0px)" }}
     >
-      <div className="flex max-h-[40vh] w-[85%] max-w-[1600px] flex-col gap-2 overflow-auto">
+      <div className="flex max-h-[40vh] w-full max-w-[1040px] flex-col gap-2 overflow-auto">
         {visible.map((p) => (
           <div
             key={p.id}
-            className="pointer-events-auto flex items-start gap-3 rounded-lg border bg-background/90 px-4 py-2.5 shadow-lg backdrop-blur"
-            style={{
-              borderColor: "color-mix(in oklab, var(--brand) 30%, transparent)",
-            }}
+            className="pointer-events-auto relative flex items-start gap-3 overflow-hidden rounded-xl border border-brand/25 bg-surface/92 px-4 py-2.5 shadow-md backdrop-blur-md dark:border-brand/30"
           >
-            <Megaphone className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
-            <p className="flex-1 text-sm break-words whitespace-pre-wrap">
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-0 left-0 w-[3px] bg-brand"
+            />
+            <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand">
+              <Megaphone className="size-3.5" />
+            </span>
+            <p className="flex-1 pt-0.5 text-sm leading-relaxed break-words whitespace-pre-wrap text-foreground/92">
               {p.prompt}
             </p>
             <button
               type="button"
               onClick={() => dismiss(p.id)}
               aria-label="关闭公告"
-              className="mt-0.5 shrink-0 rounded-sm text-muted-foreground transition-colors hover:text-foreground"
+              className="mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              <X className="h-4 w-4" />
+              <X className="size-3.5" />
             </button>
           </div>
         ))}

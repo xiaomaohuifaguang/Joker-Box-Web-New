@@ -57,7 +57,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
         style={{ "--front-chrome-h": "0.5rem" } as CSSProperties}
       >
         <FrontSidebar />
-        <SidebarInset className="flex min-w-0 flex-col overflow-hidden bg-background">
+        <SidebarInset className="relative flex min-w-0 flex-col overflow-hidden bg-background">
           <header className="flex h-14 shrink-0 items-center gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-5">
             <Tooltip>
               <TooltipTrigger asChild>
@@ -89,7 +89,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
               )}
             </div>
           </header>
-          <SystemPromptBanner />
+          <SystemPromptBanner inset />
           {isChatPage ? (
             <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
               {children}

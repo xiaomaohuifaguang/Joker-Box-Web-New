@@ -13,7 +13,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 
 ## 根布局常驻 / 全局
 - `UserBootstrap`：登录态变化时拉/清用户信息（已登录每次挂载重拉 `fetchUserInfo`，`useRef` 防 setUser 重 fetch 循环）；拿到 userId 后把匿名身份的系统提示已读合并进账号（`mergeAnonInto`，幂等）。
-- `SystemPromptBanner`：全局公告横幅（仅前台 `(front)/layout.tsx` 挂在 Header 下方）。**悬浮条**：fixed 贴 sticky Header（h-16）下方浮于内容之上（不挤压布局，z-40 让 Header z-50 滚动时盖住它，外层 pointer-events-none 只卡片可点，`right: var(--ai-panel-w, 0px)` 自动避让右侧停靠 AI 面板），限高 40vh 可滚。挂载拉 `POST /system/prompt`（白名单，无参 → 生效中公告），过滤当前身份已读后垂直堆叠、各自可关；**点 X = 已读**（`lib/systemPromptRead`：localStorage `read_system_prompts` = `{[owner]: id[]}`，owner=已登录 userId / 未登录 anon；登录时 anon 已读合并进账号——换账号会重新看到该账号未读的）；**拉取成功后 `pruneReadIds` 清掉已不在活跃列表的已读 id**（过期/被删），防 localStorage 越存越多。无公告/拉取失败不渲染。
+- `SystemPromptBanner`：全局公告横幅（仅前台 `FrontShell` 挂载；**轻盈浮岛**毛玻璃白底 + 左侧 `3px` 品牌彩条）。`top` 布局用 `fixed top-16` 避让 `--ai-panel-w`，`side` 布局传 `inset` 改为 `absolute inset-x-0 top-14` 贴合 `SidebarInset` 顶栏；外层 pointer-events-none 只卡片可点，限高 40vh 可滚。挂载拉 `POST /system/prompt`（白名单，无参 → 生效中公告），过滤当前身份已读后垂直堆叠、各自可关；**点 X = 已读**（`lib/systemPromptRead`：localStorage `read_system_prompts` = `{[owner]: id[]}`，owner=已登录 userId / 未登录 anon；登录时 anon 已读合并进账号）；**拉取成功后 `pruneReadIds` 清掉已不在活跃列表的已读 id**。无公告/拉取失败不渲染。
 - `AppearanceMenu` / `AppearancePanel`：外观入口（**曜石调色工作台**：曜石实时预览台 + 双色宝石球矩阵，悬停先预览配色/气质，含明暗快切与前台布局线框切换）。读取 `lib/theme.ts` 的 `PRESETS`（缺 `tagline`/`preview` 的自定义主题自动用 `swatch` 回退）。桌面是顶栏按钮浮层（透明无边框壳），移动端把 Panel 内联进抽屉菜单（不在 Sheet 里再开浮层）。
 - `CommandMenu`：全局搜索（**曜石指挥台**：`Ctrl/Cmd+K` + 顶栏按钮，同源曜石金属顶舱 + 左侧品牌指示轨 + 等宽路由 + 键盘 `↑↓`/`Tab`/`Enter`/`Esc`）。按管理员身份拆分挂载子组件，确保非管理员绝不拉取后台菜单，且首次打开前不发请求；管理员展示 `全部/前台/后台` 分区筛选。
 - `app-shell/`：`AppSidebar`（前台 side 模式 + 后台共用的侧栏，`FrontSidebar`/`ConsoleSidebar` 只是传参的薄封装）、`SidebarUserMenu`。
