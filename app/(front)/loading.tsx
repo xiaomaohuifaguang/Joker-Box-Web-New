@@ -1,10 +1,6 @@
-import { Loader2 } from "lucide-react";
+import { RouteLoading } from "@/components/RouteLoading";
 
-// 前台路由加载态（在 (front) 外壳内渲染，Header/Footer 保留）。
+// 前台路由加载态（在 (front) 外壳内渲染，Header/Footer 或侧栏保留）。
 export default function Loading() {
-  return (
-    <div className="flex min-h-[60vh] items-center justify-center">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
-  );
+  return <RouteLoading />;
 }

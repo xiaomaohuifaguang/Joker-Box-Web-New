@@ -9,7 +9,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 - `RequireAuth`：登录守卫，用于**非导航页**（不在菜单树、只需登录，如 `/settings`、`/dynamicForm`）。
 - `RequirePermission`：前台**导航页**守卫，当前路由在前台菜单树（后端按 token 过滤，未登录=白名单）内才放行，精确匹配；与 `RequireAdmin` 共用 `lib/nav-match` 的 `hasMenuPath`。
 - `RequireAdmin`：登录 + `admin===true` + 路由在后台菜单树（`/console/*`，菜单树是后端按 token 过滤的真实权限来源）。
-- 三者都用 `useMounted` 跳首帧避免已登录刷新闪 404。`ErrorState`/`NotFoundPage`/`ForbiddenPage` 是 404/403 内容块（403 仅测试页用）。
+- 三者都用 `useMounted` 跳首帧避免已登录刷新闪 404。系统状态页统一走曜石铭牌体系：`StatusPlaque`（墨色金属雕版头 + 温润操作面）与 `RouteLoading`（曜石细环胶囊），`ErrorState`/`ComingSoon`/`NotFoundPage`/`ForbiddenPage`（均套 `FrontShell`）及 `app`/`(front)`/`console` 的 `error.tsx`、`loading.tsx` 全员复用（403 仅测试页用）。
 
 ## 根布局常驻 / 全局
 - `UserBootstrap`：登录态变化时拉/清用户信息（已登录每次挂载重拉 `fetchUserInfo`，`useRef` 防 setUser 重 fetch 循环）；拿到 userId 后把匿名身份的系统提示已读合并进账号（`mergeAnonInto`，幂等）。
@@ -19,7 +19,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 - `app-shell/`：`AppSidebar`（前台 side 模式 + 后台共用的侧栏，`FrontSidebar`/`ConsoleSidebar` 只是传参的薄封装）、`SidebarUserMenu`。
 - `user-menu/`：用户菜单共享件。`UserMenuDropdown`（所有桌面入口，含防误触和退出确认，`context` 区分「后台管理」/「返回前台」）、`UserMobilePanel`（移动菜单）、`UserIdentity`、`LogoutConfirmDialog`。**改用户菜单只改这里。**
 - **导航匹配约定**：选中态一律用 `lib/nav-match.ts` 的 `findActiveLeaf` + `menuContains`（最长路径匹配，防前缀误亮），导航 Link 的 onClick 用 `hooks/useNavTo`（同 path 带 query 时回列表）。不要在组件里手写 `startsWith`。
-- `ComingSoon`：占位页（Server）。
+- `ComingSoon`：占位页（Server，走 `StatusPlaque` 的 `SOON` 铭牌）。
 - `Container`：内容容器 `max-w-[1600px]` + 响应式左右内边距（`px-4 sm:px-6 lg:px-8`），`className` 可覆盖（全宽页用 `w-full max-w-none`）；前台 Header/Footer 也用它，保证与内容对齐。
 - `ai-chat/`：AI 会话助手（根布局 `AiChatProvider` 持有唯一会话状态，跨前后台跳转与 `/chat` 全屏页不丢流式；未登录不挂载内部状态机，首次打开面板或进 `/chat` 才 `chat.init()` 懒加载）。**顶栏入口** `AiChatTrigger`（前后台顶栏共用，登录可见，`/chat` 下隐藏，支持 `Ctrl+.` 快捷键）；**面板宿主** `AiChatDockPanel`（桌面 `>=1024px` 默认右侧停靠挤压 + 左边缘拖拽改宽 `340~720px` 且左侧主区保底 `520px`、双击复位 `420px` + 一键切换无遮罩悬浮；`<1024px` 退化为 `Sheet` 抽屉；停靠态同步 `--ai-panel-w` 给 `SystemPromptBanner` 避让；`AiSidebarAutoCollapse` 在 `<1440px` 停靠展开时自动折叠左导航栏；顶栏「在全屏页打开」按前台菜单树 `hasMenuPath("/chat")` 策略 A 显隐）；**对话内容** `AiChatWorkspace` + `AiChatHeader` + `AiChatMessages`（支持 `centered` 居中宽屏）+ `AiChatInput`（支持 `centered`）+ `AiChatSessionList`。状态机 `hooks/useAiChat`，数据层 `lib/api/aiChat`。
   assistant 消息 Markdown 渲染（`AiMarkdown`：react-markdown+gfm 懒加载，prose 主题）；头部可切流式/非流式（localStorage `ai-chat-stream` 持久化，非流式走 `chatOnce`）。
