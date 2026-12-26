@@ -7,7 +7,7 @@
 ## 文件职责
 
 - `tokens.css` — `@custom-variant dark` + **阴影统一派生公式**（全主题唯一一份）+ **品牌图标 `--jokerbox-*` 主题派生**（从 `--brand`/`--brand-2` 与暖青铜墨 `#1A1408`/`white` 混合，不发灰且避免暗色反转；单主题可按需覆盖）+ `@theme inline` 映射（自有 token → shadcn/工具类）。
-- `base.css` — `@layer base`：token 到元素默认样式的挂接（body/h1-h4/全局 border-color）。
+- `base.css` — `@layer base`：token 到元素默认样式的挂接（body/h1-h4/全局 border-color）+ `:root` / `:root.dark` 的 `color-scheme` 声明（暗色滚动条等原生控件跟随主题）。
 - `motion.css` — 按主题差异化动效层：中性默认变量 + `.fx-enter`/`.fx-swap`/`.fx-pulse`/`.fx-card`/`.fx-chip` 语义钩子 + `prefers-reduced-motion` 兜底（默认全无附加动效，由主题文件按需开启）。
 - `themes/<id>.css` — 一套主题一个文件，`<id>` 必须等于 `lib/theme.ts` 里 `PRESETS[].id`。
 - `features/*.css` — 功能样式（tiptap/flow/ai-markdown），与主题无关，颜色一律走 token。
@@ -53,6 +53,6 @@
 
 1. `themes/<id>.css`：按上面契约写（可复制 `ocean.css` 模板改值）。
 2. `app/globals.css`：加一行 `@import "./styles/themes/<id>.css";`。
-3. `lib/theme.ts`：`Preset` 联合类型 + `PRESETS` 各加一条（swatch 用该主题 brand 的 hex）。
+3. `lib/theme.ts`：`Preset` 联合类型 + `PRESETS` 各加一条（必填 `id/name/swatch`，`tagline`/`hasMotion`/`preview` 可选，缺省时外观面板自动用 `swatch` 回退）。
 
 组件**零改动**——工具类 `bg-brand`/`rounded-md`/`shadow-md`/`duration-200` 等全部跟随 token。

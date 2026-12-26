@@ -156,7 +156,7 @@ export function MobileNavDrawer({
               <span className="flex-1 truncate text-left">外观设置</span>
               <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground transition-transform group-data-[state=open]/mobile:rotate-90" />
             </CollapsibleTrigger>
-            <CollapsibleContent className="px-3 py-2">
+            <CollapsibleContent className="px-2 py-2">
               <AppearancePanel showLayout />
             </CollapsibleContent>
           </Collapsible>

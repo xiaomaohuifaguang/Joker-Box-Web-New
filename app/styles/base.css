@@ -1,5 +1,11 @@
 /* 全局基础样式：token 到元素默认样式的挂接（主题无关，各主题只换 token 值）。 */
 @layer base {
+  :root {
+    color-scheme: light;
+  }
+  :root.dark {
+    color-scheme: dark;
+  }
   *, ::before, ::after {
     border-color: var(--border);
   }
