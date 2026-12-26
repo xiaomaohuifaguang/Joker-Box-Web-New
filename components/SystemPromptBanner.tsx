@@ -87,7 +87,7 @@ export function SystemPromptBanner({ inset = false }: { inset?: boolean }) {
               type="button"
               onClick={() => dismiss(p.id)}
               aria-label="关闭公告"
-              className="mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              className="mt-0.5 shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <X className="size-3.5" />
             </button>

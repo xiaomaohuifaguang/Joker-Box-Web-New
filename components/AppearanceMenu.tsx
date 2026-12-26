@@ -35,9 +35,9 @@ export function AppearanceMenu({
       <PopoverContent
         align="end"
         sideOffset={8}
-        className="w-[324px] border-none bg-transparent p-0 shadow-none"
+        className="w-[324px] overflow-hidden rounded-2xl border-border/80 bg-surface p-0 shadow-lg"
       >
-        <AppearancePanel showLayout={showLayout} />
+        <AppearancePanel showLayout={showLayout} framed={false} />
       </PopoverContent>
     </Popover>
   );

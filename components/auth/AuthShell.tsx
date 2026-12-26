@@ -93,7 +93,7 @@ export function AuthShell({
       <header className="relative z-20 flex items-center justify-between px-6 pt-6 sm:px-10 lg:px-12">
         <Link
           href="/"
-          className="group inline-flex items-center gap-2.5 focus-visible:outline-none"
+          className="group inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <LogoMark className="size-8" />
           <span className="font-brand text-lg font-semibold tracking-tight text-foreground">
@@ -171,7 +171,7 @@ export function AuthShell({
                     href="/login"
                     aria-current={mode === "login" ? "page" : undefined}
                     className={cn(
-                      "rounded-md py-1.5 text-center text-xs font-medium transition-all",
+                      "rounded-md py-1.5 text-center text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(color:--ink-brand)/55",
                       mode === "login"
                         ? "bg-white/14 text-(--ink-fg) ring-1 ring-(color:--ink-brand)/40"
                         : "text-(--ink-muted) hover:text-(--ink-fg)",
@@ -183,7 +183,7 @@ export function AuthShell({
                     href="/register"
                     aria-current={mode === "register" ? "page" : undefined}
                     className={cn(
-                      "rounded-md py-1.5 text-center text-xs font-medium transition-all",
+                      "rounded-md py-1.5 text-center text-xs font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(color:--ink-brand)/55",
                       mode === "register"
                         ? "bg-white/14 text-(--ink-fg) ring-1 ring-(color:--ink-brand)/40"
                         : "text-(--ink-muted) hover:text-(--ink-fg)",

@@ -264,12 +264,7 @@ function CommandPaletteView({
   };
 
   return (
-    <div
-      className={cn(
-        OBSIDIAN_INK_VARS,
-        "flex w-full flex-col overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-2xl",
-      )}
-    >
+    <>
       {/* 曜石金属头部 */}
       <div
         className="border-b border-(--ink-line) bg-(--ink) px-4 pt-3.5 pb-2.5 text-(--ink-fg)"
@@ -294,7 +289,7 @@ function CommandPaletteView({
               type="button"
               onClick={() => setQuery("")}
               aria-label="清空搜索"
-              className="rounded p-1 text-(--ink-muted) hover:bg-white/10 hover:text-(--ink-fg)"
+              className="rounded p-1 text-(--ink-muted) hover:bg-white/10 hover:text-(--ink-fg) focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(color:--ink-brand)/55"
             >
               <X className="size-3.5" />
             </button>
@@ -319,7 +314,7 @@ function CommandPaletteView({
                   type="button"
                   onClick={() => setScope(s.id)}
                   className={cn(
-                    "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition-colors",
+                    "inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(color:--ink-brand)/55",
                     active
                       ? "bg-white/12 font-medium text-(--ink-fg) ring-1 ring-(color:--ink-brand)/35"
                       : "text-(--ink-muted) hover:bg-white/6 hover:text-(--ink-fg)",
@@ -337,7 +332,7 @@ function CommandPaletteView({
       </div>
 
       {/* 结果托盘 */}
-      <div ref={listRef} className="max-h-[320px] overflow-y-auto pb-2">
+      <div ref={listRef} className="max-h-[320px] overflow-y-auto bg-surface pb-2">
         {loading && allEntries.length === 0 ? (
           <div className="py-12 text-center text-sm text-muted-foreground">
             正在加载菜单…
@@ -390,7 +385,7 @@ function CommandPaletteView({
         </div>
         <span className="shrink-0 tabular-nums">共 {filtered.length} 项</span>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -516,7 +511,10 @@ export function CommandMenu({
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent
           showCloseButton={false}
-          className="overflow-visible border-none bg-transparent p-0 shadow-none sm:max-w-[540px]"
+          className={cn(
+            OBSIDIAN_INK_VARS,
+            "flex flex-col gap-0 overflow-hidden rounded-2xl border-border/80 bg-surface p-0 shadow-2xl sm:max-w-[540px]",
+          )}
         >
           <DialogHeader className="sr-only">
             <DialogTitle>搜索页面</DialogTitle>

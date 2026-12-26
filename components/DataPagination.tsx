@@ -75,7 +75,7 @@ export function DataPagination({
           disabled={current <= 1}
           onClick={() => onCurrentChange(Math.max(1, current - 1))}
           aria-label="上一页"
-          className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+          className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
         >
           <ChevronLeft className="size-4" />
         </button>
@@ -100,7 +100,7 @@ export function DataPagination({
                 aria-current={p === current ? "page" : undefined}
                 onClick={() => onCurrentChange(p)}
                 className={cn(
-                  "flex size-8 items-center justify-center rounded-full px-1.5 tabular-nums transition-colors",
+                  "flex size-8 items-center justify-center rounded-full px-1.5 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                   p === current
                     ? "bg-brand/12 font-semibold text-brand"
                     : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -117,7 +117,7 @@ export function DataPagination({
           disabled={current >= totalPages}
           onClick={() => onCurrentChange(Math.min(totalPages, current + 1))}
           aria-label="下一页"
-          className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:pointer-events-none disabled:opacity-35"
+          className="flex size-8 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-35"
         >
           <ChevronRight className="size-4" />
         </button>

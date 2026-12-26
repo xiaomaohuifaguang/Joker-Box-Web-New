@@ -53,9 +53,12 @@ function LayoutWireIcon({ mode }: { mode: "top" | "side" }) {
 // 桌面在 AppearanceMenu 浮层里，移动端内联进抽屉菜单。
 export function AppearancePanel({
   showLayout = false,
+  framed = true,
   className,
 }: {
   showLayout?: boolean;
+  /** 是否自带卡片外框；桌面 PopoverContent 已提供单层外框时传 false 避免双层边框 */
+  framed?: boolean;
   className?: string;
 }) {
   const mounted = useMounted();
@@ -76,7 +79,9 @@ export function AppearancePanel({
     <div
       className={cn(
         OBSIDIAN_INK_VARS,
-        "w-full overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-lg",
+        "w-full",
+        framed &&
+          "overflow-hidden rounded-2xl border border-border/80 bg-surface shadow-lg",
         className,
       )}
     >
@@ -138,8 +143,10 @@ export function AppearancePanel({
         </div>
       </div>
 
-      {/* 前台导航布局线框（后台/认证页不渲染） */}
-      {showLayout && (
+      {/* 下半区实底 bg-surface，避免 midnight 暗色 Popover 底部星云渐变透染宝石色板球 */}
+      <div className="bg-surface">
+        {/* 前台导航布局线框（后台/认证页不渲染） */}
+        {showLayout && (
         <div className="p-3.5 pb-2">
           <div className="grid grid-cols-2 gap-2">
             {(["top", "side"] as const).map((l) => {
@@ -222,6 +229,7 @@ export function AppearancePanel({
           </strong>{" "}
           · {displayTagline}
         </p>
+      </div>
       </div>
     </div>
   );
