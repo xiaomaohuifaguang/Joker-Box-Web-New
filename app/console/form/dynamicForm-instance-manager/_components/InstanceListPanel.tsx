@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, RotateCcw, Search } from "lucide-react";
+import { ClipboardList, Eye, RotateCcw, Search } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { useDynamicFormInstancePage } from "@/hooks/useDynamicFormInstancePage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -44,38 +46,52 @@ export function InstanceListPanel({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">表单实例管理</h1>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="表单实例管理"
+        icon={ClipboardList}
+        subtitle={`共 ${total.toLocaleString()} 条已提交表单实例`}
+      />
 
-      {/* 搜索 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索表单名称/实例ID"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索表单名称/实例ID"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearchInput("");
+                setSearch("");
+                setCurrent(1);
+              }}
+              className="h-8 text-xs text-muted-foreground"
+            >
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setSearchInput("");
-            setSearch("");
-            setCurrent(1);
-          }}
-          className="text-muted-foreground"
-        >
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -136,19 +152,7 @@ export function InstanceListPanel({
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
     </div>
   );
 }

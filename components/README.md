@@ -17,6 +17,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 - `AppearanceMenu` / `AppearancePanel`：外观入口（**曜石调色工作台**：曜石实时预览台 + 双色宝石球矩阵，悬停先预览配色/气质，含明暗快切与前台布局线框切换）。读取 `lib/theme.ts` 的 `PRESETS`（缺 `tagline`/`preview` 的自定义主题自动用 `swatch` 回退）。桌面是顶栏按钮浮层（单层 `PopoverContent` 卡片壳），移动端把 Panel 内联进抽屉菜单（不在 Sheet 里再开浮层）。
 - `CommandMenu`：全局搜索（**曜石指挥台**：`Ctrl/Cmd+K` + 顶栏按钮，同源曜石金属顶舱 + 左侧品牌指示轨 + 等宽路由 + 键盘 `↑↓`/`Tab`/`Enter`/`Esc`）。按管理员身份拆分挂载子组件，确保非管理员绝不拉取后台菜单，且首次打开前不发请求；管理员展示 `全部/前台/后台` 分区筛选。
 - `app-shell/`：`AppSidebar`（前台 side 模式 + 后台共用的侧栏，`FrontSidebar`/`ConsoleSidebar` 只是传参的薄封装）、`SidebarUserMenu`。
+- `console/`：后台页面共享视觉原语（**方案 B · 曜石冠顶台**：`ConsolePageHeader` 曜石冠顶动态菜单标题、`ConsoleTableCard`、`ObsidianDialogContent`、`ObsidianConfirmDialog`），详见同级 README。
 - `user-menu/`：用户菜单共享件。`UserMenuDropdown`（所有桌面入口，含防误触和退出确认，`context` 区分「后台管理」/「返回前台」）、`UserMobilePanel`（移动菜单）、`UserIdentity`、`LogoutConfirmDialog`。**改用户菜单只改这里。**
 - **导航匹配约定**：选中态一律用 `lib/nav-match.ts` 的 `findActiveLeaf` + `menuContains`（最长路径匹配，防前缀误亮），导航 Link 的 onClick 用 `hooks/useNavTo`（同 path 带 query 时回列表）。不要在组件里手写 `startsWith`。
 - `ComingSoon`：占位页（Server，走 `StatusPlaque` 的 `SOON` 铭牌）。

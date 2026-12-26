@@ -1,8 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { ChevronRight, KeyRound, Pencil, RotateCcw, Search, Trash2, Users } from "lucide-react";
+import { ChevronRight, KeyRound, Pencil, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { TableEmptyRow } from "@/components/TableEmptyRow";
 import { useUserPage } from "@/hooks/useUserPage";
 import { deleteUser, resetPassword } from "@/lib/api/user";
 import { notifyApiError } from "@/lib/api";
@@ -24,16 +26,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 import type { OrgTree, SelectOption, UserRecord } from "@/types";
 import { UserEditDialog } from "./UserEditDialog";
@@ -133,8 +125,8 @@ export function UserListPanel({
   return (
     <div className="flex h-full flex-col">
       {/* 顶栏：面包屑 + 计数 + 搜索 + 角色 + 重置 */}
-      <div className="flex flex-wrap items-center gap-3 border-b px-4 py-3">
-        <nav className="flex min-w-0 flex-1 items-center gap-1 text-sm">
+      <div className="flex shrink-0 flex-wrap items-center gap-2.5 border-b border-border/60 px-4 py-3">
+        <nav className="flex min-w-0 flex-1 items-center gap-1 text-xs">
           {path.length === 0 ? (
             <span className="text-muted-foreground">-</span>
           ) : (
@@ -149,7 +141,7 @@ export function UserListPanel({
                   className={cn(
                     "truncate transition-colors hover:text-foreground",
                     i === path.length - 1
-                      ? "font-medium text-foreground"
+                      ? "font-semibold text-foreground"
                       : "text-muted-foreground",
                   )}
                 >
@@ -159,16 +151,16 @@ export function UserListPanel({
             ))
           )}
         </nav>
-        <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+        <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
           {total} 条
         </span>
         <div className="relative shrink-0">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="搜索用户名/昵称"
-            className="h-9 w-52 pl-8"
+            className="h-8 w-48 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
           />
         </div>
         <Select
@@ -178,13 +170,13 @@ export function UserListPanel({
             setCurrent(1);
           }}
         >
-          <SelectTrigger className="h-9 w-40 shrink-0">
+          <SelectTrigger className="h-8 w-36 shrink-0 bg-background/60 text-xs">
             <SelectValue placeholder="全部角色" />
           </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">全部角色</SelectItem>
+          <SelectContent position="popper">
+            <SelectItem value="__all" className="text-xs">全部角色</SelectItem>
             {roles.map((r) => (
-              <SelectItem key={r.key} value={r.key}>
+              <SelectItem key={r.key} value={r.key} className="text-xs">
                 {r.value}
               </SelectItem>
             ))}
@@ -194,15 +186,15 @@ export function UserListPanel({
           variant="ghost"
           size="sm"
           onClick={reset}
-          className="shrink-0 text-muted-foreground"
+          className="h-8 shrink-0 text-xs text-muted-foreground"
         >
-          <RotateCcw className="h-4 w-4" />
+          <RotateCcw className="size-3.5" />
           重置
         </Button>
       </div>
 
       {/* 表格 */}
-      <div className="flex-1 overflow-auto">
+      <div className="min-h-0 flex-1 overflow-auto [&_thead]:bg-background/40 [&_thead_tr]:border-border/60 [&_thead_th]:h-9 [&_thead_th]:text-[11px] [&_thead_th]:font-medium [&_tbody_tr]:border-border/50 [&_tbody_tr:hover]:bg-brand/[0.04]">
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -224,7 +216,7 @@ export function UserListPanel({
               <TableHead>
                 创建时间
               </TableHead>
-              <TableHead className="sticky right-0 w-32 bg-muted text-right shadow-[-1px_0_0_var(--border)]">
+              <TableHead className="sticky right-0 w-32 bg-surface text-right shadow-[-1px_0_0_var(--border)]">
                 操作
               </TableHead>
             </TableRow>
@@ -241,23 +233,11 @@ export function UserListPanel({
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={7} className="h-48">
-                  <div className="flex flex-col items-center gap-3 text-center">
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full border text-muted-foreground">
-                      <Users className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <p className="text-sm font-medium text-foreground">
-                        暂无用户
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
-                        尝试调整搜索或筛选条件。
-                      </p>
-                    </div>
-                  </div>
-                </TableCell>
-              </TableRow>
+              <TableEmptyRow
+                colSpan={7}
+                title="暂无用户"
+                description="尝试调整搜索或筛选条件。"
+              />
             ) : (
               records.map((user) => (
                 <TableRow key={user.id} className="group">
@@ -277,7 +257,7 @@ export function UserListPanel({
                   <TableCell className="text-xs text-muted-foreground tabular-nums">
                     {user.createTime}
                   </TableCell>
-                  <TableCell className="sticky right-0 bg-background text-right shadow-[-1px_0_0_var(--border)]">
+                  <TableCell className="sticky right-0 bg-surface text-right shadow-[-1px_0_0_var(--border)]">
                     <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
                       <Button
                         variant="ghost"
@@ -325,7 +305,7 @@ export function UserListPanel({
           setSize(s);
           setCurrent(1);
         }}
-        className="shrink-0 border-t px-4 py-3"
+        className="shrink-0 border-t border-border/60 bg-background/30 px-4 py-2.5"
       />
 
       <UserEditDialog
@@ -336,41 +316,29 @@ export function UserListPanel({
         roleOptions={roles}
       />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!resetting}
         onOpenChange={(o) => !o && setResetting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>重置密码？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将重置用户「{resetting?.nickname || resetting?.username}」的密码为默认值，此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmReset}>重置</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        icon={KeyRound}
+        destructive={false}
+        title="确认重置密码？"
+        subtitle="凭证将被还原为默认密码"
+        description={
+          <>将重置用户「{resetting?.nickname || resetting?.username}」的密码为默认值，此操作不可撤销。</>
+        }
+        confirmLabel="确认重置"
+        onConfirm={confirmReset}
+      />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将删除用户「{deleting?.nickname || deleting?.username}」，此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title="确认删除用户？"
+        description={
+          <>将删除用户「{deleting?.nickname || deleting?.username}」，此操作不可撤销。</>
+        }
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import {
   AiChatDockPanel,
   AiSidebarAutoCollapse,
@@ -11,14 +12,49 @@ import { CommandMenu } from "@/components/CommandMenu";
 import { RequireAdmin } from "@/components/RequireAdmin";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useActiveMenu } from "@/hooks/useActiveMenu";
+import { MENU_TYPE } from "@/types";
 import { ConsoleBreadcrumb } from "./_components/ConsoleBreadcrumb";
 import { ConsoleSidebar } from "./_components/ConsoleSidebar";
+
+// 后台浏览器页签标题联动：跟随当前命中的后台菜单名，未命中时 /console 显示「仪表盘」，卸载恢复默认。
+// 用 MutationObserver 防止 Next.js 在仅改 query 的软导航（如 ?tableId=）时把 <title> 覆写回默认值。
+function ConsoleTitleSync() {
+  const pathname = usePathname();
+  const activeMenu = useActiveMenu(MENU_TYPE.CONSOLE);
+
+  useEffect(() => {
+    const label = activeMenu?.name ?? (pathname === "/console" ? "仪表盘" : "");
+    const expected = label ? `${label} - Joker Box` : "Joker Box";
+    const sync = () => {
+      if (document.title !== expected) {
+        document.title = expected;
+      }
+    };
+    sync();
+
+    // 监听 document.head 而非单个 <title> 节点：Next.js 16 在软导航后会替换整个 <title> 元素。
+    const observer = new MutationObserver(sync);
+    observer.observe(document.head, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return () => {
+      observer.disconnect();
+      document.title = "Joker Box";
+    };
+  }, [activeMenu?.name, pathname]);
+
+  return null;
+}
 
 // 后台布局（方案 C 精工壳体）：所有 /console/* 都经 <RequireAdmin>（登录 + admin）守卫。
 // 紧凑 8px 框距 + 左侧精工侧栏 + 主区（h-12 齐平顶栏、胶囊面包屑、连体分格工具排）+ 右侧精工圆角 AI 停靠面板。
 export default function ConsoleLayout({ children }: { children: ReactNode }) {
   return (
     <RequireAdmin>
+      <ConsoleTitleSync />
       <SidebarProvider className="h-svh overflow-hidden">
         <ConsoleSidebar />
         <SidebarInset className="flex min-w-0 flex-col overflow-hidden">

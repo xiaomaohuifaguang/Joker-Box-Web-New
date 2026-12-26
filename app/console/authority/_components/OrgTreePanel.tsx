@@ -40,11 +40,11 @@ export function OrgTreePanel({
   const total = countOrgs(tree);
   return (
     <div className="flex h-full flex-col">
-      <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
-        <div className="font-display text-sm font-semibold tracking-wide">
-          机构树
+      <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-3">
+        <div className="text-xs font-semibold text-foreground">
+          机构目录
         </div>
-        <div className="font-mono text-xs text-muted-foreground">
+        <div className="font-mono text-[11px] tabular-nums text-muted-foreground">
           {total} 个机构
         </div>
       </div>
@@ -107,15 +107,22 @@ function OrgTreeNode({
           type="button"
           onClick={() => onSelect(node.id)}
           className={cn(
-            "flex flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
+            "flex flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs transition-colors",
             selected
-              ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-              : "text-sidebar-foreground",
+              ? "bg-brand/12 font-semibold text-brand"
+              : "text-muted-foreground hover:bg-foreground/[0.04] hover:text-foreground",
           )}
         >
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-1.5 shrink-0 rounded-full",
+              selected ? "bg-brand" : "bg-border",
+            )}
+          />
           <span className="truncate">{node.name}</span>
           {hasChildren && (
-            <span className="ml-auto shrink-0 rounded-full border px-1.5 font-mono text-xs leading-4 text-muted-foreground">
+            <span className="ml-auto shrink-0 font-mono text-[10px] leading-4 tabular-nums opacity-70">
               {childCount}
             </span>
           )}

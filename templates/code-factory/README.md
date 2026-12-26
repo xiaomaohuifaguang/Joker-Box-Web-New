@@ -15,8 +15,11 @@
 | `frontend/types.ts.ftl` | `types/${kebabName}.ts` | 实体 VO / 分页参数 / 新增与修改 Payload 类型 |
 | `frontend/api.ts.ftl` | `lib/api/${entityVarName}.ts` | 5 个标准 CRUD 接口（`queryPage` / `GET info` / `add` / `update` / `POST query remove`） |
 | `frontend/use-page.ts.ftl` | `hooks/use${entityName}Page.ts` | 分页查询 Hook（render 期 `prevKey` 重置 loading） |
-| `frontend/form-dialog.tsx.ftl` | `app/console/${kebabName}/_components/${entityName}FormDialog.tsx` | 新增/编辑弹窗（`GET info` 回填 + 失败重试 + 敏感列留空不改） |
-| `frontend/page.tsx.ftl` | `app/console/${kebabName}/page.tsx` | 后台列表页（300ms 防抖搜索 + 响应式表格 + `DataPagination` + `AlertDialog` 删除） |
+| `frontend/form-dialog.tsx.ftl` | `app/console/${kebabName}/_components/${entityName}FormDialog.tsx` | 新增/编辑弹窗（基于 `ObsidianDialogContent`，含 `GET info` 回填 + 失败重试 + 敏感列留空不改） |
+| `frontend/page.tsx.ftl` | `app/console/${kebabName}/page.tsx` | 后台列表页（基于 `ConsolePageHeader` 动态菜单标题 + `ConsoleTableCard` + `DataPagination` + `ObsidianConfirmDialog`） |
+
+## 依赖的后台共享原语
+模板生成的页面依赖 `components/console/` 下的四个原语：`ConsolePageHeader`、`ConsoleTableCard`、`ObsidianDialogContent`、`ObsidianConfirmDialog`（以及 `hooks/useActiveMenu.ts`）。覆盖后端模板前，请确保目标前端仓库已合入该目录。
 
 ## FreeMarker 常用上下文速查（`CodeGenContext`）
 

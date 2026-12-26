@@ -314,10 +314,10 @@ export function MenuTreeTable({
         setOverInfo(null);
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
         {/* 视图工具条 */}
-        <div className="flex shrink-0 items-center justify-between border-b px-4 py-2">
-          <span className="font-mono text-xs text-muted-foreground">
+        <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5">
+          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
             共 {totalCount} 项 · {localTree.length} 个顶级
           </span>
           <div className="flex gap-1">
@@ -331,7 +331,7 @@ export function MenuTreeTable({
         </div>
 
         {/* 表头 */}
-        <div className="sticky top-0 z-10 grid grid-cols-[2rem_1fr_5rem_6rem] items-center border-b bg-surface px-4 py-2 text-xs font-medium text-muted-foreground lg:grid-cols-[2rem_1fr_13rem_5rem_7.5rem_6.5rem]">
+        <div className="sticky top-0 z-10 grid grid-cols-[2rem_1fr_5rem_6rem] items-center border-b border-border/60 bg-background/40 px-4 py-2 text-[11px] font-medium text-muted-foreground lg:grid-cols-[2rem_1fr_13rem_5rem_7.5rem_6.5rem]">
           <span />
           <span>菜单</span>
           <span className="hidden lg:block">路径</span>
@@ -448,7 +448,7 @@ function SortableRow({
     <div
       ref={setNodeRef}
       className={cn(
-        "group relative grid grid-cols-[2rem_1fr_5rem_6rem] items-center border-b px-4 py-1.5 transition-colors hover:bg-accent lg:grid-cols-[2rem_1fr_13rem_5rem_7.5rem_6.5rem]",
+        "group relative grid grid-cols-[2rem_1fr_5rem_6rem] items-center border-b border-border/50 px-4 py-1.5 transition-colors hover:bg-brand/[0.04] lg:grid-cols-[2rem_1fr_13rem_5rem_7.5rem_6.5rem]",
         isDragging && "opacity-40",
       )}
     >

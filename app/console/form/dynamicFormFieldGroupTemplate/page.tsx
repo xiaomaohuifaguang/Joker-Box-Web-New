@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 
 import type {DynamicFormFieldGroupTemplate} from "@/types";
 import {Button} from "@/components/ui/button";
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { LayoutGrid, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import {Input} from "@/components/ui/input";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -12,15 +15,6 @@ import {useDynamicFormFieldGroupTemplatePage} from "@/hooks/useDynamicFormFieldG
 import {toast} from "sonner";
 import { notifyApiError } from "@/lib/api";
 import {removeDynamicFormFieldGroupTemplate} from "@/lib/api/dynamicFormFieldGroupTemplate";
-import {
-AlertDialog,
-AlertDialogAction,
-AlertDialogCancel,
-AlertDialogContent,
-AlertDialogDescription, AlertDialogFooter,
-AlertDialogHeader,
-AlertDialogTitle
-} from "@/components/ui/alert-dialog";
 import { DynamicFormFieldGroupTemplateFormDialog } from "./_components/DynamicFormFieldGroupTemplateFormDialog";
 import { fieldsFromTemplate, rulesFromTemplate } from "@/app/console/form/fieldTemplate";
 import { DataPagination } from "@/components/DataPagination";
@@ -102,99 +96,99 @@ export default function DynamicFormFieldGroupTemplatePage() {
 
         return (
         <div className="flex h-full flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-page-title font-semibold">字段组模板管理</h1>
-                <Button
-                        onClick={openAdd}
-                        size="sm" className="ml-auto">
-                    <Plus className="h-4 w-4" />
-                    新增
-                </Button>
-            </div>
+            <ConsolePageHeader
+                defaultTitle="字段组模板管理"
+                icon={LayoutGrid}
+                subtitle={`共 ${total.toLocaleString()} 个字段组合模板`}
+                actions={
+                    <Button onClick={openAdd} size="sm" className="h-8">
+                        <Plus className="size-3.5" />
+                        新增模板
+                    </Button>
+                }
+            />
 
-            {/* 筛选 */}
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                    <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                            value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="搜索"
-                    className="h-9 w-56 pl-8"
+            <ConsoleTableCard
+                toolbar={
+                    <>
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={searchInput}
+                                onChange={(e) => setSearchInput(e.target.value)}
+                                placeholder="搜索标题/描述"
+                                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+                            />
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={reset}
+                            className="h-8 text-xs text-muted-foreground"
+                        >
+                            <RotateCcw className="size-3.5" />
+                            重置
+                        </Button>
+                    </>
+                }
+                footer={
+                    <DataPagination
+                        current={current}
+                        size={size}
+                        total={total}
+                        onCurrentChange={setCurrent}
+                        onSizeChange={(s) => {
+                            setSize(s);
+                            setCurrent(1);
+                        }}
                     />
-                </div>
-                <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={reset}
-                        className="text-muted-foreground"
-                >
-                    <RotateCcw className="h-4 w-4" />
-                    重置
-                </Button>
-            </div>
-
-            {/* 表格 */}
-            <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+                }
+            >
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                                <TableHead className="hidden md:table-cell">
-                                    ID
-                                </TableHead>
-                                <TableHead className="hidden md:table-cell">
-                                    标题
-                                </TableHead>
-                                <TableHead className="hidden md:table-cell">
-                                    描述
-                                </TableHead>
-                                <TableHead className="hidden md:table-cell">
-                                    字段模板集
-                                </TableHead>
-                                <TableHead className="hidden md:table-cell">
-                                    联动规则
-                                </TableHead>
-                            <TableHead className="w-24 text-right">
-                                操作
-                            </TableHead>
+                            <TableHead className="hidden md:table-cell">ID</TableHead>
+                            <TableHead>标题</TableHead>
+                            <TableHead className="hidden md:table-cell">描述</TableHead>
+                            <TableHead className="hidden md:table-cell">字段模板集</TableHead>
+                            <TableHead className="hidden md:table-cell">联动规则</TableHead>
+                            <TableHead className="w-24 text-right">操作</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {loading ? (
-                        Array.from({ length: 5 }).map((_, i) => (
-                        <TableRow key={i}>
-                            {Array.from({ length: 4 }).map((_, j) => (
-                            <TableCell
-                                    key={j}
-                                    className={
-                                    j === 1 || j === 2 ? "hidden md:table-cell" : ""
-                            }
-                            >
-                            <Skeleton className="h-6 w-full" />
-                            </TableCell>
-                            ))}
-                        </TableRow>
-                        ))
+                            Array.from({ length: 5 }).map((_, i) => (
+                                <TableRow key={i}>
+                                    {Array.from({ length: 6 }).map((_, j) => (
+                                        <TableCell
+                                            key={j}
+                                            className={j === 0 || j === 2 || j === 3 || j === 4 ? "hidden md:table-cell" : ""}
+                                        >
+                                            <Skeleton className="h-6 w-full" />
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))
                         ) : records.length === 0 ? (
-                        <TableEmptyRow colSpan={4} title="暂无字段组模板" description="调整搜索条件，或点右上角新增。" />
+                            <TableEmptyRow colSpan={6} title="暂无字段组模板" description="调整搜索条件，或点右上角新增。" />
                         ) : (
-                        records.map((record) => (
-                        <TableRow key={record.id} className="group">
-                                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                                    {record.id ?? "-"}
-                                </TableCell>
-                                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                                    {record.title ?? "-"}
-                                </TableCell>
-                                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                                    {record.description ?? "-"}
-                                </TableCell>
-                                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                                    {fieldsSummary(record.fieldsTemplate)}
-                                </TableCell>
-                                <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
-                                    {rulesSummary(record.linkageRules)}
-                                </TableCell>
+                            records.map((record) => (
+                                <TableRow key={record.id} className="group">
+                                    <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">
+                                        {record.id ?? "-"}
+                                    </TableCell>
+                                    <TableCell className="text-sm font-medium">
+                                        {record.title ?? "-"}
+                                    </TableCell>
+                                    <TableCell className="hidden max-w-64 truncate text-xs text-muted-foreground md:table-cell">
+                                        {record.description ?? "-"}
+                                    </TableCell>
+                                    <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
+                                        {fieldsSummary(record.fieldsTemplate)}
+                                    </TableCell>
+                                    <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
+                                        {rulesSummary(record.linkageRules)}
+                                    </TableCell>
                             <TableCell className="text-right">
                                 <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
                                     <Button
@@ -222,39 +216,21 @@ export default function DynamicFormFieldGroupTemplatePage() {
                         )}
                     </TableBody>
                 </Table>
-            </div>
+            </ConsoleTableCard>
 
-            {/* 分页 */}
-            <DataPagination
-              current={current}
-              size={size}
-              total={total}
-              onCurrentChange={setCurrent}
-              onSizeChange={(s) => {
-                setSize(s);
-                setCurrent(1);
-              }}
-            />
             <DynamicFormFieldGroupTemplateFormDialog
-                    open={formOpen}
-                    onOpenChange={setFormOpen}
-                    editing={editing}
-                    onSuccess={handleMutated}
+                open={formOpen}
+                onOpenChange={setFormOpen}
+                editing={editing}
+                onSuccess={handleMutated}
             />
-            <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>
-                        确认删除「{deleting?.title ?? deleting?.id}」？
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>取消</AlertDialogCancel>
-                    <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-            </AlertDialog>
+            <ObsidianConfirmDialog
+                open={!!deleting}
+                onOpenChange={(o) => !o && setDeleting(null)}
+                title={`确认删除「${deleting?.title ?? deleting?.id ?? ""}」？`}
+                description="删除后该字段组合模板将无法恢复。"
+                onConfirm={confirmDelete}
+            />
         </div>
         );
         }

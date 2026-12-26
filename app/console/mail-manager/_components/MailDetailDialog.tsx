@@ -1,17 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Mail } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { getMailInfo } from "@/lib/api/mail";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { MailInfo } from "@/types";
 
@@ -75,20 +70,18 @@ export function MailDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] sm:max-w-4xl overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle className="truncate">{mail?.subject || "邮件详情"}</DialogTitle>
-          <DialogDescription className="flex flex-wrap gap-x-4 gap-y-1">
-            <span>
-              收件人：
-              <span className="font-mono text-foreground">{mail?.toMail}</span>
-            </span>
-            <span>
-              发送时间：
-              <span className="text-foreground tabular-nums">{mail?.sendTime}</span>
-            </span>
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Mail}
+        title={mail?.subject || "邮件详情"}
+        description={`收件人：${mail?.toMail ?? "-"} · 发送时间：${mail?.sendTime ?? "-"}`}
+        className="sm:max-w-4xl"
+        bodyClassName="flex max-h-[72vh] flex-col gap-4 overflow-y-auto"
+        footer={
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            关闭
+          </Button>
+        }
+      >
 
         {/* HTML 内容预览（隔离 iframe） */}
         <div className="flex flex-col gap-2">
@@ -124,13 +117,7 @@ export function MailDetailDialog({
             </div>
           )}
         </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            关闭
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

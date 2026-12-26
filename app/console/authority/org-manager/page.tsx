@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { Building2 } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { useOrgTree } from "@/hooks/useOrgTree";
 import { OrgTreePanel } from "@/app/console/authority/_components/OrgTreePanel";
 import { OrgListPanel } from "./_components/OrgListPanel";
@@ -19,9 +21,13 @@ export default function OrgManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <h1 className="text-page-title font-semibold">机构管理</h1>
-      <div className="flex flex-1 min-h-0 overflow-hidden rounded-lg border bg-background">
-        <div className="w-80 shrink-0 border-r bg-surface">
+      <ConsolePageHeader
+        defaultTitle="机构管理"
+        icon={Building2}
+        subtitle="维护组织架构层级与子机构归属"
+      />
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[272px_1fr]">
+        <div className="min-h-0 overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
           <OrgTreePanel
             tree={tree}
             loading={treeLoading}
@@ -29,7 +35,7 @@ export default function OrgManagerPage() {
             onSelect={setSelectedId}
           />
         </div>
-        <div className="flex-1 overflow-hidden">
+        <div className="min-h-0 min-w-0 overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
           {/* key 随选中节点变化 -> 重挂载，重置分页/搜索，避免脏状态 */}
           <OrgListPanel
             key={selectedId}

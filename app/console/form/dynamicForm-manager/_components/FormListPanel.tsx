@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Ban, Eye, Link2, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { Ban, Eye, FileSpreadsheet, Link2, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { deployDynamicForm, removeDynamicForm, stopDynamicForm } from "@/lib/api/dynamicForm";
 import { notifyApiError } from "@/lib/api";
 import { useDynamicFormPage } from "@/hooks/useDynamicFormPage";
@@ -18,16 +21,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { DynamicForm } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
@@ -148,33 +141,49 @@ export function FormListPanel({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">表单设计</h1>
-        <Button onClick={() => onDesign(null)} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增表单
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="表单设计"
+        icon={FileSpreadsheet}
+        subtitle={`共 ${total.toLocaleString()} 套表单定义 · 支持版本发布与链接分发`}
+        actions={
+          <Button onClick={() => onDesign(null)} size="sm" className="h-8">
+            <Plus className="size-3.5" />
+            新增表单
+          </Button>
+        }
+      />
 
-      {/* 筛选 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索表单名称"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索表单名称"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Button variant="ghost" size="sm" onClick={reset} className="h-8 text-xs text-muted-foreground">
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Button variant="ghost" size="sm" onClick={reset} className="text-muted-foreground">
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -314,58 +323,38 @@ export function FormListPanel({
             )}
           </TableBody>
         </Table>
-      </div>
+      </ConsoleTableCard>
 
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
+      <ObsidianConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`确认删除「${deleting?.name ?? ""}」？`}
+        description="删除后该表单将无法恢复。"
+        onConfirm={confirmDelete}
       />
 
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除「{deleting?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ObsidianConfirmDialog
+        open={!!publishing}
+        onOpenChange={(o) => !o && setPublishing(null)}
+        icon={Send}
+        destructive={false}
+        title={`确认发布「${publishing?.name ?? ""}」？`}
+        subtitle="发布后生成对外可用版本"
+        description="发布后表单对外可用，发布态不可再编辑。"
+        confirmLabel="发布"
+        onConfirm={confirmDeploy}
+      />
 
-      <AlertDialog open={!!publishing} onOpenChange={(o) => !o && setPublishing(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认发布「{publishing?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>发布后表单对外可用，发布态不可再编辑。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDeploy}>发布</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!stopping} onOpenChange={(o) => !o && setStopping(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认停用「{stopping?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>停用后表单不可再使用，可重新发布。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmStop}>停用</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ObsidianConfirmDialog
+        open={!!stopping}
+        onOpenChange={(o) => !o && setStopping(null)}
+        icon={Ban}
+        title={`确认停用「${stopping?.name ?? ""}」？`}
+        subtitle="可随时重新发布恢复"
+        description="停用后表单不可再使用，可重新发布。"
+        confirmLabel="停用"
+        onConfirm={confirmStop}
+      />
     </div>
   );
 }

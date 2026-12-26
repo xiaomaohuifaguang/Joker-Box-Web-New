@@ -19,11 +19,38 @@ const chartConfig = {
 
 const LIMIT_OPTIONS = [10, 20, 30] as const;
 
+// 估算文本像素宽（中文/全角约 12.5px，ASCII 约 7px；忽略零宽空格）。
+function visualWidth(str: string): number {
+  let w = 0;
+  for (let i = 0; i < str.length; i++) {
+    const code = str.charCodeAt(i);
+    if (code === 0x200b) continue;
+    w += code > 127 ? 12.5 : 7;
+  }
+  return w;
+}
+
+// 按最大像素宽截断纵轴长标签并补省略号（悬停 Tooltip 仍完整显示）。
+function truncateLabel(value: string, maxPx: number): string {
+  if (visualWidth(value) <= maxPx) return value;
+  let w = 0;
+  let i = 0;
+  const limit = maxPx - 12;
+  while (i < value.length) {
+    const code = value.charCodeAt(i);
+    const step = code === 0x200b ? 0 : code > 127 ? 12.5 : 7;
+    if (w + step > limit) break;
+    w += step;
+    i += 1;
+  }
+  return `${value.slice(0, i)}…`;
+}
+
 // API 请求 TOP N：横向条形图（接口名放纵轴）。
 // 三个细节：
 // 1) recharts 分类轴对相同类别值去重——TOP N 若有重名接口，同名行会叠在一起
 //    （肉眼可见"少了"），所以重名追加零宽空格让 key 唯一、显示不变；
-// 2) 名称不截断全显，轴宽按最长名估算（封顶 280px）；
+// 2) 纵轴按中文/ASCII 真实像素宽估算（封顶 220px），超长名省略显示防左侧裁切，Tooltip 仍完整；
 // 3) 条数 >10 时按每行 28px 撑高并在卡片内纵向滚动，避免标签拥挤重叠且保持与左侧卡片等高。
 export function ApiTopChart({
   data,
@@ -50,10 +77,10 @@ export function ApiTopChart({
         count: Number(data?.ydata[i]) || 0,
       };
     });
-    const longest = pts.reduce((m, p) => Math.max(m, p.name.length), 0);
+    const longest = pts.reduce((m, p) => Math.max(m, visualWidth(p.name)), 0);
     return {
       points: pts,
-      axisWidth: Math.min(280, Math.max(140, Math.ceil(longest * 7.2))),
+      axisWidth: Math.min(220, Math.max(120, Math.ceil(longest + 14))),
     };
   }, [data]);
 
@@ -123,6 +150,7 @@ export function ApiTopChart({
                 axisLine={false}
                 fontSize={12}
                 interval={0}
+                tickFormatter={(v: string) => truncateLabel(v, axisWidth - 14)}
               />
               <ChartTooltip
                 content={<ChartTooltipContent />}

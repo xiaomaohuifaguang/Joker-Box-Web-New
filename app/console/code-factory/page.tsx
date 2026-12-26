@@ -8,6 +8,10 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ConsolePageHeader,
+  CREST_OUTLINE_BTN_CLASS,
+} from "@/components/console/ConsolePageHeader";
 import { Button } from "@/components/ui/button";
 import {
   Empty,
@@ -162,61 +166,58 @@ export default function CodeFactoryPage() {
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* 顶栏：标题 + 生成摘要 + 生成器显隐切换 + 下载 ZIP */}
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-page-title font-semibold">代码工厂</h1>
-        {result && (
-          <div className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-            <span className="font-mono font-medium text-foreground">
-              {result.entityName || result.tableName}
-            </span>
-            {result.domainPackage && (
-              <span
-                className="hidden max-w-64 truncate font-mono sm:inline"
-                title={result.domainPackage}
-              >
-                · {result.domainPackage}
-              </span>
-            )}
-            <span className="shrink-0 tabular-nums">· {fileCount} 个文件</span>
-          </div>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="gap-1.5"
-            onClick={() => setGeneratorOpen((v) => !v)}
-          >
-            {generatorOpen ? (
-              <>
-                <PanelTopClose className="size-4" />
-                隐藏生成器
-              </>
-            ) : (
-              <>
-                <PanelTopOpen className="size-4" />
-                显示生成器
-              </>
-            )}
-          </Button>
-          {generatedRequest && (
+    <div className="flex flex-col gap-4">
+      {/* 曜石冠顶：标题 + 生成摘要 + 生成器显隐切换 + 下载 ZIP */}
+      <ConsolePageHeader
+        defaultTitle="代码工厂"
+        icon={SquareTerminal}
+        subtitle={
+          result
+            ? [
+                result.entityName || result.tableName,
+                result.domainPackage || null,
+                `${fileCount} 个文件`,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : "选择数据表一键生成前后端 CRUD 代码并预览下载"
+        }
+        actions={
+          <>
             <Button
               type="button"
               variant="outline"
               size="sm"
-              className="gap-1.5"
-              onClick={handleDownload}
-              disabled={downloading}
+              className={cn("h-8 gap-1.5", CREST_OUTLINE_BTN_CLASS)}
+              onClick={() => setGeneratorOpen((v) => !v)}
             >
-              {downloading ? <Spinner /> : <Download className="size-4" />}
-              下载 ZIP
+              {generatorOpen ? (
+                <>
+                  <PanelTopClose className="size-3.5" />
+                  隐藏生成器
+                </>
+              ) : (
+                <>
+                  <PanelTopOpen className="size-3.5" />
+                  显示生成器
+                </>
+              )}
             </Button>
-          )}
-        </div>
-      </div>
+            {generatedRequest && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 gap-1.5"
+                onClick={handleDownload}
+                disabled={downloading}
+              >
+                {downloading ? <Spinner /> : <Download className="size-3.5" />}
+                下载 ZIP
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* 独立可隐藏生成器面板 */}
       {generatorOpen && (
@@ -230,13 +231,13 @@ export default function CodeFactoryPage() {
 
       {/* 下方工作区：加载态 / 空态 / IDE 双栏（左目录树 + 右按需打开预览区） */}
       {loading ? (
-        <div className="flex h-[60vh] flex-col items-center justify-center gap-3 rounded-lg border bg-card text-sm text-muted-foreground">
+        <div className="flex h-[60vh] flex-col items-center justify-center gap-3 rounded-2xl border border-border/75 bg-surface text-sm text-muted-foreground shadow-xs">
           <Spinner className="size-6" />
           正在生成代码…
         </div>
       ) : !result ? (
         <div className="flex min-h-[45vh] flex-col">
-          <Empty className="flex-1 border bg-card">
+          <Empty className="flex-1 rounded-2xl border border-border/75 bg-surface shadow-xs">
             <EmptyHeader>
               <EmptyMedia variant="icon">
                 <SquareTerminal />

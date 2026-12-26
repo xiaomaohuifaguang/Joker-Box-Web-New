@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { BookText, Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { useCodeTablePage } from "@/hooks/useCodeTablePage";
 import { deleteCodeTable } from "@/lib/api/codeTable";
 import { notifyApiError } from "@/lib/api";
@@ -25,16 +28,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { CodeTable } from "@/types";
 import { CodeTableFormDialog } from "./CodeTableFormDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -125,77 +118,93 @@ export function CodeTableListPanel({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">码表管理</h1>
-        <Button onClick={openAdd} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增码表
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="码表管理"
+        icon={BookText}
+        subtitle={`共 ${total.toLocaleString()} 套字典 · 支持扁平与树形结构`}
+        actions={
+          <Button onClick={openAdd} size="sm" className="h-8">
+            <Plus className="size-3.5" />
+            新增码表
+          </Button>
+        }
+      />
 
-      {/* 筛选 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索"
-            className="h-9 w-48 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索"
+                className="h-8 w-44 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Input
+              value={codeInput}
+              onChange={(e) => setCodeInput(e.target.value)}
+              placeholder="编码"
+              className="h-8 w-32 bg-background/60 font-mono text-xs focus-visible:bg-surface"
+            />
+            <Input
+              value={nameInput}
+              onChange={(e) => setNameInput(e.target.value)}
+              placeholder="名称"
+              className="h-8 w-32 bg-background/60 text-xs focus-visible:bg-surface"
+            />
+            <Select
+              value={tree || "__all"}
+              onValueChange={(v) => {
+                setTree(v === "__all" ? "" : v);
+                setCurrent(1);
+              }}
+            >
+              <SelectTrigger className="h-8 w-28 bg-background/60 text-xs">
+                <SelectValue placeholder="类型" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value="__all" className="text-xs">全部类型</SelectItem>
+                <SelectItem value="0" className="text-xs">扁平</SelectItem>
+                <SelectItem value="1" className="text-xs">树形</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select
+              value={status || "__all"}
+              onValueChange={(v) => {
+                setStatus(v === "__all" ? "" : v);
+                setCurrent(1);
+              }}
+            >
+              <SelectTrigger className="h-8 w-28 bg-background/60 text-xs">
+                <SelectValue placeholder="状态" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value="__all" className="text-xs">全部状态</SelectItem>
+                <SelectItem value="1" className="text-xs">启用</SelectItem>
+                <SelectItem value="0" className="text-xs">停用</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button variant="ghost" size="sm" onClick={reset} className="h-8 text-xs text-muted-foreground">
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Input
-          value={codeInput}
-          onChange={(e) => setCodeInput(e.target.value)}
-          placeholder="编码"
-          className="h-9 w-36 font-mono text-sm"
-        />
-        <Input
-          value={nameInput}
-          onChange={(e) => setNameInput(e.target.value)}
-          placeholder="名称"
-          className="h-9 w-36"
-        />
-        <Select
-          value={tree || "__all"}
-          onValueChange={(v) => {
-            setTree(v === "__all" ? "" : v);
-            setCurrent(1);
-          }}
-        >
-          <SelectTrigger className="h-9 w-32">
-            <SelectValue placeholder="类型" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">全部类型</SelectItem>
-            <SelectItem value="0">扁平</SelectItem>
-            <SelectItem value="1">树形</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select
-          value={status || "__all"}
-          onValueChange={(v) => {
-            setStatus(v === "__all" ? "" : v);
-            setCurrent(1);
-          }}
-        >
-          <SelectTrigger className="h-9 w-32">
-            <SelectValue placeholder="状态" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">全部状态</SelectItem>
-            <SelectItem value="1">启用</SelectItem>
-            <SelectItem value="0">停用</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button variant="ghost" size="sm" onClick={reset} className="text-muted-foreground">
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -276,19 +285,7 @@ export function CodeTableListPanel({
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
 
       <CodeTableFormDialog
         open={formOpen}
@@ -297,23 +294,13 @@ export function CodeTableListPanel({
         onSuccess={handleMutated}
       />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除码表「{deleting?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              删除码表会一并清除其码表项，此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`确认删除码表「${deleting?.name ?? ""}」？`}
+        description="删除码表会一并清除其码表项，此操作不可撤销。"
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

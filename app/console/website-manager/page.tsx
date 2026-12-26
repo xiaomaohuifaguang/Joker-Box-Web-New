@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ExternalLink, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ExternalLink, Globe, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { useWebsitePage } from "@/hooks/useWebsitePage";
 import { deleteWebsite } from "@/lib/api/websiteManage";
 import { getWebsiteGroups } from "@/lib/api/website";
@@ -26,16 +29,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { WebsiteGroup, WebsiteRecord } from "@/types";
 import { WebsiteFormDialog } from "./_components/WebsiteFormDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -122,52 +115,68 @@ export default function WebsiteManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">网址收藏</h1>
-        <Button onClick={openAdd} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增收藏
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="网址收藏"
+        icon={Globe}
+        subtitle={`共 ${total.toLocaleString()} 条收藏 · ${groups.length} 个分组`}
+        actions={
+          <Button onClick={openAdd} size="sm" className="h-8">
+            <Plus className="size-3.5" />
+            新增收藏
+          </Button>
+        }
+      />
 
-      {/* 筛选 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索标题/地址"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索标题/地址"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Select
+              value={groupName || "__all"}
+              onValueChange={(v) => {
+                setGroupName(v === "__all" ? "" : v);
+                setCurrent(1);
+              }}
+            >
+              <SelectTrigger className="h-8 w-44 bg-background/60 text-xs">
+                <SelectValue placeholder="全部分组" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value="__all" className="text-xs">全部分组</SelectItem>
+                {groups.map((g) => (
+                  <SelectItem key={g.groupName} value={g.groupName} className="text-xs">
+                    {g.groupName}（{g.child.length}）
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button variant="ghost" size="sm" onClick={reset} className="h-8 text-xs text-muted-foreground">
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Select
-          value={groupName || "__all"}
-          onValueChange={(v) => {
-            setGroupName(v === "__all" ? "" : v);
-            setCurrent(1);
-          }}
-        >
-          <SelectTrigger className="h-9 w-44">
-            <SelectValue placeholder="全部分组" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">全部分组</SelectItem>
-            {groups.map((g) => (
-              <SelectItem key={g.groupName} value={g.groupName}>
-                {g.groupName}（{g.child.length}）
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button variant="ghost" size="sm" onClick={reset} className="text-muted-foreground">
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -243,19 +252,7 @@ export default function WebsiteManagerPage() {
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
 
       <WebsiteFormDialog
         open={formOpen}
@@ -265,21 +262,13 @@ export default function WebsiteManagerPage() {
         onSuccess={handleMutated}
       />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除「{deleting?.title}」？</AlertDialogTitle>
-            <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`确认删除「${deleting?.title ?? ""}」？`}
+        description="删除后该收藏将无法恢复。"
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

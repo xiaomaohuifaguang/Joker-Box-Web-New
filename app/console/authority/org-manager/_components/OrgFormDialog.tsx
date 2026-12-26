@@ -8,14 +8,9 @@ import { toast } from "sonner";
 import { addOrg, updateOrg } from "@/lib/api/org";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Building2 } from "lucide-react";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
+import { Dialog } from "@/components/ui/dialog";
 import {
   Form,
   FormControl,
@@ -109,15 +104,30 @@ export function OrgFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{isEdit ? "编辑机构" : "新增机构"}</DialogTitle>
-          <DialogDescription>
-            {isEdit ? "修改机构信息。" : "新建一个机构。"}
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Building2}
+        title={isEdit ? "编辑机构" : "新增机构"}
+        description={isEdit ? "修改机构信息。" : "新建一个机构。"}
+        className="sm:max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button
+              type="submit"
+              form="org-form"
+              size="sm"
+              disabled={form.formState.isSubmitting}
+            >
+              {form.formState.isSubmitting ? "提交中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
         <Form {...form}>
           <form
+            id="org-form"
             onSubmit={form.handleSubmit(onSubmit)}
             className="flex flex-col gap-4"
           >
@@ -136,7 +146,7 @@ export function OrgFormDialog({
                         <SelectValue placeholder="选择父级" />
                       </SelectTrigger>
                     </FormControl>
-                    <SelectContent>
+                    <SelectContent position="popper">
                       <SelectItem value="-1">（顶级）</SelectItem>
                       {options
                         .filter(
@@ -168,14 +178,9 @@ export function OrgFormDialog({
                 </FormItem>
               )}
             />
-            <DialogFooter>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? "提交中…" : "保存"}
-              </Button>
-            </DialogFooter>
           </form>
         </Form>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

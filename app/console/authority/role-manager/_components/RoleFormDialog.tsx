@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { addRole, getRoleApiPathTree, getRoleMenuChoose, saveRole } from "@/lib/api/roleManage";
 import { getMenuTreeAll } from "@/lib/api/menuManage";
 import { notifyApiError } from "@/lib/api";
@@ -9,14 +11,7 @@ import { buildApiPathSaveTree } from "@/lib/apiPathTree";
 import { MENU_TYPE, apiPathKey } from "@/types";
 import type { MenuApiPathServer, MenuNode, RoleRecord, SelectOption } from "@/types";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -165,15 +160,25 @@ export function RoleFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={isEdit ? "sm:max-w-5xl" : "sm:max-w-md"}>
-        <DialogHeader>
-          <DialogTitle>{isEdit ? "编辑角色" : "新增角色"}</DialogTitle>
-          <DialogDescription>
-            {isEdit ? "配置角色名称、后台管理标记与权限。" : "新建一个角色。"}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="flex flex-col gap-4 py-1">
+      <ObsidianDialogContent
+        icon={ShieldCheck}
+        title={isEdit ? "编辑角色" : "新增角色"}
+        description={
+          isEdit ? "配置角色名称、后台管理标记与权限。" : "新建一个角色。"
+        }
+        className={isEdit ? "sm:max-w-5xl" : "sm:max-w-md"}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
           {/* 字段 */}
           {isEdit ? (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
@@ -217,7 +222,7 @@ export function RoleFormDialog({
                 <SelectTrigger>
                   <SelectValue placeholder="不复制" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper">
                   <SelectItem value="__none">（不复制）</SelectItem>
                   {roles.map((r) => (
                     <SelectItem key={r.key} value={r.key}>
@@ -319,16 +324,7 @@ export function RoleFormDialog({
             </div>
           )}
         </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

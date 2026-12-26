@@ -1,10 +1,10 @@
 # app/console — 后台
 
-`layout.tsx` = `<RequireAdmin>` + `SidebarProvider`（方案 C 精工壳体：紧凑 8px 框距 + 左 `ConsoleSidebar(variant="crafted")` + `SidebarInset` + `AiSidebarAutoCollapse` + 右侧精工圆角 `AiChatDockPanel(variant="console")`）；顶栏 `h-12`（与 AI 面板齐平）= 边框折叠钮 + `ConsoleBreadcrumb`（菜单树+路由算路径链，末段边框胶囊）+ 连体分格工具排（全局搜索 / `AiChatTrigger` / 外观菜单）。有 `loading.tsx`/`error.tsx`。`page.tsx` 是后台首页，暂为空白（`return null`，内容待定；`RequireAdmin` 对 `/console` 的菜单树豁免保留）。Sidebar 菜单 backend-driven（`useMenuTree` menuType=-1），折叠态父项点开向右浮层，footer 曜石迷你凭卡。`_components/`：ConsoleSidebar（`components/app-shell/AppSidebar` 薄封装）、ConsoleBreadcrumb。
+`layout.tsx` = `<RequireAdmin>` + `ConsoleTitleSync`（按 `useActiveMenu` 联动 `document.title` 为 `{菜单名} - Joker Box`） + `SidebarProvider`（方案 C 精工壳体：紧凑 8px 框距 + 左 `ConsoleSidebar(variant="crafted")` + `SidebarInset` + `AiSidebarAutoCollapse` + 右侧精工圆角 `AiChatDockPanel(variant="console")`）；顶栏 `h-12`（与 AI 面板齐平）= 边框折叠钮 + `ConsoleBreadcrumb`（菜单树+路由+query 算路径链，末段边框胶囊）+ 连体分格工具排（全局搜索 / `AiChatTrigger` / 外观菜单）。有 `loading.tsx`/`error.tsx`。`page.tsx` 是后台首页，暂为空白（`return null`，内容待定；`RequireAdmin` 对 `/console` 的菜单树豁免保留）。Sidebar 菜单 backend-driven（`useMenuTree` menuType=-1），折叠态父项点开向右浮层，footer 曜石迷你凭卡。`_components/`：ConsoleSidebar（`components/app-shell/AppSidebar` 薄封装）、ConsoleBreadcrumb。
 
 路由权限：`<RequireAdmin>` 用后台菜单树判断（URL 直进无权限路由 → 404），见 `components/README.md`。
 
-通用约定：分页列表 hook 收 `{search,current,size,refreshKey}`，增删改后 `setRefreshKey(k=>k+1)` 重拉；分页用共享 `components/DataPagination`，空行用 `TableEmptyRow`；页面标题用 `text-page-title font-semibold`；删除走 AlertDialog 二次确认。
+通用约定：后台管理页、数据展板与代码工厂已统一至 **方案 B · 曜石冠顶台**（共享原语在 `components/console/`：`ConsolePageHeader` 动态跟随菜单名/图标/描述、`ConsoleTableCard`、`ObsidianDialogContent`、`ObsidianConfirmDialog`；后端代码工厂模板已同步）；分页列表 hook 收 `{search,current,size,refreshKey}`，增删改后 `setRefreshKey(k=>k+1)` 重拉；分页用共享 `components/DataPagination`，空行用 `TableEmptyRow`；删除走曜石二次确认。
 
 ## authority/（权限）
 - `org-manager/`：机构管理。左机构树（后端虚拟根 id=-1「全部」为第一层单节点）+ 右列表（表格+分页+搜索）。CRUD：新增/编辑（`OrgFormDialog` 父级 Select）、删除（AlertDialog）。`_components/`(OrgListPanel, OrgFormDialog)。

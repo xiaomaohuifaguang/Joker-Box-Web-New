@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { format } from "date-fns";
-import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Eye, Megaphone, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { useSystemPromptPage } from "@/hooks/useSystemPromptPage";
 import { removeSysPrompt } from "@/lib/api/systemPrompt";
 import { notifyApiError } from "@/lib/api";
@@ -21,16 +24,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { SystemPrompt } from "@/types";
 import { SystemPromptFormDialog } from "./_components/SystemPromptFormDialog";
 import { SystemPromptDetailDialog } from "./_components/SystemPromptDetailDialog";
@@ -112,54 +105,70 @@ export default function SystemPromptPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">系统提示</h1>
-        <Button onClick={openAdd} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增系统提示
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="系统提示"
+        icon={Megaphone}
+        subtitle={`共 ${total.toLocaleString()} 条公告 · 到期自动下线`}
+        actions={
+          <Button onClick={openAdd} size="sm" className="h-8">
+            <Plus className="size-3.5" />
+            新增系统提示
+          </Button>
+        }
+      />
 
-      {/* 筛选 */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索提示消息"
-            className="h-9 w-56 pl-8"
-          />
-        </div>
-        <div className="flex items-center gap-2">
-          <Switch
-            id="sys-prompt-active-only"
-            checked={activeOnly}
-            onCheckedChange={(checked) => {
-              setActiveOnly(checked === true);
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索提示消息"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <div className="flex items-center gap-2 px-1">
+              <Switch
+                id="sys-prompt-active-only"
+                checked={activeOnly}
+                onCheckedChange={(checked) => {
+                  setActiveOnly(checked === true);
+                  setCurrent(1);
+                }}
+              />
+              <Label
+                htmlFor="sys-prompt-active-only"
+                className="cursor-pointer text-xs font-normal text-muted-foreground"
+              >
+                仅看生效中
+              </Label>
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={reset}
+              className="h-8 text-xs text-muted-foreground"
+            >
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
               setCurrent(1);
             }}
           />
-          <Label
-            htmlFor="sys-prompt-active-only"
-            className="cursor-pointer text-sm font-normal text-muted-foreground"
-          >
-            仅看生效中
-          </Label>
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={reset}
-          className="text-muted-foreground"
-        >
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -265,19 +274,7 @@ export default function SystemPromptPage() {
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
 
       <SystemPromptFormDialog
         open={formOpen}
@@ -291,24 +288,21 @@ export default function SystemPromptPage() {
         onClose={() => setDetail(null)}
       />
 
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除这条系统提示？</AlertDialogTitle>
-            <AlertDialogDescription>
-              「
-              {deleting && deleting.prompt.length > 30
-                ? `${deleting.prompt.slice(0, 30)}…`
-                : deleting?.prompt}
-              」删除后不可恢复。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ObsidianConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title="确认删除这条系统提示？"
+        description={
+          <>
+            「
+            {deleting && deleting.prompt.length > 30
+              ? `${deleting.prompt.slice(0, 30)}…`
+              : deleting?.prompt}
+            」删除后不可恢复。
+          </>
+        }
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

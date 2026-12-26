@@ -11,7 +11,8 @@ import {
 } from "@/lib/api/aiChannel";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import { CircleAlert, Plus, Trash2 } from "lucide-react";
+import { Cable, CircleAlert, Plus, Trash2 } from "lucide-react";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
   Table,
   TableBody,
@@ -20,14 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -289,17 +283,27 @@ export function AiChannelFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden p-0 sm:max-w-3xl">
-        <DialogHeader className="shrink-0 border-b px-6 py-5 pr-12">
-          <DialogTitle className="font-display text-xl">
-            {editing ? "编辑渠道" : "新增渠道"}
-          </DialogTitle>
-          <DialogDescription>
-            配置连接凭证，并维护该渠道可调用的模型。
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5">
+      <ObsidianDialogContent
+        icon={Cable}
+        title={editing ? "编辑渠道" : "新增渠道"}
+        description="配置连接凭证，并维护该渠道可调用的模型。"
+        className="max-h-[90vh] sm:max-w-3xl"
+        bodyClassName="overflow-y-auto"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={busy || testing || modelsLoading || detailLoading || infoError}
+            >
+              {busy ? "保存中…" : "保存渠道"}
+            </Button>
+          </>
+        }
+      >
 
         {detailLoading ? (
           <div className="flex flex-col gap-4">
@@ -522,20 +526,7 @@ export function AiChannelFormDialog({
             </section>
           </div>
         )}
-        </div>
-
-        <DialogFooter className="shrink-0 border-t bg-surface px-6 py-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button
-            onClick={submit}
-            disabled={busy || testing || modelsLoading || detailLoading || infoError}
-          >
-            {busy ? "保存中…" : "保存渠道"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

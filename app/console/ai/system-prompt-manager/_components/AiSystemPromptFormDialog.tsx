@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MessageSquareText } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
   addSystemPrompt,
   getSystemPromptInfo,
@@ -9,14 +11,7 @@ import {
 } from "@/lib/api/aiSystemPrompt";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -130,13 +125,26 @@ export function AiSystemPromptFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑提示词" : "新增提示词"}</DialogTitle>
-          <DialogDescription>
-            {editing ? "修改系统提示词。" : "新建一条系统提示词。"}
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={MessageSquareText}
+        title={editing ? "编辑提示词" : "新增提示词"}
+        description={editing ? "修改系统提示词。" : "新建一条系统提示词。"}
+        className="sm:max-w-2xl"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={busy || detailLoading || infoError}
+            >
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
 
         {detailLoading ? (
           <div className="flex flex-col gap-4">
@@ -180,19 +188,7 @@ export function AiSystemPromptFormDialog({
             </div>
           </div>
         )}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button
-            onClick={submit}
-            disabled={busy || detailLoading || infoError}
-          >
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

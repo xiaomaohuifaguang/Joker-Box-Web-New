@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus, RotateCcw, Search, Star, Trash2 } from "lucide-react";
+import { Pencil, Plus, RotateCcw, Search, Sparkles, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { useAiModelPage } from "@/hooks/useAiModelPage";
 import { removeAiModel, setDefaultModel, clearDefaultModel } from "@/lib/api/aiModel";
 import { notifyApiError } from "@/lib/api";
@@ -19,16 +22,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { AiModel, AiModelType } from "@/types";
 import { AI_MODEL_TYPE_LABELS } from "@/types";
 import { AiModelFormDialog } from "./_components/AiModelFormDialog";
@@ -141,54 +134,71 @@ export default function ModelManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">模型管理</h1>
-        {/* 类型分段：全部 / 对话模型 / 向量模型 */}
-        <ToggleGroup
-          type="single"
-          value={type}
-          onValueChange={(v) => {
-            if (!v) return; // 点击已选项回传 ""，忽略以保持单选
-            setType(v as TypeTab);
-            setCurrent(1);
-          }}
-          className="rounded-lg border bg-surface p-0.5"
-        >
-          {TYPE_TABS.map((t) => (
-            <ToggleGroupItem
-              key={t.value}
-              value={t.value}
-              className="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:shadow-sm"
+      <ConsolePageHeader
+        defaultTitle="模型管理"
+        icon={Sparkles}
+        subtitle={`共 ${total.toLocaleString()} 个模型 · 支持设置默认对话/向量模型`}
+        actions={
+          <>
+            <ToggleGroup
+              type="single"
+              value={type}
+              onValueChange={(v) => {
+                if (!v) return; // 点击已选项回传 ""，忽略以保持单选
+                setType(v as TypeTab);
+                setCurrent(1);
+              }}
+              className="rounded-lg border border-white/15 bg-white/[0.06] p-0.5"
             >
-              {t.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Button onClick={openAdd} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增模型
-        </Button>
-      </div>
+              {TYPE_TABS.map((t) => (
+                <ToggleGroupItem
+                  key={t.value}
+                  value={t.value}
+                  className="h-7 px-3 text-xs text-(--ink-muted) hover:bg-white/10 hover:text-(--ink-fg) data-[state=on]:bg-white/16 data-[state=on]:text-(--ink-fg) data-[state=on]:shadow-none"
+                >
+                  {t.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <Button onClick={openAdd} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增模型
+            </Button>
+          </>
+        }
+      />
 
-      {/* 筛选 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索名称/模型"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索名称/模型"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Button variant="ghost" size="sm" onClick={reset} className="h-8 text-xs text-muted-foreground">
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Button variant="ghost" size="sm" onClick={reset} className="text-muted-foreground">
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -309,19 +319,7 @@ export default function ModelManagerPage() {
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
 
       <AiModelFormDialog
         open={formOpen}
@@ -330,66 +328,49 @@ export default function ModelManagerPage() {
         onSuccess={handleMutated}
       />
 
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除「{deleting?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ObsidianConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`确认删除「${deleting?.name ?? ""}」？`}
+        description="删除后该模型配置将无法恢复。"
+        onConfirm={confirmDelete}
+      />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!settingDefault}
         onOpenChange={(o) => !o && setSettingDefault(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              设为{settingDefault ? AI_MODEL_TYPE_LABELS[settingDefault.type] : ""}默认
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              将「{settingDefault?.name}」设为
-              {settingDefault ? AI_MODEL_TYPE_LABELS[settingDefault.type] : ""}
-              默认？同类型当前默认将被替换。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmSetDefault}>
-              设为默认
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        icon={Star}
+        destructive={false}
+        title={`设为${settingDefault ? AI_MODEL_TYPE_LABELS[settingDefault.type] : ""}默认`}
+        subtitle="同类型当前默认将被替换"
+        description={
+          <>
+            将「{settingDefault?.name}」设为
+            {settingDefault ? AI_MODEL_TYPE_LABELS[settingDefault.type] : ""}
+            默认？
+          </>
+        }
+        confirmLabel="设为默认"
+        onConfirm={confirmSetDefault}
+      />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!clearingDefault}
         onOpenChange={(o) => !o && setClearingDefault(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              解除{clearingDefault ? AI_MODEL_TYPE_LABELS[clearingDefault.type] : ""}默认
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              解除「{clearingDefault?.name}」的
-              {clearingDefault ? AI_MODEL_TYPE_LABELS[clearingDefault.type] : ""}
-              默认？解除后该类型暂无默认模型。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmClearDefault}>
-              解除默认
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        icon={Star}
+        destructive={false}
+        title={`解除${clearingDefault ? AI_MODEL_TYPE_LABELS[clearingDefault.type] : ""}默认`}
+        subtitle="解除后该类型暂无默认模型"
+        description={
+          <>
+            解除「{clearingDefault?.name}」的
+            {clearingDefault ? AI_MODEL_TYPE_LABELS[clearingDefault.type] : ""}
+            默认？
+          </>
+        }
+        confirmLabel="解除默认"
+        onConfirm={confirmClearDefault}
+      />
     </div>
   );
 }

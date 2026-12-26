@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Users } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { useOrgTree } from "@/hooks/useOrgTree";
 import { getRoleSelector } from "@/lib/api/apiPath";
 import { OrgTreePanel } from "@/app/console/authority/_components/OrgTreePanel";
@@ -30,9 +32,13 @@ export default function UserManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <h1 className="text-page-title font-semibold">用户管理</h1>
-      <div className="flex flex-1 min-h-0 overflow-hidden rounded-lg border bg-background">
-        <div className="w-80 shrink-0 border-r bg-surface">
+      <ConsolePageHeader
+        defaultTitle="用户管理"
+        icon={Users}
+        subtitle="按组织机构检索成员、绑定角色与重置密码"
+      />
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[272px_1fr]">
+        <div className="min-h-0 overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
           <OrgTreePanel
             tree={tree}
             loading={treeLoading}
@@ -40,7 +46,7 @@ export default function UserManagerPage() {
             onSelect={setSelectedId}
           />
         </div>
-        <div className="flex-1 overflow-hidden">
+        <div className="min-h-0 min-w-0 overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
           <UserListPanel
             key={selectedId}
             orgId={selectedId}

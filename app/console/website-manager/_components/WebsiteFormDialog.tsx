@@ -1,18 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Globe } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { addWebsite, updateWebsite } from "@/lib/api/websiteManage";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -119,13 +114,22 @@ export function WebsiteFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑收藏" : "新增收藏"}</DialogTitle>
-          <DialogDescription>
-            {editing ? "修改收藏网站。" : "新建一个收藏网站。"}
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Globe}
+        title={editing ? "编辑收藏" : "新增收藏"}
+        description={editing ? "修改收藏网站。" : "新建一个收藏网站。"}
+        className="sm:max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-[64px_1fr] items-center gap-x-4 gap-y-3">
             <Label className="text-sm text-muted-foreground">分组</Label>
@@ -184,15 +188,7 @@ export function WebsiteFormDialog({
             />
           </div>
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

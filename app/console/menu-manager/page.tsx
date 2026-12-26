@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Layers, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { useMenuTreeAll } from "@/hooks/useMenuTreeAll";
 import { removeMenu, updateMenu } from "@/lib/api/menuManage";
 import { notifyApiError } from "@/lib/api";
@@ -13,16 +15,6 @@ import {
   ToggleGroup,
   ToggleGroupItem,
 } from "@/components/ui/toggle-group";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { MenuTreeTable } from "./_components/MenuTreeTable";
 import { MenuFormDialog } from "./_components/MenuFormDialog";
 
@@ -93,29 +85,35 @@ export default function MenuManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">菜单管理</h1>
-        <ToggleGroup
-          type="single"
-          value={String(menuType)}
-          onValueChange={(v) => v && setMenuType(Number(v))}
-          className="rounded-lg border bg-surface p-0.5"
-        >
-          {MENU_TYPES.map((t) => (
-            <ToggleGroupItem
-              key={t.value}
-              value={String(t.value)}
-              className="h-7 px-3 text-xs data-[state=on]:bg-background data-[state=on]:shadow-sm"
+      <ConsolePageHeader
+        defaultTitle="菜单管理"
+        icon={Layers}
+        subtitle={`当前共 ${tree?.length ?? 0} 个顶级节点 · 支持拖拽排序与改挂`}
+        actions={
+          <>
+            <ToggleGroup
+              type="single"
+              value={String(menuType)}
+              onValueChange={(v) => v && setMenuType(Number(v))}
+              className="rounded-lg border border-white/15 bg-white/[0.06] p-0.5"
             >
-              {t.label}
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-        <Button onClick={openAddTop} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增顶级菜单
-        </Button>
-      </div>
+              {MENU_TYPES.map((t) => (
+                <ToggleGroupItem
+                  key={t.value}
+                  value={String(t.value)}
+                  className="h-7 px-3 text-xs text-(--ink-muted) hover:bg-white/10 hover:text-(--ink-fg) data-[state=on]:bg-white/16 data-[state=on]:text-(--ink-fg) data-[state=on]:shadow-none"
+                >
+                  {t.label}
+                </ToggleGroupItem>
+              ))}
+            </ToggleGroup>
+            <Button onClick={openAddTop} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增顶级菜单
+            </Button>
+          </>
+        }
+      />
 
       <MenuTreeTable
         tree={tree}
@@ -137,23 +135,15 @@ export default function MenuManagerPage() {
         onSuccess={refresh}
       />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除？</AlertDialogTitle>
-            <AlertDialogDescription>
-              将删除菜单「{deleting?.name}」，此操作不可撤销。若其下有子菜单，后端可能拒绝。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title="确认删除菜单？"
+        description={
+          <>将删除菜单「{deleting?.name}」，此操作不可撤销。若其下有子菜单，后端可能拒绝。</>
+        }
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

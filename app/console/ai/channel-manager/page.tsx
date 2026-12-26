@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 
 import type {AiChannel} from "@/types";
 import {Button} from "@/components/ui/button";
-import { Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Cable, Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import {Input} from "@/components/ui/input";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Skeleton} from "@/components/ui/skeleton";
@@ -12,15 +15,6 @@ import {useAiChannelPage} from "@/hooks/useAiChannelPage";
 import {toast} from "sonner";
 import { notifyApiError } from "@/lib/api";
 import {removeAiChannel} from "@/lib/api/aiChannel";
-import {
-AlertDialog,
-AlertDialogAction,
-AlertDialogCancel,
-AlertDialogContent,
-AlertDialogDescription, AlertDialogFooter,
-AlertDialogHeader,
-AlertDialogTitle
-} from "@/components/ui/alert-dialog";
 import { AiChannelFormDialog } from "./_components/AiChannelFormDialog";
 import { AiChannelDetailDialog } from "./_components/AiChannelDetailDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -91,40 +85,54 @@ export default function AiChannelPage() {
 
         return (
         <div className="flex h-full flex-col gap-4">
-            <div className="flex flex-wrap items-center gap-3">
-                <h1 className="text-page-title font-semibold">渠道管理</h1>
-                <Button
-                        onClick={openAdd}
-                        size="sm" className="ml-auto">
-                    <Plus className="h-4 w-4" />
-                    新增
-                </Button>
-            </div>
+            <ConsolePageHeader
+                defaultTitle="渠道管理"
+                icon={Cable}
+                subtitle={`共 ${total.toLocaleString()} 个渠道 · 管理 API 凭证与模型清单`}
+                actions={
+                    <Button onClick={openAdd} size="sm" className="h-8">
+                        <Plus className="size-3.5" />
+                        新增渠道
+                    </Button>
+                }
+            />
 
-            {/* 筛选 */}
-            <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                    <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                            value={searchInput}
-                            onChange={(e) => setSearchInput(e.target.value)}
-                    placeholder="搜索"
-                    className="h-9 w-56 pl-8"
+            <ConsoleTableCard
+                toolbar={
+                    <>
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={searchInput}
+                                onChange={(e) => setSearchInput(e.target.value)}
+                                placeholder="搜索渠道名称"
+                                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+                            />
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={reset}
+                            className="h-8 text-xs text-muted-foreground"
+                        >
+                            <RotateCcw className="size-3.5" />
+                            重置
+                        </Button>
+                    </>
+                }
+                footer={
+                    <DataPagination
+                        current={current}
+                        size={size}
+                        total={total}
+                        onCurrentChange={setCurrent}
+                        onSizeChange={(s) => {
+                            setSize(s);
+                            setCurrent(1);
+                        }}
                     />
-                </div>
-                <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={reset}
-                        className="text-muted-foreground"
-                >
-                    <RotateCcw className="h-4 w-4" />
-                    重置
-                </Button>
-            </div>
-
-            {/* 表格 */}
-            <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+                }
+            >
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
@@ -214,43 +222,25 @@ export default function AiChannelPage() {
                         )}
                     </TableBody>
                 </Table>
-            </div>
+            </ConsoleTableCard>
 
-            {/* 分页 */}
-            <DataPagination
-              current={current}
-              size={size}
-              total={total}
-              onCurrentChange={setCurrent}
-              onSizeChange={(s) => {
-                setSize(s);
-                setCurrent(1);
-              }}
-            />
             <AiChannelFormDialog
-                    open={formOpen}
-                    onOpenChange={setFormOpen}
-                    editing={editing}
-                    onSuccess={handleMutated}
+                open={formOpen}
+                onOpenChange={setFormOpen}
+                editing={editing}
+                onSuccess={handleMutated}
             />
             <AiChannelDetailDialog
-                    detail={viewing}
-                    onClose={() => setViewing(null)}
+                detail={viewing}
+                onClose={() => setViewing(null)}
             />
-            <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-            <AlertDialogContent>
-                <AlertDialogHeader>
-                    <AlertDialogTitle>
-                        确认删除「{deleting?.name}」？
-                    </AlertDialogTitle>
-                    <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                    <AlertDialogCancel>取消</AlertDialogCancel>
-                    <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-                </AlertDialogFooter>
-            </AlertDialogContent>
-            </AlertDialog>
+            <ObsidianConfirmDialog
+                open={!!deleting}
+                onOpenChange={(o) => !o && setDeleting(null)}
+                title={`确认删除「${deleting?.name ?? ""}」？`}
+                description="删除后该渠道及凭证配置将无法恢复。"
+                onConfirm={confirmDelete}
+            />
         </div>
         );
         }

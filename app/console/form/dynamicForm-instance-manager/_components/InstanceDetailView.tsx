@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ClipboardList } from "lucide-react";
+import {
+  ConsolePageHeader,
+  CREST_OUTLINE_BTN_CLASS,
+} from "@/components/console/ConsolePageHeader";
 import { getDynamicFormInstanceInfo } from "@/lib/api/dynamicForm";
+import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Container } from "@/components/Container";
@@ -63,47 +68,57 @@ export function InstanceDetailView({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 头部：返回 + 标题 + 元信息（不随表单收窄，保持后台布局） */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack} className="text-muted-foreground">
-          <ArrowLeft className="h-4 w-4" />
-          返回
-        </Button>
-        <h1 className="text-page-title font-semibold">
-          {form?.name ?? "实例详情"}
-        </h1>
-        {form?.version && (
-          <span className="font-mono text-xs text-muted-foreground">v{form.version}</span>
-        )}
-      </div>
-      {form?.description && (
-        <p className="text-sm text-muted-foreground">{form.description}</p>
-      )}
+      {/* 曜石冠顶：显式锁定 title 为表单自身名称 */}
+      <ConsolePageHeader
+        icon={ClipboardList}
+        title={form?.name ?? "实例详情"}
+        subtitle={
+          [
+            form?.version ? `v${form.version}` : null,
+            form?.description || "只读实例预览",
+          ]
+            .filter(Boolean)
+            .join(" · ")
+        }
+        leading={
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={onBack}
+            aria-label="返回实例列表"
+            className={cn("size-8", CREST_OUTLINE_BTN_CLASS)}
+          >
+            <ArrowLeft className="size-4" />
+          </Button>
+        }
+      />
 
       {/* 表单区：宽度与前台填表页一致（Container：85% / max 1600 居中） */}
       {loading ? (
         <Container>
-          <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-3 rounded-2xl border border-border/75 bg-surface p-6 shadow-xs">
             {Array.from({ length: 4 }).map((_, i) => (
               <Skeleton key={i} className="h-16 w-full" />
             ))}
           </div>
         </Container>
       ) : error ? (
-        <div className="flex items-center justify-center rounded-lg border py-24">
+        <div className="flex items-center justify-center rounded-2xl border border-border/75 bg-surface py-24 shadow-xs">
           <p className="text-sm text-muted-foreground">{error}</p>
         </div>
       ) : form ? (
         <Container className="mt-2">
-          <DynamicFormRenderer
-            fields={form.fields ?? []}
-            groups={form.groups ?? []}
-            linkageRules={[]}
-            values={values}
-            errors={{}}
-            onChange={() => {}}
-            disabled
-          />
+          <div className="rounded-2xl border border-border/75 bg-surface p-6 shadow-xs">
+            <DynamicFormRenderer
+              fields={form.fields ?? []}
+              groups={form.groups ?? []}
+              linkageRules={[]}
+              values={values}
+              errors={{}}
+              onChange={() => {}}
+              disabled
+            />
+          </div>
         </Container>
       ) : null}
     </div>
