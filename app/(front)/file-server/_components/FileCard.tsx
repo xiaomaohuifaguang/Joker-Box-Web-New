@@ -1,120 +1,130 @@
 "use client";
 
 import {
+  ChevronRight,
   Download,
-  File,
-  FileArchive,
-  FileAudio,
-  FileImage,
-  FileText,
-  FileVideo,
-  Folder,
+  FolderOpen,
   Pencil,
   Trash2,
 } from "lucide-react";
-import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
 import { Button } from "@/components/ui/button";
+import { ContextMenu, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { cn } from "@/lib/utils";
 import type { FileItem } from "@/types";
 import { FileMenuItems } from "./FileMenuItems";
+import { extOf, formatBytes, TypedFileBadge } from "./fileMeta";
 
-// 按 type/contentType 渲染图标（组件形式，避免 render 内调用函数返回组件类型触发 static-components）。
-export function FileIcon({ item, className }: { item: FileItem; className?: string }) {
-  if (item.type === "folder") return <Folder className={className} />;
-  const ct = item.contentType;
-  if (ct.startsWith("image/")) return <FileImage className={className} />;
-  if (ct.includes("pdf")) return <FileText className={className} />;
-  if (
-    ct.includes("zip") ||
-    ct.includes("compressed") ||
-    ct.includes("tar") ||
-    ct.includes("rar") ||
-    ct.includes("7z")
-  )
-    return <FileArchive className={className} />;
-  if (ct.startsWith("video/")) return <FileVideo className={className} />;
-  if (ct.startsWith("audio/")) return <FileAudio className={className} />;
-  if (
-    ct.startsWith("text/") ||
-    ct.includes("json") ||
-    ct.includes("xml") ||
-    ct.includes("javascript")
-  )
-    return <FileText className={className} />;
-  return <File className={className} />;
-}
-
-// 格式化字节数。
-export function formatBytes(n: number): string {
-  if (!n) return "0 B";
-  const units = ["B", "KB", "MB", "GB", "TB"];
-  const i = Math.min(units.length - 1, Math.floor(Math.log(n) / Math.log(1024)));
-  return `${(n / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
-}
-
-// 卡片视图：点文件夹进入/点文件下载；hover 出操作；右键出菜单。
+// 横向宽卡（方案 C1）：
+// 单击选中（联动右侧检视栏）；双击文件夹打开 / 双击文件下载；悬停或聚焦浮现快捷操作；右键出菜单。
 export function FileCard({
   item,
+  selected,
+  onSelect,
   onOpen,
   onRename,
   onDelete,
   onDownload,
 }: {
   item: FileItem;
+  selected: boolean;
+  onSelect: () => void;
   onOpen: () => void;
   onRename: () => void;
   onDelete: () => void;
   onDownload: () => void;
 }) {
   const isFolder = item.type === "folder";
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div className="group relative flex flex-col items-center gap-2 rounded-lg border p-3 text-center transition-all hover:border-brand hover:shadow-sm">
-          <button
-            type="button"
-            onClick={isFolder ? onOpen : onDownload}
-            className="flex w-full flex-col items-center gap-2"
-          >
-            <FileIcon
-              item={item}
-              className={`h-9 w-9 ${isFolder ? "text-brand" : "text-muted-foreground"}`}
-            />
-            <span className="line-clamp-2 break-all text-xs font-medium">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-pressed={selected}
+          onClick={onSelect}
+          onDoubleClick={isFolder ? onOpen : onDownload}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              if (isFolder) onOpen();
+              else onDownload();
+            } else if (e.key === " ") {
+              e.preventDefault();
+              onSelect();
+            }
+          }}
+          className={cn(
+            "group relative flex cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            selected
+              ? "border-brand/60 bg-brand/8 shadow-xs ring-1 ring-brand/25"
+              : "border-border/70 bg-surface hover:border-brand/40",
+          )}
+        >
+          <TypedFileBadge item={item} size="md" />
+          <div className="min-w-0 flex-1">
+            <div
+              className="truncate text-[13px] font-medium text-foreground"
+              title={item.filename}
+            >
               {item.filename}
-            </span>
-          </button>
-          <span className="text-xs text-muted-foreground">
-            {isFolder ? "文件夹" : formatBytes(item.size)}
-          </span>
-          <div className="absolute right-1 top-1 flex items-center gap-0.5 rounded-md bg-background/80 p-0.5 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
+            </div>
+            <div className="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground tabular-nums">
+              {isFolder ? (
+                <span>{(item.updateTime ?? "").slice(0, 10) || "文件夹"}</span>
+              ) : (
+                <>
+                  <span>{formatBytes(item.size)}</span>
+                  <span className="rounded bg-background px-1 py-px font-mono text-[10px] ring-1 ring-border/55">
+                    {extOf(item)}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          {isFolder && (
+            <ChevronRight className="size-4 shrink-0 text-muted-foreground/45 transition-transform group-hover:translate-x-0.5 group-hover:opacity-0" />
+          )}
+
+          {/* 悬停/聚焦快捷操作（阻止冒泡避免触发选中或双击打开） */}
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+            className="absolute right-2 flex items-center gap-0.5 rounded-lg border border-border/60 bg-background/95 p-0.5 opacity-0 shadow-2xs backdrop-blur-sm transition-opacity focus-within:opacity-100 group-hover:opacity-100"
+          >
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6"
+              className="size-6 rounded-md"
+              onClick={isFolder ? onOpen : onDownload}
+              aria-label={isFolder ? "打开" : "下载"}
+              title={isFolder ? "打开" : "下载"}
+            >
+              {isFolder ? (
+                <FolderOpen className="size-3" />
+              ) : (
+                <Download className="size-3" />
+              )}
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-6 rounded-md"
               onClick={onRename}
               aria-label="重命名"
+              title="重命名"
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="size-3" />
             </Button>
-            {!isFolder && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6"
-                onClick={onDownload}
-                aria-label="下载"
-              >
-                <Download className="h-3 w-3" />
-              </Button>
-            )}
             <Button
               variant="ghost"
               size="icon"
-              className="h-6 w-6 text-muted-foreground hover:text-destructive"
+              className="size-6 rounded-md text-muted-foreground hover:text-destructive"
               onClick={onDelete}
               aria-label="删除"
+              title="删除"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="size-3" />
             </Button>
           </div>
         </div>
