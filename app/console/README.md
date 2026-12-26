@@ -4,7 +4,7 @@
 
 路由权限：`<RequireAdmin>` 用后台菜单树判断（URL 直进无权限路由 → 404），见 `components/README.md`。
 
-通用约定：后台页面正逐步统一至 **方案 B · 曜石冠顶台**（共享原语在 `components/console/`：`ConsolePageHeader` 动态跟随菜单名/图标/描述、`ConsoleTableCard`、`ObsidianDialogContent`、`ObsidianConfirmDialog`；后端代码工厂模板已同步）；分页列表 hook 收 `{search,current,size,refreshKey}`，增删改后 `setRefreshKey(k=>k+1)` 重拉；分页用共享 `components/DataPagination`，空行用 `TableEmptyRow`；删除走曜石二次确认。
+通用约定：后台管理页、数据展板与代码工厂已统一至 **方案 B · 曜石冠顶台**（共享原语在 `components/console/`：`ConsolePageHeader` 动态跟随菜单名/图标/描述、`ConsoleTableCard`、`ObsidianDialogContent`、`ObsidianConfirmDialog`；后端代码工厂模板已同步）；分页列表 hook 收 `{search,current,size,refreshKey}`，增删改后 `setRefreshKey(k=>k+1)` 重拉；分页用共享 `components/DataPagination`，空行用 `TableEmptyRow`；删除走曜石二次确认。
 
 ## authority/（权限）
 - `org-manager/`：机构管理。左机构树（后端虚拟根 id=-1「全部」为第一层单节点）+ 右列表（表格+分页+搜索）。CRUD：新增/编辑（`OrgFormDialog` 父级 Select）、删除（AlertDialog）。`_components/`(OrgListPanel, OrgFormDialog)。

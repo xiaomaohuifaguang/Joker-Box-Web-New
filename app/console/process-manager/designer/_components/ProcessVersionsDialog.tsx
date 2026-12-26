@@ -12,22 +12,9 @@ import type { ProcessDefinition, ProcessDefinitionVersion } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
+import { Dialog } from "@/components/ui/dialog";
 import {
   Table,
   TableBody,
@@ -102,18 +89,14 @@ export function ProcessVersionsDialog({
   return (
     <>
       <Dialog open={process != null} onOpenChange={onOpenChange}>
-        <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <History className="h-4 w-4 text-muted-foreground" />
-              版本历史{process?.processName ? ` · ${process.processName}` : ""}
-            </DialogTitle>
-            <DialogDescription>
-              查看已发布的流程历史快照，可只读预览或回滚到指定历史版本。
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="min-h-0 flex-1 overflow-auto rounded-md border">
+        <ObsidianDialogContent
+          icon={History}
+          title={`版本历史${process?.processName ? ` · ${process.processName}` : ""}`}
+          description="查看已发布的流程历史快照，可只读预览或回滚到指定历史版本。"
+          className="sm:max-w-2xl"
+          bodyClassName="max-h-[65vh] overflow-auto"
+        >
+          <div className="overflow-hidden rounded-xl border border-border/70">
             {loading ? (
               <div className="flex flex-col gap-2 p-4">
                 {Array.from({ length: 4 }).map((_, i) => (
@@ -202,33 +185,28 @@ export function ProcessVersionsDialog({
               </Table>
             )}
           </div>
-        </DialogContent>
+        </ObsidianDialogContent>
       </Dialog>
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={rolling != null}
         onOpenChange={(open) => {
-          if (!open && !submitting) setRolling(null);
+          if (!open) setRolling(null);
         }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              确认回滚「{process?.processName}」到 v{rolling?.version}？
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              将把流程定义恢复至历史版本 v{rolling?.version} 的配置。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={submitting}>取消</AlertDialogCancel>
-            <Button disabled={submitting} onClick={confirmRollback}>
-              {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-              确认回滚
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        icon={History}
+        destructive={false}
+        busy={submitting}
+        title={`确认回滚「${process?.processName ?? ""}」到 v${rolling?.version ?? ""}？`}
+        subtitle="将恢复至所选历史快照"
+        description={`将把流程定义恢复至历史版本 v${rolling?.version ?? ""} 的配置。`}
+        confirmLabel={
+          <>
+            {submitting && <Loader2 className="size-3.5 animate-spin" />}
+            确认回滚
+          </>
+        }
+        onConfirm={confirmRollback}
+      />
     </>
   );
 }

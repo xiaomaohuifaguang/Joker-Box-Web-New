@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Cpu } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
     addAiProvider,
     getAiProviderInfo,
@@ -9,14 +11,7 @@ import {
 } from "@/lib/api/aiProvider";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-    Dialog,
-    DialogContent,
-    DialogDescription,
-    DialogFooter,
-    DialogHeader,
-    DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -127,14 +122,26 @@ export function AiProviderFormDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-2xl">
-                <DialogHeader>
-                    <DialogTitle>{editing ? "编辑" : "新增"}</DialogTitle>
-                    <DialogDescription>
-                        {editing ? "修改此数据" : "新建一条数据"}
-                    </DialogDescription>
-                </DialogHeader>
-
+            <ObsidianDialogContent
+                icon={Cpu}
+                title={editing ? "编辑供应商" : "新增供应商"}
+                description={editing ? "修改供应商名称与 Base URL。" : "新建一个模型供应商。"}
+                className="sm:max-w-lg"
+                footer={
+                    <>
+                        <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+                            取消
+                        </Button>
+                        <Button
+                            size="sm"
+                            onClick={submit}
+                            disabled={busy || detailLoading || infoError}
+                        >
+                            {busy ? "保存中…" : "保存"}
+                        </Button>
+                    </>
+                }
+            >
                 {detailLoading ? (
                     <div className="flex flex-col gap-4">
                         {Array.from({ length: 3 }).map((_, i) => (
@@ -142,11 +149,11 @@ export function AiProviderFormDialog({
                         ))}
                     </div>
                 ) : infoError ? (
-                    // 详情加载失败：不展示空表单，避免保存时覆盖已有提示词。
                     <div className="flex flex-col items-center gap-3 py-6">
                         <p className="text-sm text-muted-foreground">加载供应商详情失败</p>
                         <Button
                             variant="outline"
+                            size="sm"
                             onClick={() => {
                                 setInfoError(false);
                                 setDetailLoading(true);
@@ -159,48 +166,38 @@ export function AiProviderFormDialog({
                 ) : (
                     <div className="flex flex-col gap-4">
                         {editing && (
-                            <div className="flex flex-col gap-2">
-                                <Label className="text-sm text-muted-foreground">id</Label>
+                            <div className="flex flex-col gap-1.5">
+                                <Label className="text-xs text-muted-foreground">ID</Label>
                                 <Input
                                     value={form.id}
                                     type="number"
                                     disabled
+                                    className="font-mono text-xs"
                                 />
                             </div>
                         )}
-                        <div className="flex flex-col gap-2">
-                            <Label className="text-sm text-muted-foreground">name</Label>
+                        <div className="flex flex-col gap-1.5">
+                            <Label className="text-xs text-muted-foreground">供应商名称 *</Label>
                             <Input
                                 value={form.name}
                                 onChange={(e) => set("name", e.target.value)}
-                                type={"text"}
+                                type="text"
                                 placeholder="供应商名称"
                             />
                         </div>
-                        <div className="flex flex-col gap-2">
-                            <Label className="text-sm text-muted-foreground">baseUrl</Label>
+                        <div className="flex flex-col gap-1.5">
+                            <Label className="text-xs text-muted-foreground">Base URL *</Label>
                             <Input
                                 value={form.baseUrl}
                                 onChange={(e) => set("baseUrl", e.target.value)}
-                                type={"text"}
-                                placeholder="供应商baseurl"
+                                type="text"
+                                placeholder="https://api.example.com"
+                                className="font-mono text-xs"
                             />
                         </div>
                     </div>
                 )}
-
-                <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        取消
-                    </Button>
-                    <Button
-                        onClick={submit}
-                        disabled={busy || detailLoading || infoError}
-                    >
-                        {busy ? "保存中…" : "保存"}
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
+            </ObsidianDialogContent>
         </Dialog>
     );
 }

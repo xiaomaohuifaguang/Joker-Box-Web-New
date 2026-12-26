@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Eye, LayoutTemplate, Plus, Search, X } from "lucide-react";
+import { Eye, LayoutGrid, LayoutTemplate, Plus, Search, X } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
   addDynamicFormFieldGroupTemplate,
   getDynamicFormFieldGroupTemplateInfo,
@@ -10,14 +11,7 @@ import {
 } from "@/lib/api/dynamicFormFieldGroupTemplate";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -198,13 +192,31 @@ export function DynamicFormFieldGroupTemplateFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑字段组合模板" : "新增字段组合模板"}</DialogTitle>
-          <DialogDescription>
-            组合一组字段及其联动规则，保存为可复用的模板，插入设计器后为一组字段
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={LayoutGrid}
+        title={editing ? "编辑字段组合模板" : "新增字段组合模板"}
+        description="组合一组字段及其联动规则，保存为可复用的模板，插入设计器后为一组字段"
+        className="sm:max-w-6xl"
+        footer={
+          <>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={detailLoading || infoError || designer.state.fields.length === 0}
+              onClick={() => setPreviewOpen(true)}
+            >
+              <Eye className="size-3.5" />
+              预览
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy || detailLoading || infoError}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
 
         {detailLoading ? (
           <div className="flex flex-col gap-4">
@@ -365,24 +377,7 @@ export function DynamicFormFieldGroupTemplateFormDialog({
             </div>
           </div>
         )}
-
-        <DialogFooter>
-          <Button
-            variant="outline"
-            disabled={detailLoading || infoError || designer.state.fields.length === 0}
-            onClick={() => setPreviewOpen(true)}
-          >
-            <Eye className="h-4 w-4" />
-            预览
-          </Button>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy || detailLoading || infoError}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
 
       {/* 联动规则预览：真实控件渲染引擎（DynamicFormRenderer），改值即联动求值，可交互+提交校验。 */}
       <FormPreviewDialog

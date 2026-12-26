@@ -18,14 +18,30 @@ import { ConsoleBreadcrumb } from "./_components/ConsoleBreadcrumb";
 import { ConsoleSidebar } from "./_components/ConsoleSidebar";
 
 // 后台浏览器页签标题联动：跟随当前命中的后台菜单名，未命中时 /console 显示「仪表盘」，卸载恢复默认。
+// 用 MutationObserver 防止 Next.js 在仅改 query 的软导航（如 ?tableId=）时把 <title> 覆写回默认值。
 function ConsoleTitleSync() {
   const pathname = usePathname();
   const activeMenu = useActiveMenu(MENU_TYPE.CONSOLE);
 
   useEffect(() => {
     const label = activeMenu?.name ?? (pathname === "/console" ? "仪表盘" : "");
-    document.title = label ? `${label} - Joker Box` : "Joker Box";
+    const expected = label ? `${label} - Joker Box` : "Joker Box";
+    const sync = () => {
+      if (document.title !== expected) {
+        document.title = expected;
+      }
+    };
+    sync();
+
+    // 监听 document.head 而非单个 <title> 节点：Next.js 16 在软导航后会替换整个 <title> 元素。
+    const observer = new MutationObserver(sync);
+    observer.observe(document.head, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
     return () => {
+      observer.disconnect();
       document.title = "Joker Box";
     };
   }, [activeMenu?.name, pathname]);

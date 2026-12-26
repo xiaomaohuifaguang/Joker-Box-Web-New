@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle, AlertTriangle, Ban, Copy, Eye, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, Ban, Copy, Eye, GitBranch, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { notifyApiError } from "@/lib/api";
 import {
   deployProcessDefinition,
@@ -25,24 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import type { ProcessDefinition, ProcessValidationIssue } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
 import { ProcessVersionsDialog } from "./ProcessVersionsDialog";
@@ -154,50 +141,66 @@ export function ProcessListPanel({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">流程设计</h1>
-        <Button onClick={() => onDesign(null)} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增流程
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="流程设计"
+        icon={GitBranch}
+        subtitle={`共 ${total.toLocaleString()} 条流程定义 · 支持版本回滚与发布预校验`}
+        actions={
+          <Button onClick={() => onDesign(null)} size="sm" className="h-8">
+            <Plus className="size-3.5" />
+            新增流程
+          </Button>
+        }
+      />
 
-      {/* 筛选：分类 tabs（全部 + PROCESS_TYPES 注册表）+ 搜索 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <Tabs
-          value={category}
-          onValueChange={(v) => {
-            setCategory(v);
-            setCurrent(1);
-          }}
-        >
-          <TabsList>
-            {/* min-w-20 统一最小宽度：名称长短不一（全部/OA vs 默认分类）时 tab 仍对齐。 */}
-            <TabsTrigger value="" className="min-w-20">全部</TabsTrigger>
-            {PROCESS_TYPES.map((t) => (
-              <TabsTrigger key={t.type} value={t.type} className="min-w-20">
-                {t.name}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
-        <div className="relative ml-auto">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索流程名称"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <Tabs
+              value={category}
+              onValueChange={(v) => {
+                setCategory(v);
+                setCurrent(1);
+              }}
+            >
+              <TabsList className="h-8">
+                {/* min-w-16 统一最小宽度：名称长短不一时 tab 仍对齐。 */}
+                <TabsTrigger value="" className="h-6 min-w-16 text-xs">全部</TabsTrigger>
+                {PROCESS_TYPES.map((t) => (
+                  <TabsTrigger key={t.type} value={t.type} className="h-6 min-w-16 text-xs">
+                    {t.name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <div className="relative ml-auto">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索流程名称"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Button variant="ghost" size="sm" onClick={reset} className="h-8 text-xs text-muted-foreground">
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Button variant="ghost" size="sm" onClick={reset} className="text-muted-foreground">
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -359,58 +362,38 @@ export function ProcessListPanel({
             )}
           </TableBody>
         </Table>
-      </div>
+      </ConsoleTableCard>
 
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
+      <ObsidianConfirmDialog
+        open={!!deleting}
+        onOpenChange={(o) => !o && setDeleting(null)}
+        title={`确认删除「${deleting?.processName ?? ""}」？`}
+        description="删除后该流程定义将无法恢复。"
+        onConfirm={confirmDelete}
       />
 
-      <AlertDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除「{deleting?.processName}」？</AlertDialogTitle>
-            <AlertDialogDescription>此操作不可撤销。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ObsidianConfirmDialog
+        open={!!publishing}
+        onOpenChange={(o) => !o && setPublishing(null)}
+        icon={Send}
+        destructive={false}
+        title={`确认发布「${publishing?.processName ?? ""}」？`}
+        subtitle="发布后生成对外可用版本"
+        description="发布后流程对外可用，发布态不可再编辑。"
+        confirmLabel="发布"
+        onConfirm={confirmDeploy}
+      />
 
-      <AlertDialog open={!!publishing} onOpenChange={(o) => !o && setPublishing(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认发布「{publishing?.processName}」？</AlertDialogTitle>
-            <AlertDialogDescription>发布后流程对外可用，发布态不可再编辑。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDeploy}>发布</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      <AlertDialog open={!!stopping} onOpenChange={(o) => !o && setStopping(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认停用「{stopping?.processName}」？</AlertDialogTitle>
-            <AlertDialogDescription>停用后流程不可再使用，可重新发布。</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmStop}>停用</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ObsidianConfirmDialog
+        open={!!stopping}
+        onOpenChange={(o) => !o && setStopping(null)}
+        icon={Ban}
+        title={`确认停用「${stopping?.processName ?? ""}」？`}
+        subtitle="可随时重新发布恢复"
+        description="停用后流程不可再使用，可重新发布。"
+        confirmLabel="停用"
+        onConfirm={confirmStop}
+      />
       <ProcessVersionsDialog
         process={versionsFor}
         onOpenChange={(open) => {
@@ -422,53 +405,60 @@ export function ProcessListPanel({
 
       {/* 发布强校验失败弹窗：消费 /deploy 400 的结构化 errors/warnings，一键跳设计器定位修复 */}
       <Dialog open={!!deployFailure} onOpenChange={(o) => !o && setDeployFailure(null)}>
-        <DialogContent className="flex max-h-[82vh] flex-col sm:max-w-xl">
-          <DialogHeader>
-            <DialogTitle>
-              发布校验未通过
-              {deployFailure?.process.processName ? ` · ${deployFailure.process.processName}` : ""}
-            </DialogTitle>
-            <DialogDescription className="flex flex-wrap items-center gap-2 pt-1">
-              {deployFailure && deployFailure.errors.length > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-error/12 px-2 py-0.5 text-xs font-medium text-error">
-                  <AlertCircle className="h-3 w-3" />
-                  {deployFailure.errors.length} 项错误（阻断发布）
-                </span>
-              )}
-              {deployFailure && deployFailure.warnings.length > 0 && (
-                <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
-                  <AlertTriangle className="h-3 w-3" />
-                  {deployFailure.warnings.length} 项警告
-                </span>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          {deployFailure && (
-            <div className="min-h-0 flex-1 overflow-y-auto rounded-md border">
-              <ProcessValidationIssuesList
-                errors={deployFailure.errors}
-                warnings={deployFailure.warnings}
-              />
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setDeployFailure(null)}>
-              关闭
-            </Button>
-            {deployFailure?.process.id != null && (
-              <Button
-                onClick={() => {
-                  const targetId = deployFailure.process.id!;
-                  setDeployFailure(null);
-                  onDesign(targetId, { autoValidate: true });
-                }}
-              >
-                <Pencil className="h-4 w-4" />
-                前往编辑修复
+        <ObsidianDialogContent
+          icon={AlertCircle}
+          title={
+            `发布校验未通过${deployFailure?.process.processName ? ` · ${deployFailure.process.processName}` : ""}`
+          }
+          description="请先修复阻断性错误后再重新发布"
+          className="max-h-[82vh] sm:max-w-xl"
+          bodyClassName="flex flex-col gap-3 overflow-y-auto"
+          footer={
+            <>
+              <Button variant="outline" size="sm" onClick={() => setDeployFailure(null)}>
+                关闭
               </Button>
-            )}
-          </DialogFooter>
-        </DialogContent>
+              {deployFailure?.process.id != null && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    const targetId = deployFailure.process.id!;
+                    setDeployFailure(null);
+                    onDesign(targetId, { autoValidate: true });
+                  }}
+                >
+                  <Pencil className="size-3.5" />
+                  前往编辑修复
+                </Button>
+              )}
+            </>
+          }
+        >
+          {deployFailure && (
+            <>
+              <div className="flex flex-wrap items-center gap-2">
+                {deployFailure.errors.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-error/12 px-2 py-0.5 text-xs font-medium text-error">
+                    <AlertCircle className="h-3 w-3" />
+                    {deployFailure.errors.length} 项错误（阻断发布）
+                  </span>
+                )}
+                {deployFailure.warnings.length > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-medium text-warning">
+                    <AlertTriangle className="h-3 w-3" />
+                    {deployFailure.warnings.length} 项警告
+                  </span>
+                )}
+              </div>
+              <div className="min-h-0 flex-1 overflow-y-auto rounded-xl border border-border/70">
+                <ProcessValidationIssuesList
+                  errors={deployFailure.errors}
+                  warnings={deployFailure.warnings}
+                />
+              </div>
+            </>
+          )}
+        </ObsidianDialogContent>
       </Dialog>
     </div>
   );

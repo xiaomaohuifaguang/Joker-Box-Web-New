@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, X } from "lucide-react";
+import { Component, Search, X } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
   addDynamicFormFieldTemplate,
   getDynamicFormFieldTemplateInfo,
@@ -10,14 +11,7 @@ import {
 } from "@/lib/api/dynamicFormFieldTemplate";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -174,13 +168,22 @@ export function DynamicFormFieldTemplateFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-6xl">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑字段模板" : "新增字段模板"}</DialogTitle>
-          <DialogDescription>
-            选择字段类型并配置全部属性，保存为可复用的字段模板
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Component}
+        title={editing ? "编辑字段模板" : "新增字段模板"}
+        description="选择字段类型并配置全部属性，保存为可复用的字段模板"
+        className="sm:max-w-6xl"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy || detailLoading || infoError}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
 
         {detailLoading ? (
           <div className="flex flex-col gap-4">
@@ -338,16 +341,7 @@ export function DynamicFormFieldTemplateFormDialog({
             )}
           </div>
         )}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy || detailLoading || infoError}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

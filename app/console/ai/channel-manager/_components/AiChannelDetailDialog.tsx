@@ -4,13 +4,9 @@ import { useEffect, useState } from "react";
 import { notifyApiError } from "@/lib/api";
 import { getAiChannelInfo } from "@/lib/api/aiChannel";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Cable } from "lucide-react";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { AiChannel } from "@/types";
 
@@ -65,11 +61,12 @@ export function AiChannelDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>渠道详情</DialogTitle>
-          <DialogDescription>查看渠道及供应商配置。</DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Cable}
+        title="渠道详情"
+        description="查看渠道及供应商配置。"
+        className="sm:max-w-2xl"
+      >
 
         {loading ? (
           <div className="flex flex-col gap-4">
@@ -129,7 +126,7 @@ export function AiChannelDetailDialog({
             </div>
           </dl>
         ) : null}
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }
