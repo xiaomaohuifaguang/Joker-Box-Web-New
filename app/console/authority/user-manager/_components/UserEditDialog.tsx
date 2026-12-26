@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, X } from "lucide-react";
+import { Plus, UserCog, X } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
   addUserOrg,
   addUserRole,
@@ -15,24 +17,7 @@ import {
 import { notifyApiError } from "@/lib/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { Dialog } from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -211,22 +196,27 @@ export function UserEditDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
-        <DialogHeader>
-          <DialogTitle>编辑用户</DialogTitle>
-          <DialogDescription>管理该用户的角色与机构绑定。</DialogDescription>
-        </DialogHeader>
-
+      <ObsidianDialogContent
+        icon={UserCog}
+        title="编辑用户"
+        description="管理该用户的角色与机构绑定。"
+        className="sm:max-w-lg"
+        footer={
+          <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            关闭
+          </Button>
+        }
+      >
         {loading || !detail ? (
-          <div className="flex flex-col gap-2 py-2">
+          <div className="flex flex-col gap-2">
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
           </div>
         ) : (
-          <div className="flex flex-col gap-4 py-2">
+          <div className="flex flex-col gap-3.5">
             {/* 基本信息（只读） */}
-            <div className="rounded-lg border p-3">
+            <div className="rounded-xl border border-border/65 bg-background/45 p-3.5">
               <div className="mb-2 text-xs font-medium text-muted-foreground">
                 基本信息
               </div>
@@ -253,7 +243,7 @@ export function UserEditDialog({
             </div>
 
             {/* 角色绑定 */}
-            <div className="rounded-lg border p-3">
+            <div className="rounded-xl border border-border/65 bg-background/45 p-3.5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">
                   角色绑定
@@ -273,7 +263,7 @@ export function UserEditDialog({
                       <Plus className="h-3 w-3" />
                       <SelectValue placeholder="添加角色" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper">
                       {availableRoles.map((r) => (
                         <SelectItem key={r.key} value={r.key}>
                           {r.value}
@@ -312,7 +302,7 @@ export function UserEditDialog({
             </div>
 
             {/* 机构绑定 */}
-            <div className="rounded-lg border p-3">
+            <div className="rounded-xl border border-border/65 bg-background/45 p-3.5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">
                   机构绑定
@@ -332,7 +322,7 @@ export function UserEditDialog({
                       <Plus className="h-3 w-3" />
                       <SelectValue placeholder="添加机构" />
                     </SelectTrigger>
-                    <SelectContent>
+                    <SelectContent position="popper">
                       {orgOptions.map((o) => (
                         <SelectItem key={o.id} value={String(o.id)}>
                           {o.label}
@@ -372,38 +362,23 @@ export function UserEditDialog({
           </div>
         )}
 
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            关闭
-          </Button>
-        </DialogFooter>
-
         {/* 绑定操作确认弹窗：添加/移除 角色/机构 统一在此渲染 */}
-        <AlertDialog
+        <ObsidianConfirmDialog
           open={!!pending}
           onOpenChange={(o) => !o && setPending(null)}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{`${verb}${targetLabel}`}</AlertDialogTitle>
-              <AlertDialogDescription>
-                {isRemove
-                  ? `将${verb}已绑定的${targetLabel}「${pending?.name}」。`
-                  : `将为用户「${userName}」${verb}${targetLabel}「${pending?.name}」。`}
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>取消</AlertDialogCancel>
-              <AlertDialogAction
-                variant={isRemove ? "destructive" : "default"}
-                onClick={confirmAction}
-              >
-                {verb}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </DialogContent>
+          icon={UserCog}
+          destructive={isRemove}
+          title={`${verb}${targetLabel}`}
+          subtitle={isRemove ? "解绑后相关权限将立即失效" : "确认添加新的权限绑定"}
+          description={
+            isRemove
+              ? `将${verb}已绑定的${targetLabel}「${pending?.name}」。`
+              : `将为用户「${userName}」${verb}${targetLabel}「${pending?.name}」。`
+          }
+          confirmLabel={verb}
+          onConfirm={confirmAction}
+        />
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

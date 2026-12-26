@@ -1,20 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Layers } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { addMenu, getMenuApiPathTree, saveMenuWithApi } from "@/lib/api/menuManage";
 import { notifyApiError } from "@/lib/api";
 import { apiPathKey, menuTypeLabel } from "@/types";
 import type { MenuApiPathServer, MenuNode } from "@/types";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -251,13 +246,22 @@ export function MenuFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={isEdit ? "sm:max-w-5xl" : "sm:max-w-lg"}>
-        <DialogHeader>
-          <DialogTitle>{isEdit ? "编辑菜单" : "新增菜单"}</DialogTitle>
-          <DialogDescription>
-            {isEdit ? "修改菜单信息与关联 api。" : "新建一个菜单。"}
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Layers}
+        title={isEdit ? "编辑菜单" : "新增菜单"}
+        description={isEdit ? "修改菜单信息与关联 API。" : "新建一个菜单。"}
+        className={isEdit ? "sm:max-w-5xl" : "sm:max-w-lg"}
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
 
         {isEdit && editing ? (
           <div className="py-1">
@@ -326,7 +330,7 @@ export function MenuFormDialog({
                         <SelectTrigger>
                           <SelectValue placeholder="选择父级" />
                         </SelectTrigger>
-                        <SelectContent>
+                        <SelectContent position="popper">
                           <SelectItem value={String(menuType)}>
                             （顶级）
                           </SelectItem>
@@ -447,7 +451,7 @@ export function MenuFormDialog({
               <SelectTrigger>
                 <SelectValue placeholder="选择父级" />
               </SelectTrigger>
-              <SelectContent>
+              <SelectContent position="popper">
                 <SelectItem value={String(menuType)}>（顶级）</SelectItem>
                 {parentOptions.map((o) => (
                   <SelectItem key={o.id} value={String(o.id)}>
@@ -491,16 +495,7 @@ export function MenuFormDialog({
             />
           </div>
         )}
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

@@ -1,8 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { Pencil, Plus, RotateCcw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { useRolePage } from "@/hooks/useRolePage";
 import { deleteRole, destroyRole } from "@/lib/api/roleManage";
 import { getRoleSelector } from "@/lib/api/apiPath";
@@ -19,16 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { AlertDialogAction } from "@/components/ui/alert-dialog";
 import type { RoleRecord, SelectOption } from "@/types";
 import { RoleFormDialog } from "./_components/RoleFormDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -118,42 +112,58 @@ export default function RoleManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">角色管理</h1>
-        <Button onClick={openAdd} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增角色
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="角色管理"
+        icon={ShieldCheck}
+        subtitle={`共 ${total.toLocaleString()} 个角色 · 支持复制权限与批量授权`}
+        actions={
+          <Button onClick={openAdd} size="sm" className="h-8">
+            <Plus className="size-3.5" />
+            新增角色
+          </Button>
+        }
+      />
 
-      {/* 搜索 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="搜索角色名称"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="搜索角色名称"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setSearchInput("");
+                setSearch("");
+                setCurrent(1);
+              }}
+              className="h-8 text-xs text-muted-foreground"
+            >
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={() => {
-            setSearchInput("");
-            setSearch("");
-            setCurrent(1);
-          }}
-          className="text-muted-foreground"
-        >
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -217,19 +227,7 @@ export default function RoleManagerPage() {
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
 
       <RoleFormDialog
         open={formOpen}
@@ -239,29 +237,27 @@ export default function RoleManagerPage() {
         onSuccess={handleMutated}
       />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除角色「{deleting?.name}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              普通删除：若角色已绑定用户 / 菜单 / api 会失败。强制删除：级联删除所有绑定，不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-            <AlertDialogAction
-              onClick={confirmDestroy}
-              className="bg-destructive text-white hover:bg-destructive/90"
-            >
-              强制删除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`确认删除角色「${deleting?.name ?? ""}」？`}
+        description="普通删除：若角色已绑定用户 / 菜单 / API 会失败。强制删除：级联删除所有绑定，不可撤销。"
+        confirmLabel="删除"
+        destructive={false}
+        onConfirm={confirmDelete}
+        extraAction={
+          <AlertDialogAction
+            size="sm"
+            variant="destructive"
+            onClick={(e) => {
+              e.preventDefault();
+              void confirmDestroy();
+            }}
+          >
+            强制删除
+          </AlertDialogAction>
+        }
+      />
     </div>
   );
 }

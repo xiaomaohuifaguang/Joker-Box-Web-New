@@ -1,8 +1,14 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Pencil, Plus, Search } from "lucide-react";
+import { ArrowLeft, BookText, Pencil, Plus, Search } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ConsolePageHeader,
+  CREST_OUTLINE_BTN_CLASS,
+} from "@/components/console/ConsolePageHeader";
+import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { cn } from "@/lib/utils";
 import {
   deleteCodeItem,
   getCodeTableDetail,
@@ -13,8 +19,6 @@ import { notifyApiError } from "@/lib/api";
 import { useCodeItems } from "@/hooks/useCodeItems";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -22,16 +26,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import type { CodeItem, CodeTable } from "@/types";
 import { CodeItemTreeTable } from "./CodeItemTreeTable";
 import { CodeItemFormDialog } from "./CodeItemFormDialog";
@@ -139,76 +133,71 @@ export function CodeItemsView({
 
   return (
     <div className="flex h-full flex-col gap-4">
-      {/* 头部 */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={onBack}
-          className="text-muted-foreground"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          返回
-        </Button>
-        {tableLoading ? (
-          <Skeleton className="h-6 w-40" />
-        ) : table ? (
+      {/* 曜石冠顶：显式锁定 title，防止被「码表管理」菜单名覆盖 */}
+      <ConsolePageHeader
+        icon={BookText}
+        title={table?.name ?? (tableLoading ? "加载中…" : "码表不存在")}
+        subtitle={
+          table
+            ? `${table.code} · ${table.tree === "1" ? "树形" : "扁平"} · ${table.status === "1" ? "启用" : "停用"}`
+            : undefined
+        }
+        leading={
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={onBack}
+            aria-label="返回码表列表"
+            className={cn("size-8", CREST_OUTLINE_BTN_CLASS)}
+          >
+            <ArrowLeft className="size-4" />
+          </Button>
+        }
+        actions={
           <>
-            <span className="font-mono text-sm text-muted-foreground">
-              {table.code}
-            </span>
-            <h1 className="text-page-title font-semibold">{table.name}</h1>
-            <Badge variant={table.tree === "1" ? "default" : "outline"}>
-              {table.tree === "1" ? "树形" : "扁平"}
-            </Badge>
-            <Badge
-              variant={table.status === "1" ? "success" : "outline"}
-            >
-              {table.status === "1" ? "启用" : "停用"}
-            </Badge>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setTableFormOpen(true)}
-              className="ml-auto"
-            >
-              <Pencil className="h-4 w-4" />
-              编辑码表
+            {table && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setTableFormOpen(true)}
+                className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
+              >
+                <Pencil className="size-3.5" />
+                编辑码表
+              </Button>
+            )}
+            <Button onClick={openAddItem} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增码表项
             </Button>
           </>
-        ) : (
-          <span className="text-sm text-muted-foreground">码表不存在</span>
-        )}
-      </div>
+        }
+      />
 
-      {/* 项筛选 + 新增 */}
-      <div className="flex flex-wrap items-center gap-2">
+      {/* 项筛选条 */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-border/75 bg-surface px-4 py-3 shadow-xs">
         <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
           <Input
             value={labelInput}
             onChange={(e) => setLabelInput(e.target.value)}
             placeholder="搜索标签"
-            className="h-9 w-48 pl-8"
+            className="h-8 w-52 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
           />
         </div>
         <Select
           value={status || "__all"}
           onValueChange={(v) => setStatus(v === "__all" ? "" : v)}
         >
-          <SelectTrigger className="h-9 w-32">
+          <SelectTrigger className="h-8 w-32 bg-background/60 text-xs">
             <SelectValue placeholder="状态" />
           </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">全部状态</SelectItem>
-            <SelectItem value="1">启用</SelectItem>
-            <SelectItem value="0">停用</SelectItem>
+          <SelectContent position="popper">
+            <SelectItem value="__all" className="text-xs">全部状态</SelectItem>
+            <SelectItem value="1" className="text-xs">启用</SelectItem>
+            <SelectItem value="0" className="text-xs">停用</SelectItem>
           </SelectContent>
         </Select>
-        <Button onClick={openAddItem} size="sm" className="ml-auto">
-          <Plus className="h-4 w-4" />
-          新增码表项
-        </Button>
       </div>
 
       {/* 项表 */}
@@ -240,23 +229,13 @@ export function CodeItemsView({
         onSuccess={handleMutated}
       />
 
-      <AlertDialog
+      <ObsidianConfirmDialog
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>确认删除码表项「{deleting?.label}」？</AlertDialogTitle>
-            <AlertDialogDescription>
-              若有子项会一并影响，此操作不可撤销。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction onClick={confirmDelete}>删除</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+        title={`确认删除码表项「${deleting?.label ?? ""}」？`}
+        description="若有子项会一并影响，此操作不可撤销。"
+        onConfirm={confirmDelete}
+      />
     </div>
   );
 }

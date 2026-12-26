@@ -302,10 +302,10 @@ export function CodeItemTreeTable({
         setOverInfo(null);
       }}
     >
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border bg-surface">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
         {/* 视图工具条 */}
-        <div className="flex shrink-0 items-center justify-between border-b px-4 py-2">
-          <span className="font-mono text-xs text-muted-foreground">
+        <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5">
+          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
             共 {collectAllIds(localTree).size} 项
           </span>
           <div className="flex gap-1">

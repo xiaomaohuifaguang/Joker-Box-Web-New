@@ -1,18 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { BookText } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { addCodeItem, updateCodeItem } from "@/lib/api/codeTable";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -185,13 +180,22 @@ export function CodeItemFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑码表项" : "新增码表项"}</DialogTitle>
-          <DialogDescription>
-            {editing ? "修改码表项。" : "新建一个码表项。"}
-          </DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={BookText}
+        title={editing ? "编辑码表项" : "新增码表项"}
+        description={editing ? "修改码表项。" : "新建一个码表项。"}
+        className="sm:max-w-md"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
         <div className="grid grid-cols-[64px_1fr] items-center gap-x-4 gap-y-3">
           <Label className="text-sm text-muted-foreground">标签</Label>
           <Input
@@ -224,7 +228,7 @@ export function CodeItemFormDialog({
                 <SelectTrigger>
                   <SelectValue placeholder="（顶级）" />
                 </SelectTrigger>
-                <SelectContent>
+                <SelectContent position="popper">
                   <SelectItem value="__root">（顶级）</SelectItem>
                   {parentOptions.map((o) => (
                     <SelectItem key={o.id} value={o.id}>
@@ -258,15 +262,7 @@ export function CodeItemFormDialog({
             onChange={(e) => set("remark", e.target.value)}
           />
         </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }
