@@ -5,20 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { toast } from "sonner";
-import { notifyApiError } from "@/lib/api";
-import { updateUserInfo, type Sex } from "@/lib/api/auth";
-import { setUser } from "@/lib/user";
-import { useUser } from "@/hooks/useUser";
-import type { User } from "@/types";
-import { AvatarUpload } from "@/app/(front)/settings/_components/AvatarUpload";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import {
   Form,
   FormControl,
@@ -28,9 +15,13 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Separator } from "@/components/ui/separator";
+import { OBSIDIAN_INK_VARS } from "@/components/user-menu/obsidian";
+import { useUser } from "@/hooks/useUser";
+import { notifyApiError } from "@/lib/api";
+import { updateUserInfo, type Sex } from "@/lib/api/auth";
+import { setUser } from "@/lib/user";
+import { cn } from "@/lib/utils";
+import type { User } from "@/types";
 
 const SEX_OPTIONS: Sex[] = ["男", "女", "未知"];
 
@@ -47,7 +38,7 @@ const schema = z.object({
 
 type ProfileValues = z.infer<typeof schema>;
 
-// 个人资料：头像上传 + 昵称/性别/手机号。守卫只保证已登录，user 缓存可能尚在拉取，
+// 个人资料（方案 A 分节柔影卡）：守卫只保证已登录，user 缓存可能尚在拉取，
 // 故拆外层等 user、内层再以 user 初始化表单（避免条件 hook）。
 export function ProfileForm() {
   const { user } = useUser();
@@ -75,7 +66,7 @@ function ProfileFormInner({ user }: { user: User }) {
         sex: values.sex,
         phone,
       });
-      // 合并本地缓存触发 user_change，Header/头像菜单的昵称即时更新
+      // 合并本地缓存触发 user_change，Header/头像菜单与铭牌的昵称即时更新
       setUser({
         ...user,
         nickname: values.nickname,
@@ -91,91 +82,144 @@ function ProfileFormInner({ user }: { user: User }) {
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          个人资料
-        </CardTitle>
-        <CardDescription>更新你的头像、昵称、性别和手机号。</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-6">
-        <AvatarUpload />
-        <Separator />
-        <Form {...form}>
-          <form
-            onSubmit={form.handleSubmit(onSubmit)}
-            autoComplete="off"
-            className="flex max-w-lg flex-col gap-5"
-          >
-            {/* 用户名不可修改（后端仅允许改昵称/性别/手机号），只读展示 */}
-            <div className="flex flex-col gap-1.5">
-              <span className="text-sm leading-none font-medium select-none">
-                用户名
-              </span>
-              <Input value={`@${user.username}`} disabled />
+    <section className="overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-sm">
+      <div className="border-b border-border/60 px-6 py-4">
+        <h2 className="text-sm font-semibold text-foreground">基本资料</h2>
+        <p className="mt-0.5 text-xs text-muted-foreground">
+          修改后将在全站导航、头像卡片与评论区即时同步。
+        </p>
+      </div>
+
+      <Form {...form}>
+        <form onSubmit={form.handleSubmit(onSubmit)} autoComplete="off">
+          <div className="space-y-5 p-6">
+            {/* 不可修改的账号身份字段（禁用输入框） */}
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <span className="block text-xs leading-none font-medium text-foreground select-none">
+                  用户名
+                </span>
+                <Input
+                  value={`@${user.username}`}
+                  disabled
+                  className="bg-background/60 font-mono text-xs"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <span className="block text-xs leading-none font-medium text-foreground select-none">
+                  绑定邮箱
+                </span>
+                <Input
+                  value={user.mail ?? ""}
+                  placeholder="未绑定"
+                  disabled
+                  className="bg-background/60 text-xs"
+                />
+              </div>
             </div>
-            <FormField
-              control={form.control}
-              name="nickname"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>昵称 *</FormLabel>
-                  <FormControl>
-                    <Input placeholder="昵称" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="nickname"
+                render={({ field }) => (
+                  <FormItem className="space-y-1.5">
+                    <FormLabel className="text-xs font-medium text-foreground">
+                      昵称 *
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="昵称"
+                        className="bg-background"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="phone"
+                render={({ field }) => (
+                  <FormItem className="space-y-1.5">
+                    <FormLabel className="text-xs font-medium text-foreground">
+                      手机号
+                    </FormLabel>
+                    <FormControl>
+                      <Input
+                        placeholder="手机号（留空则清除）"
+                        inputMode="numeric"
+                        className="bg-background font-mono text-xs"
+                        {...field}
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+
             <FormField
               control={form.control}
               name="sex"
               render={({ field }) => (
-                <FormItem>
-                  <FormLabel>性别</FormLabel>
+                <FormItem className="space-y-2">
+                  <FormLabel className="block text-xs font-medium text-foreground">
+                    性别
+                  </FormLabel>
                   <FormControl>
-                    <RadioGroup
-                      value={field.value}
-                      onValueChange={(v) => field.onChange(v as Sex)}
-                      className="flex gap-4"
+                    <div
+                      role="radiogroup"
+                      aria-label="性别"
+                      className="inline-flex rounded-xl border border-border/75 bg-background p-1"
                     >
-                      {SEX_OPTIONS.map((s) => (
-                        <div key={s} className="flex items-center gap-2">
-                          <RadioGroupItem value={s} id={`profile-sex-${s}`} />
-                          <Label htmlFor={`profile-sex-${s}`}>{s}</Label>
-                        </div>
-                      ))}
-                    </RadioGroup>
+                      {SEX_OPTIONS.map((opt) => {
+                        const selected = field.value === opt;
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            onClick={() => field.onChange(opt)}
+                            className={cn(
+                              "rounded-lg px-4 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                              selected
+                                ? "bg-brand/15 text-foreground"
+                                : "text-muted-foreground hover:text-foreground",
+                            )}
+                          >
+                            {opt}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </FormControl>
                   <FormMessage />
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="phone"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>手机号</FormLabel>
-                  <FormControl>
-                    <Input
-                      placeholder="手机号（留空则清除）"
-                      inputMode="numeric"
-                      {...field}
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/60 bg-background/45 px-6 py-3.5">
+            <span className="text-xs text-muted-foreground">
+              点击头像支持 JPG / PNG，不超过 5MB
+            </span>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={loading}
+              className={cn(
+                OBSIDIAN_INK_VARS,
+                "rounded-full border border-(--ink-line) bg-(--ink) px-5 text-(--ink-fg) hover:opacity-92",
               )}
-            />
-            <div className="flex justify-end">
-              <Button type="submit" disabled={loading}>
-                {loading ? "保存中…" : "保存修改"}
-              </Button>
-            </div>
-          </form>
-        </Form>
-      </CardContent>
-    </Card>
+            >
+              {loading ? "保存中…" : "保存修改"}
+            </Button>
+          </div>
+        </form>
+      </Form>
+    </section>
   );
 }

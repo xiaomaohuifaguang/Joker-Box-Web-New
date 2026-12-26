@@ -135,7 +135,7 @@ export function JsonEditorPane({
       {/* 空态行动提示：不遮挡正常输入，给用户两个直接起点 */}
       {!value.trim() && !dragging && (
         <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6">
-          <div className="pointer-events-auto flex flex-col items-center gap-3 rounded-lg border bg-surface/95 px-6 py-5 text-center shadow-xs">
+          <div className="pointer-events-auto flex flex-col items-center gap-3 rounded-2xl border border-border/65 bg-surface/95 px-6 py-5 text-center shadow-xs">
             <p className="text-sm text-muted-foreground">
               直接粘贴 JSON、拖拽 .json 文件到此处，或从下方开始
             </p>
@@ -156,7 +156,7 @@ export function JsonEditorPane({
       {/* 文件拖拽提示层 */}
       {dragging && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-background/85 backdrop-blur-[2px]">
-          <div className="flex items-center gap-2 rounded-lg border border-dashed border-brand bg-surface px-4 py-3 text-sm font-medium text-foreground">
+          <div className="flex items-center gap-2 rounded-2xl border border-dashed border-brand bg-surface px-4 py-3 text-sm font-medium text-foreground">
             <Upload className="size-4 text-brand" />
             松开以导入文件
           </div>

@@ -1,13 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowUp,
+  Check,
+  ChevronDown,
   FileText,
   FileUp,
   ImagePlus,
   Loader2,
   Plus,
+  RefreshCw,
+  SlidersHorizontal,
   Square,
   X,
 } from "lucide-react";
@@ -19,11 +23,22 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { uploadChatFile } from "@/lib/api/aiChat";
 import { notifyApiError } from "@/lib/api";
 import { cn, randomId } from "@/lib/utils";
-import type { ChatFileInfo } from "@/types";
+import type { ChatChannel, ChatFileInfo } from "@/types";
 
 // 附件约束（前端兜底，后端无约束）：最多 5 个、每个 ≤10MB。
 // 图片（需 vision 模型）：JPEG/PNG/GIF/WebP；文件（任意模型）：pdf/office 文档。
@@ -53,15 +68,22 @@ function extOf(name: string): string {
   return name.split(".").pop()?.toLowerCase() ?? "";
 }
 
-// 输入区：单张圆角作曲卡（textarea 无边框内嵌，发送钮嵌右下），Enter 发送 / Shift+Enter 换行。
-// 流式中发送钮原位变停止钮（同圆槽，不跳动）。焦点环落在整张卡上（focus-within），而非字段本身。
-// 左下「+」下拉：上传图片（仅 vision 模型，缩略图预览）/ 上传文件（任意模型，图标卡片）。
+// 浮岛作曲坞（方案 B）：单张大圆角悬浮卡，模型选择、刷新、流式开关与附件「+」全部下沉至卡内底栏，
+// 让上部阅读空间保持安静通透。Enter 发送 / Shift+Enter 换行；流式中发送钮原位变停止钮。
 // 附件排在 textarea 上方，选中即传（fileUpload），发送只带 fileIds；有上传中/失败附件时禁发（失败项点击重试）。
 export function AiChatInput({
   streaming,
   stopping = false,
   disabled,
   vision,
+  channels,
+  modelId,
+  onModelChange,
+  loadingModels,
+  onRefreshModels,
+  stream,
+  onStreamChange,
+  prefill,
   onSend,
   onStop,
   centered = false,
@@ -72,15 +94,65 @@ export function AiChatInput({
   disabled: boolean;
   /** 当前模型是否支持图像理解（false 时隐藏「上传图片」、移除已选图片；文件附件不受影响）。 */
   vision: boolean;
+  channels: ChatChannel[];
+  modelId: string;
+  onModelChange: (id: string) => void;
+  loadingModels: boolean;
+  onRefreshModels: () => void;
+  stream: boolean;
+  onStreamChange: (v: boolean) => void;
+  /** 空态起手胶囊点击回填：递增 seq 确保重复点击同条也能触发回填与聚焦。 */
+  prefill?: { text: string; seq: number } | null;
   onSend: (content: string, files?: ChatFileInfo[]) => void;
   onStop: () => void;
-  /** 独立全屏页开启：居中限宽 max-w-3xl 与消息流对齐。 */
+  /** 独立全屏页开启：居中限宽 max-w-[740px] 与消息流对齐。 */
   centered?: boolean;
 }) {
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const [modelMenuOpen, setModelMenuOpen] = useState(false);
+  const streamSwitchId = useId();
+  const cardRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const docInputRef = useRef<HTMLInputElement>(null);
+
+  // 点击面板外或按 Escape 收起「模型与输出」内联面板。
+  useEffect(() => {
+    if (!modelMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (!cardRef.current?.contains(e.target as Node)) {
+        setModelMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setModelMenuOpen(false);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [modelMenuOpen]);
+
+  // 空态起手胶囊回填：render 期条件 setState（避开 set-state-in-effect），effect 只负责聚焦。
+  const [prevPrefillSeq, setPrevPrefillSeq] = useState<number | null>(null);
+  if (prefill && prefill.seq !== prevPrefillSeq) {
+    setPrevPrefillSeq(prefill.seq);
+    setValue(prefill.text);
+  }
+  useEffect(() => {
+    if (prefill) {
+      textareaRef.current?.focus();
+    }
+  }, [prefill]);
+
+  const selectedModelName = channels
+    .flatMap((channel) => channel.models ?? [])
+    .find((model) => model.id === modelId)?.name;
 
   // 切到无图像理解能力的模型：仅移除已选「图片」（文件附件不受模型限制，保留）。
   // render 期条件 setState，避开 set-state-in-effect。
@@ -204,24 +276,94 @@ export function AiChatInput({
   }
 
   return (
-    <div className={cn("p-3 pt-1", centered && "px-4 pb-4 pt-2")}>
-      {/* 作曲卡：边框+底是一个整体；focus-within 把环落在卡上，内部 textarea 去边框去环。 */}
+    <div className={cn("shrink-0 px-3 pb-3 pt-1", centered && "px-4 pb-5 pt-2 sm:px-6")}>
+      {/* 浮岛作曲坞：边框+底+阴影是一个整体；focus-within 把环落在卡上，内部 textarea 去边框去环。 */}
       <div
+        ref={cardRef}
         className={cn(
-          "rounded-xl border border-input bg-muted/40 shadow-xs transition-[box-shadow,border-color]",
-          "focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50",
+          "relative border border-border/65 bg-surface/95 shadow-lg backdrop-blur-md transition-[box-shadow,border-color]",
+          "focus-within:border-brand/45 focus-within:ring-[3px] focus-within:ring-brand/12",
           disabled && "opacity-60",
-          centered && "mx-auto w-full max-w-3xl",
+          centered ? "mx-auto w-full max-w-[740px] rounded-3xl" : "rounded-2xl",
         )}
       >
+        {/* 内联向上展开的「模型」面板（刷新与列表同处，不走 portal 兼容移动端 Sheet 滚轮滚动与窄抽屉宽度）。 */}
+        {modelMenuOpen && (
+          <div
+            role="dialog"
+            aria-label="选择模型"
+            className="absolute bottom-full left-0 z-50 mb-2 w-72 max-w-full rounded-2xl border border-border/75 bg-surface shadow-lg"
+          >
+            <div className="flex items-center justify-between border-b border-border/50 px-3.5 py-2">
+              <span className="text-xs font-medium text-foreground">模型</span>
+              <button
+                type="button"
+                onClick={onRefreshModels}
+                disabled={loadingModels}
+                className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={cn("h-3 w-3", loadingModels && "animate-spin")}
+                />
+                <span>{loadingModels ? "刷新中…" : "刷新"}</span>
+              </button>
+            </div>
+
+            <div className="max-h-60 overflow-y-auto p-1.5">
+              {channels.every((c) => (c.models ?? []).length === 0) ? (
+                <p className="px-2 py-6 text-center text-xs text-muted-foreground">
+                  暂无可用模型
+                </p>
+              ) : (
+                channels.map((channel) => {
+                  const list = channel.models ?? [];
+                  if (list.length === 0) return null;
+                  return (
+                    <div key={channel.id} className="mb-1.5 last:mb-0">
+                      <div className="px-2.5 py-1 text-[11px] text-muted-foreground/80">
+                        {channel.name || `渠道 ${channel.id}`}
+                      </div>
+                      {list.map((model) => {
+                        const selected = model.id === modelId;
+                        return (
+                          <button
+                            key={model.id}
+                            type="button"
+                            onClick={() => {
+                              onModelChange(model.id);
+                              setModelMenuOpen(false);
+                            }}
+                            className={cn(
+                              "flex w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors",
+                              selected
+                                ? "bg-brand/12 font-medium text-foreground"
+                                : "text-foreground/85 hover:bg-foreground/5 hover:text-foreground",
+                            )}
+                          >
+                            <span className="min-w-0 flex-1 truncate">
+                              {model.name}
+                            </span>
+                            {selected && (
+                              <Check className="h-3.5 w-3.5 shrink-0 text-brand" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        )}
         {/* 附件排：图片缩略图 / 文件卡片；uploading 转圈遮罩，error 红罩点击重试，hover 浮 × 移除。 */}
         {attachments.length > 0 && (
-          <div className="flex flex-wrap gap-2 px-3 pt-2.5">
+          <div className="flex flex-wrap gap-2 px-3.5 pt-3">
             {attachments.map((a) => (
               <div
                 key={a.key}
                 className={cn(
-                  "group/att relative overflow-hidden rounded-md border bg-background",
+                  "group/att relative overflow-hidden rounded-xl border border-border/55 bg-background/85 shadow-2xs",
                   a.kind === "image"
                     ? "h-16 w-16"
                     : "flex h-16 w-36 flex-col items-center justify-center gap-1 p-1.5",
@@ -270,6 +412,7 @@ export function AiChatInput({
           </div>
         )}
         <Textarea
+          ref={textareaRef}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => {
@@ -280,22 +423,22 @@ export function AiChatInput({
               submit();
             }
           }}
-          placeholder="输入消息…"
+          placeholder="写下你的想法或问题…"
           disabled={disabled}
           className={cn(
-            "max-h-40 min-h-11 resize-none border-0 bg-transparent px-3 pt-2.5 pb-1 text-sm shadow-none",
+            "max-h-40 min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1.5 text-sm leading-relaxed shadow-none",
             "focus-visible:border-transparent focus-visible:ring-0 dark:bg-transparent",
           )}
         />
-        {/* 卡内底行：左侧 +（附件）与键位提示，右侧圆形发送/停止钮。 */}
-        <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
-          <div className="flex items-center gap-1">
+        {/* 卡内底栏：左 + 附件 / 模型胶囊 / 刷新 / 流式胶囊；右 键位提示 + 圆形发送/停止钮。 */}
+        <div className="flex items-center justify-between gap-2 px-3 pb-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   size="icon"
                   variant="ghost"
-                  className="h-8 w-8 shrink-0 rounded-full text-muted-foreground"
+                  className="h-7 w-7 shrink-0 rounded-full text-muted-foreground hover:bg-foreground/6 hover:text-foreground"
                   disabled={disabled || streaming || stopping}
                   aria-label="添加附件"
                   title="添加附件"
@@ -318,6 +461,31 @@ export function AiChatInput({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            {/* 模型切换触发胶囊（刷新收进模型面板顶栏）。 */}
+            <button
+              type="button"
+              onClick={() => setModelMenuOpen((o) => !o)}
+              aria-expanded={modelMenuOpen}
+              aria-haspopup="dialog"
+              title={selectedModelName || "选择模型"}
+              className={cn(
+                "inline-flex h-7 w-auto min-w-0 items-center gap-1.5 overflow-hidden rounded-full bg-foreground/[0.045] px-2.5 text-[11px] font-medium text-foreground transition-colors hover:bg-foreground/[0.08]",
+                centered ? "max-w-52" : "max-w-44",
+                modelMenuOpen && "bg-foreground/[0.09]",
+              )}
+            >
+              <span className="min-w-0 truncate">
+                {selectedModelName || "选择模型"}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "h-3 w-3 shrink-0 text-muted-foreground transition-transform",
+                  modelMenuOpen && "rotate-180",
+                )}
+              />
+            </button>
+
             {/* 两个隐藏 file input：图片/文件分开，各自 accept 限制类型。 */}
             <input
               ref={imageInputRef}
@@ -342,44 +510,95 @@ export function AiChatInput({
                 e.target.value = "";
               }}
             />
-            <p className="select-none pl-0.5 text-[11px] leading-none text-muted-foreground/70 max-sm:hidden">
-              <kbd className="font-sans">Enter</kbd> 发送 · <kbd className="font-sans">Shift+Enter</kbd> 换行
-            </p>
           </div>
-          {streaming || stopping ? (
-            <Button
-              size="icon"
-              variant="outline"
-              className="h-8 w-8 shrink-0 rounded-full"
-              onClick={onStop}
-              disabled={stopping}
-              aria-label={stopping ? "正在停止" : "停止"}
-              title={stopping ? "正在停止…" : "停止生成"}
-            >
-              {stopping ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <Square className="h-3.5 w-3.5 fill-current" />
-              )}
-            </Button>
-          ) : (
-            <Button
-              size="icon"
-              className="h-8 w-8 shrink-0 rounded-full"
-              onClick={submit}
-              disabled={!canSend}
-              aria-label="发送"
-              title={
-                uploading
-                  ? "附件上传中…"
-                  : hasError
-                    ? "有附件上传失败，请重试或移除"
-                    : "发送"
-              }
-            >
-              <ArrowUp className="h-4 w-4" />
-            </Button>
-          )}
+
+          <div className="flex shrink-0 items-center gap-1.5">
+            {centered && (
+              <span className="mr-0.5 select-none text-[11px] leading-none text-muted-foreground/70 max-sm:hidden">
+                Enter 发送
+              </span>
+            )}
+            {/* 对话设置浮层：收纳流式输出开关（默认开启），仅关闭时显细微圆点提示。 */}
+            <Popover>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="对话设置"
+                      className="relative flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-muted-foreground/70 transition-colors hover:bg-foreground/6 hover:text-foreground"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      {!stream && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute top-1 right-1 h-1.5 w-1.5 rounded-full bg-warning"
+                        />
+                      )}
+                    </button>
+                  </PopoverTrigger>
+                </TooltipTrigger>
+                <TooltipContent>对话设置</TooltipContent>
+              </Tooltip>
+              <PopoverContent
+                side="top"
+                align="end"
+                sideOffset={8}
+                className="w-60 rounded-2xl border-border/75 bg-surface p-3.5 shadow-lg"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <label htmlFor={streamSwitchId} className="min-w-0 cursor-pointer">
+                    <span className="block text-xs font-medium text-foreground">
+                      流式输出
+                    </span>
+                    <span className="mt-0.5 block text-[11px] leading-snug text-muted-foreground">
+                      关闭后等待完整回复一次返回
+                    </span>
+                  </label>
+                  <Switch
+                    id={streamSwitchId}
+                    size="sm"
+                    checked={stream}
+                    onCheckedChange={onStreamChange}
+                  />
+                </div>
+              </PopoverContent>
+            </Popover>
+            {streaming || stopping ? (
+              <Button
+                size="icon"
+                variant="outline"
+                className="h-8 w-8 shrink-0 rounded-full border-border/70 bg-background"
+                onClick={onStop}
+                disabled={stopping}
+                aria-label={stopping ? "正在停止" : "停止"}
+                title={stopping ? "正在停止…" : "停止生成"}
+              >
+                {stopping ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Square className="h-3.5 w-3.5 fill-current" />
+                )}
+              </Button>
+            ) : (
+              <Button
+                size="icon"
+                className="h-8 w-8 shrink-0 rounded-full bg-brand text-background shadow-sm hover:bg-brand/90"
+                onClick={submit}
+                disabled={!canSend}
+                aria-label="发送"
+                title={
+                  uploading
+                    ? "附件上传中…"
+                    : hasError
+                      ? "有附件上传失败，请重试或移除"
+                      : "发送"
+                }
+              >
+                <ArrowUp className="h-4 w-4" />
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </div>

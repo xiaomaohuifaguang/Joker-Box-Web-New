@@ -1,12 +1,13 @@
 /* ===== AI 会话 markdown 内容区（[data-ai-md] 作用域，随主题 × 明暗）===== */
-/* 表格：边框/表头/斑马纹走 token；横向滚动由 .ai-md-table-wrap 提供。 */
-[data-ai-md] .ai-md-table-wrap { margin: 0.5rem 0; border: 1px solid var(--border); border-radius: var(--radius-md); }
+/* 表格：浮岛柔和圆角 + 淡边框与水平细分隔线，去除生硬四面方格线。 */
+[data-ai-md] .ai-md-table-wrap { margin: 0.75rem 0; overflow-x: auto; overflow-y: hidden; border: 1px solid color-mix(in oklab, var(--border) 55%, transparent); border-radius: 1rem; background: color-mix(in oklab, var(--surface) 70%, transparent); }
 [data-ai-md] table { margin: 0; border-collapse: collapse; width: 100%; font-size: 0.85em; }
 [data-ai-md] table th,
-[data-ai-md] table td { border: 1px solid var(--border); padding: 0.35rem 0.6rem; text-align: left; }
+[data-ai-md] table td { border: 0; border-bottom: 1px solid color-mix(in oklab, var(--border) 42%, transparent); padding: 0.55rem 0.85rem; text-align: left; }
+[data-ai-md] table tbody tr:last-child td { border-bottom: 0; }
 /* 注：项目无原始 --muted token（仅 --color-muted 别名 → --surface），直接用 --surface。 */
-[data-ai-md] table thead th { background: color-mix(in oklab, var(--surface) 60%, transparent); color: var(--foreground); font-weight: 600; }
-[data-ai-md] table tbody tr:nth-child(even) { background: color-mix(in oklab, var(--surface) 30%, transparent); }
+[data-ai-md] table thead th { background: transparent; color: var(--muted-foreground); font-weight: 500; border-bottom-color: color-mix(in oklab, var(--border) 55%, transparent); }
+[data-ai-md] table tbody tr:nth-child(even) { background: color-mix(in oklab, var(--surface) 35%, transparent); }
 
 /* 引用块：brand-2 左线 + 弱化文字。 */
 [data-ai-md] blockquote { border-left: 2px solid color-mix(in oklab, var(--brand-2) 55%, transparent); padding-left: 0.75rem; color: var(--muted-foreground); font-style: normal; margin: 0.5rem 0; }
@@ -24,12 +25,6 @@
 
 /* 代码卡内 pre：清掉卡片边框/背景重叠，仅留滚动与留白；字号 mono。 */
 [data-ai-md] pre.ai-md-pre { margin: 0; border: none; background: transparent; font-family: var(--mono-font); }
-/* 顶栏 hover 浮现（桌面）；触屏常驻。 */
-@media (hover: hover) {
-  [data-ai-md] .ai-md-codebar { opacity: 0; transition: opacity var(--motion-duration) var(--motion-ease); }
-  [data-ai-md] .group\/code:hover .ai-md-codebar,
-  [data-ai-md] .group\/code:focus-within .ai-md-codebar { opacity: 1; }
-}
 
 /* 消息操作条（复制全文）：桌面 hover/focus-within 浮现；触屏常驻。
    消息容器不在 [data-ai-md] 内（markdown 渲染区才打该标记），故挂 .group\/msg。 */

@@ -72,10 +72,18 @@ export function NameDialog({
           autoFocus
         />
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button
+            variant="outline"
+            className="rounded-lg"
+            onClick={() => onOpenChange(false)}
+          >
             取消
           </Button>
-          <Button onClick={submit} disabled={loading || !value.trim()}>
+          <Button
+            className="rounded-lg"
+            onClick={submit}
+            disabled={loading || !value.trim()}
+          >
             {loading ? "处理中…" : confirmText}
           </Button>
         </DialogFooter>

@@ -14,8 +14,8 @@ export function WebsiteEmptyState({
   children,
 }: WebsiteEmptyStateProps) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed px-4 py-20 text-center">
-      <span className="flex size-10 items-center justify-center rounded-md bg-brand/12 text-foreground">
+    <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border/70 bg-surface/50 px-4 py-20 text-center">
+      <span className="flex size-11 items-center justify-center rounded-xl bg-brand/12 text-foreground ring-1 ring-brand/20">
         <Icon className="h-5 w-5" aria-hidden />
       </span>
       <p className="text-sm text-muted-foreground">{title}</p>

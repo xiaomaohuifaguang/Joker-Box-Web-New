@@ -46,10 +46,10 @@ export function AiChatFileThumb({ file }: { file: ChatFileInfo }) {
   if (failed) {
     return (
       <div
-        className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-md border bg-background/20 p-1 text-[10px]"
+        className="flex h-20 w-20 flex-col items-center justify-center gap-1 rounded-xl border border-border/50 bg-background/85 p-1 text-[10px] text-muted-foreground shadow-2xs"
         title={file.filename}
       >
-        <FileWarning className="h-4 w-4" />
+        <FileWarning className="h-4 w-4 text-brand" />
         <span className="w-full truncate text-center">{file.filename}</span>
       </div>
     );
@@ -57,8 +57,8 @@ export function AiChatFileThumb({ file }: { file: ChatFileInfo }) {
 
   if (!url) {
     return (
-      <Skeleton className="flex h-20 w-20 items-center justify-center rounded-md bg-background/20">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <Skeleton className="flex h-20 w-20 items-center justify-center rounded-xl border border-border/40 bg-background/80">
+        <Loader2 className="h-4 w-4 animate-spin text-brand" />
       </Skeleton>
     );
   }
@@ -67,7 +67,7 @@ export function AiChatFileThumb({ file }: { file: ChatFileInfo }) {
     <button
       type="button"
       onClick={download}
-      className="block overflow-hidden rounded-md border bg-background/20 transition-opacity hover:opacity-80"
+      className="block overflow-hidden rounded-xl border border-border/50 bg-background/85 shadow-2xs transition-opacity hover:opacity-85"
       title={`${file.filename}（点击下载）`}
     >
       {/* eslint-disable-next-line @next/next/no-img-element -- blob objectURL，不走 next/image */}

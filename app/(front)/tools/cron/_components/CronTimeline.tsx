@@ -1,11 +1,10 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { format } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import { Check, Copy } from "lucide-react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatCountdown, formatRunGap } from "./cronUtils";
 
@@ -20,6 +19,7 @@ interface CronTimelineProps {
   onChangeRunCount: (count: number) => void;
 }
 
+// 方案 B · 浮岛工作坊：竖向时间轴连线，首条突出抬升并带实时倒计时。
 export function CronTimeline({
   nextRuns,
   nowMs,
@@ -29,26 +29,40 @@ export function CronTimeline({
   onChangeRunCount,
 }: CronTimelineProps) {
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   async function copyRun(d: Date, index: number) {
     const text = format(d, "yyyy-MM-dd HH:mm:ss");
-    await navigator.clipboard.writeText(text);
-    setCopiedIdx(index);
-    setTimeout(() => setCopiedIdx((prev) => (prev === index ? null : prev)), 1400);
-    toast.success(`已复制 ${text}`);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(index);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(
+        () => setCopiedIdx((prev) => (prev === index ? null : prev)),
+        1400,
+      );
+      toast.success(`已复制 ${text}`);
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
   }
 
   return (
     <section
       style={{ "--fx-delay": "80ms" } as CSSProperties}
-      className="fx-enter overflow-hidden rounded-lg border bg-surface"
+      className="fx-enter rounded-2xl border border-border/65 bg-surface p-5 shadow-sm"
     >
-      {/* 顶栏 */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-baseline gap-2.5">
-          <h2 className="text-sm font-medium text-foreground">未来触发时间</h2>
+          <h2 className="text-sm font-medium text-foreground">未来触发时间轴</h2>
           {timeZone && (
-            <span className="font-mono text-xs text-muted-foreground">{timeZone}</span>
+            <span className="font-mono text-[11px] text-muted-foreground">{timeZone}</span>
           )}
         </div>
 
@@ -60,9 +74,9 @@ export function CronTimeline({
               aria-pressed={runCount === n}
               onClick={() => onChangeRunCount(n)}
               className={cn(
-                "fx-chip rounded-md px-2 py-0.5 text-xs",
+                "rounded-full px-2.5 py-0.5 text-xs transition-colors",
                 runCount === n
-                  ? "bg-brand/14 font-medium text-foreground"
+                  ? "bg-brand font-medium text-background"
                   : "text-muted-foreground hover:bg-accent hover:text-foreground",
               )}
             >
@@ -72,24 +86,28 @@ export function CronTimeline({
         </div>
       </div>
 
-      {/* 列表区 */}
       {error ? (
-        <div className="px-5 py-10 text-center text-sm text-muted-foreground">
-          修正表达式后显示未来触发时间
+        <div className="rounded-xl border border-dashed border-border/70 py-12 text-center text-sm text-muted-foreground">
+          修正表达式后生成时间轴
         </div>
       ) : nextRuns.length === 0 ? (
-        <div className="space-y-2 p-5">
-          <div className="h-9 animate-pulse rounded bg-muted/60" />
-          <div className="h-9 animate-pulse rounded bg-muted/45" />
-          <div className="h-9 animate-pulse rounded bg-muted/35" />
+        <div className="space-y-2.5">
+          <div className="h-14 animate-pulse rounded-xl bg-muted/60" />
+          <div className="h-10 animate-pulse rounded-xl bg-muted/45" />
+          <div className="h-10 animate-pulse rounded-xl bg-muted/35" />
         </div>
       ) : (
         <ol
           className={cn(
-            "divide-y",
-            runCount > 10 && "max-h-[460px] overflow-y-auto",
+            "relative space-y-2",
+            runCount > 10 && "max-h-[440px] overflow-y-auto pr-1",
           )}
         >
+          {/* 竖向时间连线 */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute top-7 bottom-4 left-[15px] w-px bg-border/80"
+          />
           {nextRuns.map((d, i) => {
             const isFirst = i === 0;
             const gap = i > 0 ? formatRunGap(nextRuns[i - 1], d) : null;
@@ -97,57 +115,53 @@ export function CronTimeline({
               <li
                 key={d.getTime()}
                 className={cn(
-                  "group flex flex-wrap items-center justify-between gap-2 px-5 py-2.5 transition-colors hover:bg-accent/50",
-                  isFirst && "bg-brand/[0.04]",
+                  "group relative flex items-center justify-between gap-3 rounded-xl px-3 py-2.5 pl-9 transition-colors",
+                  isFirst
+                    ? "border border-brand/30 bg-brand/10 shadow-2xs"
+                    : "hover:bg-background/80",
                 )}
               >
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                  <span className="flex w-6 items-center justify-center font-mono text-xs text-muted-foreground">
-                    {isFirst ? (
-                      <span
-                        className="fx-pulse inline-block size-2 rounded-full bg-brand"
-                        title="下一次触发"
-                      />
-                    ) : (
-                      String(i + 1).padStart(2, "0")
-                    )}
+                <span
+                  aria-hidden
+                  className={cn(
+                    "absolute top-1/2 left-[11px] -translate-y-1/2 rounded-full",
+                    isFirst
+                      ? "size-2.5 bg-brand ring-4 ring-brand/18"
+                      : "size-2 border border-border bg-surface",
+                  )}
+                />
+                <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                  <span className="font-mono text-sm font-medium text-foreground tabular-nums">
+                    {format(d, "yyyy-MM-dd HH:mm:ss")}
                   </span>
-
-                  <span className="font-mono text-sm text-foreground">
-                    {format(d, "yyyy-MM-dd")}{" "}
-                    <span className={cn(isFirst ? "font-semibold text-brand" : "font-medium")}>
-                      {format(d, "HH:mm:ss")}
-                    </span>
-                  </span>
-
                   <span className="text-xs text-muted-foreground">
                     {format(d, "EEEE", { locale: zhCN })}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2">
                   {isFirst && nowMs !== null ? (
-                    <span className="font-mono text-xs font-medium text-foreground">
+                    <span className="rounded-full bg-surface px-2.5 py-0.5 font-mono text-[11px] font-medium text-foreground ring-1 ring-border/65 tabular-nums">
                       {formatCountdown(d.getTime(), nowMs)}
                     </span>
                   ) : gap ? (
-                    <span className="font-mono text-xs text-muted-foreground">{gap}</span>
+                    <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                      {gap}
+                    </span>
                   ) : null}
 
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-xs"
                     onClick={() => copyRun(d, i)}
                     aria-label={`复制第 ${i + 1} 次触发时间`}
-                    className="text-muted-foreground opacity-50 transition-opacity hover:text-foreground group-hover:opacity-100"
+                    className="flex size-7 items-center justify-center rounded-full text-muted-foreground opacity-50 transition-all hover:bg-accent hover:text-foreground group-hover:opacity-100 [@media(hover:none)]:opacity-100"
                   >
                     {copiedIdx === i ? (
-                      <Check className="size-3.5 text-brand" />
+                      <Check className="size-3.5 text-success" />
                     ) : (
                       <Copy className="size-3.5" />
                     )}
-                  </Button>
+                  </button>
                 </div>
               </li>
             );

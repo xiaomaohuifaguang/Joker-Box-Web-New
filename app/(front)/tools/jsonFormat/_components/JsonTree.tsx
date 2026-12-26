@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { Check, ChevronRight, Copy, Hash } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -170,6 +170,13 @@ function JsonNode({
 
   const [manualOpen, setManualOpen] = useState<boolean>(initialOpen);
   const [copiedAction, setCopiedAction] = useState<"path" | "value" | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   // 搜索态强制展开包含命中的祖先节点，清空搜索后回归手动状态。
   const isOpen = query ? true : manualOpen;
@@ -184,10 +191,18 @@ function JsonNode({
   async function copyQuick(e: MouseEvent, kind: "path" | "value") {
     e.stopPropagation();
     const content = kind === "path" ? path : serializeNodeValue(value, indent);
-    await navigator.clipboard.writeText(content);
-    setCopiedAction(kind);
-    setTimeout(() => setCopiedAction((prev) => (prev === kind ? null : prev)), 1200);
-    toast.success(kind === "path" ? `已复制路径 ${path}` : "已复制节点值");
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedAction(kind);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(
+        () => setCopiedAction((prev) => (prev === kind ? null : prev)),
+        1200,
+      );
+      toast.success(kind === "path" ? `已复制路径 ${path}` : "已复制节点值");
+    } catch {
+      toast.error("复制失败，请手动复制");
+    }
   }
 
   if (!isBranch) {
@@ -344,7 +359,7 @@ function NodeQuickActions({
   onCopy: (e: MouseEvent, kind: "path" | "value") => void;
 }) {
   return (
-    <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+    <span className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
       <button
         type="button"
         title="复制 JSONPath"
@@ -353,7 +368,7 @@ function NodeQuickActions({
         className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
       >
         {copiedAction === "path" ? (
-          <Check className="size-3 text-brand" />
+          <Check className="size-3 text-success" />
         ) : (
           <Hash className="size-3" />
         )}
@@ -366,7 +381,7 @@ function NodeQuickActions({
         className="flex size-5 items-center justify-center rounded text-muted-foreground hover:bg-surface hover:text-foreground"
       >
         {copiedAction === "value" ? (
-          <Check className="size-3 text-brand" />
+          <Check className="size-3 text-success" />
         ) : (
           <Copy className="size-3" />
         )}

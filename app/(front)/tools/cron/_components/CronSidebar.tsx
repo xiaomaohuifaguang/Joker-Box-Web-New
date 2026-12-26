@@ -29,6 +29,7 @@ function exampleForField(symbol: string, fieldIndex: number): string {
   return "*";
 }
 
+// 方案 B · 浮岛工作坊：分组预设胶囊浮岛 + 2×2 语法符号速查浮岛。
 export function CronSidebar({
   cron,
   activeField,
@@ -38,21 +39,17 @@ export function CronSidebar({
   const activeMeta = CRON_FIELDS[activeField];
 
   return (
-    <aside className="flex flex-col gap-5">
-      {/* 常用预设：安静列表式 */}
+    <aside className="flex flex-col gap-4">
       <section
         style={{ "--fx-delay": "100ms" } as CSSProperties}
-        className="fx-enter overflow-hidden rounded-lg border bg-surface"
+        className="fx-enter rounded-2xl border border-border/65 bg-surface p-5 shadow-sm"
       >
-        <div className="border-b px-4 py-3">
-          <h2 className="text-sm font-medium text-foreground">常用预设</h2>
-        </div>
-
-        <div className="divide-y">
+        <h2 className="mb-3 text-sm font-medium text-foreground">常用预设</h2>
+        <div className="space-y-3.5">
           {PRESET_GROUPS.map((group) => (
-            <div key={group.title} className="p-3">
-              <div className="mb-1.5 px-2 text-xs text-muted-foreground">{group.title}</div>
-              <div className="flex flex-col gap-0.5">
+            <div key={group.title} className="space-y-1.5">
+              <div className="text-[11px] text-muted-foreground">{group.title}</div>
+              <div className="flex flex-wrap gap-1.5">
                 {group.items.map((preset) => {
                   const expr = preset.fields.join(" ");
                   const active = expr === cron;
@@ -60,19 +57,17 @@ export function CronSidebar({
                     <button
                       key={preset.label}
                       type="button"
+                      title={expr}
                       aria-pressed={active}
                       onClick={() => onApplyPreset(preset.fields)}
                       className={cn(
-                        "fx-chip flex w-full items-center justify-between gap-2 rounded-md border border-transparent px-2.5 py-1.5 text-left text-xs",
+                        "rounded-full border px-3 py-1 text-xs transition-colors",
                         active
-                          ? "border-brand/40 bg-brand/12 font-medium text-foreground"
-                          : "text-foreground/85 hover:bg-accent hover:text-foreground",
+                          ? "border-brand bg-brand font-medium text-background"
+                          : "border-border/65 bg-background/65 text-foreground/85 hover:border-brand/40 hover:bg-surface",
                       )}
                     >
-                      <span className="truncate">{preset.label}</span>
-                      <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
-                        {expr}
-                      </span>
+                      {preset.label}
                     </button>
                   );
                 })}
@@ -82,46 +77,43 @@ export function CronSidebar({
         </div>
       </section>
 
-      {/* 语法速查：紧凑 4 行表 */}
       <section
         style={{ "--fx-delay": "140ms" } as CSSProperties}
-        className="fx-enter overflow-hidden rounded-lg border bg-surface"
+        className="fx-enter rounded-2xl border border-border/60 bg-surface/90 p-4 shadow-xs"
       >
-        <div className="flex items-baseline justify-between gap-2 border-b px-4 py-3">
-          <h2 className="text-sm font-medium text-foreground">语法速查</h2>
-          <span className="text-xs text-muted-foreground">点示例填入「{activeMeta.label}」</span>
+        <div className="mb-2.5 flex items-baseline justify-between gap-2">
+          <h2 className="text-xs font-medium text-foreground">语法符号速查</h2>
+          <span className="text-[11px] text-muted-foreground">
+            点击插入「{activeMeta.label}」
+          </span>
         </div>
-
-        <div className="divide-y">
+        <div className="grid grid-cols-2 gap-2">
           {SYNTAX_ITEMS.map((item) => {
             const sample = exampleForField(item.symbol, activeField);
             return (
               <button
                 key={item.symbol}
                 type="button"
+                title={item.desc}
                 onClick={() => onApplySyntax(activeField, sample)}
-                className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors hover:bg-accent/60"
+                className="flex items-center justify-between gap-2 rounded-xl border border-border/60 bg-background/65 px-2.5 py-2 text-left transition-colors hover:border-brand/40 hover:bg-surface"
               >
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="w-4 shrink-0 text-center font-mono text-sm font-semibold text-brand">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-brand/14 font-mono text-xs font-semibold text-foreground">
                     {item.symbol}
                   </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-medium text-foreground">{item.name}</div>
-                    <div className="truncate text-[11px] text-muted-foreground">{item.desc}</div>
-                  </div>
+                  <span className="truncate text-xs text-foreground">{item.name}</span>
                 </div>
-                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-muted-foreground">
+                <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                   {sample}
                 </span>
               </button>
             );
           })}
         </div>
-
-        <div className="border-t px-4 py-2.5 text-[11px] text-muted-foreground">
+        <p className="mt-2.5 text-[11px] text-muted-foreground">
           周字段中 0 和 7 均代表周日，1–6 对应周一至周六。
-        </div>
+        </p>
       </section>
     </aside>
   );

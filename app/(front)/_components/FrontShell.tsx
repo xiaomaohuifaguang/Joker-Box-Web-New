@@ -1,6 +1,6 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useEffect, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -19,16 +19,49 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { useAuth } from "@/hooks/useAuth";
 import { useFrontLayout } from "@/hooks/useFrontLayout";
 import { useMounted } from "@/hooks/useMounted";
 import { cn } from "@/lib/utils";
+import { MENU_TYPE } from "@/types";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { FrontBreadcrumb } from "./FrontBreadcrumb";
 import { FrontSidebar } from "./FrontSidebar";
 import { NAV_PILL_RADIUS } from "./DesktopNavIsland";
 import { UserMenu } from "./UserMenu";
+
+// 前台浏览器页签标题联动：仅当当前路由命中前台菜单项时同步，不覆盖自带静态 metadata 的页面（如 /settings/*）。
+// 监听 document.head 防止 Next.js 16 软导航替换 <title> 元素后闪回默认值。
+function FrontTitleSync() {
+  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const menuName = activeMenu?.name?.trim();
+
+  useEffect(() => {
+    if (!menuName) return;
+    const expected = `${menuName} - Joker Box`;
+    const sync = () => {
+      if (document.title !== expected) {
+        document.title = expected;
+      }
+    };
+    sync();
+
+    const observer = new MutationObserver(sync);
+    observer.observe(document.head, {
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    return () => {
+      observer.disconnect();
+      document.title = "Joker Box";
+    };
+  }, [menuName]);
+
+  return null;
+}
 
 // 前台外壳：两种布局模式可切换（lib/front-layout 持久化，LayoutToggle 切换）：
 // - top（默认）：横向 Flex（左主列 Header + 公告横幅 + main + Footer，右停靠 AI 面板 sticky h-svh）。
@@ -56,6 +89,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
         className="h-svh overflow-hidden bg-background"
         style={{ "--front-chrome-h": "0.5rem" } as CSSProperties}
       >
+        <FrontTitleSync />
         <FrontSidebar />
         <SidebarInset className="relative flex min-w-0 flex-col overflow-hidden bg-background">
           <header className="flex h-14 shrink-0 items-center gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-5">
@@ -115,6 +149,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
       )}
       style={{ "--front-chrome-h": "4rem" } as CSSProperties}
     >
+      <FrontTitleSync />
       <div className="flex min-w-0 flex-1 flex-col">
         <Header />
         <SystemPromptBanner />
