@@ -27,7 +27,13 @@ import {
 import { AiChatWorkspace } from "./AiChatWorkspace";
 
 // 面板顶部轻量标题栏：标识 + 停靠/悬浮切换（宽屏） + 全屏打开（策略 A：有 /chat 权限才显） + 关闭。
-function PanelChromeBar({ showModeToggle }: { showModeToggle: boolean }) {
+function PanelChromeBar({
+  showModeToggle,
+  variant = "airy",
+}: {
+  showModeToggle: boolean;
+  variant?: "airy" | "crafted";
+}) {
   const ctx = useAiChatContext();
   const router = useRouter();
   if (!ctx) return null;
@@ -35,7 +41,14 @@ function PanelChromeBar({ showModeToggle }: { showModeToggle: boolean }) {
   const isDock = ctx.mode === "dock";
 
   return (
-    <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b bg-muted/20 px-3">
+    <div
+      className={cn(
+        "flex h-12 shrink-0 items-center justify-between gap-2 border-b px-3",
+        variant === "crafted"
+          ? "border-border/70 bg-surface/60"
+          : "border-border/40 bg-transparent",
+      )}
+    >
       <div className="flex min-w-0 items-center gap-2">
         <BotMessageSquare className="h-4 w-4 shrink-0 text-brand" />
         <span className="truncate text-sm font-medium">AI 助手</span>
@@ -189,15 +202,17 @@ function ResizeHandle() {
 // - 宽屏停靠态 (dock)：作为 Flex 右侧兄弟节点挤压主区（front-top 用 sticky h-svh 随页面滚动吸顶；shell 用 h-svh）。
 // 在独立全屏页 /chat 时自动隐藏，不与主工作台冲突。
 export function AiChatDockPanel({
-  variant = "shell",
+  variant = "front-side",
 }: {
-  variant?: "front-top" | "shell";
+  variant?: "front-top" | "front-side" | "console";
 }) {
   const ctx = useAiChatContext();
   if (!ctx || ctx.isChatRoute) return null;
 
   const { open, mode, canDock, effectiveWidth, dragging, openPanel, closePanel } =
     ctx;
+  const isConsole = variant === "console";
+  const barVariant = isConsole ? "crafted" : "airy";
 
   // 窄屏：自动退化为抽屉
   if (!canDock) {
@@ -209,7 +224,7 @@ export function AiChatDockPanel({
           className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
         >
           <SheetTitle className="sr-only">AI 助手</SheetTitle>
-          <PanelChromeBar showModeToggle={false} />
+          <PanelChromeBar showModeToggle={false} variant={barVariant} />
           <AiChatWorkspace />
         </SheetContent>
       </Sheet>
@@ -223,11 +238,16 @@ export function AiChatDockPanel({
       <aside
         aria-label="AI 助手"
         style={{ width: effectiveWidth }}
-        className="fixed top-0 right-0 z-50 flex h-svh flex-col border-l bg-background shadow-2xl"
+        className={cn(
+          "fixed top-0 right-0 z-50 flex h-svh flex-col border-l shadow-2xl",
+          isConsole
+            ? "border-border/80 bg-surface"
+            : "border-border/50 bg-surface/90 backdrop-blur-xl",
+        )}
       >
         <ResizeHandle />
         <div className="flex h-full w-full flex-col overflow-hidden">
-          <PanelChromeBar showModeToggle />
+          <PanelChromeBar showModeToggle variant={barVariant} />
           <AiChatWorkspace />
         </div>
       </aside>
@@ -241,19 +261,31 @@ export function AiChatDockPanel({
       aria-hidden={!open}
       style={{ width: open ? effectiveWidth : 0 }}
       className={cn(
-        "relative shrink-0 bg-background",
+        "relative shrink-0",
         variant === "front-top"
-          ? "self-start sticky top-0 z-30 h-svh"
-          : "z-20 h-svh",
-        open ? "border-l" : "pointer-events-none overflow-hidden border-l-0",
+          ? "self-start sticky top-0 z-30 h-svh bg-surface/85 backdrop-blur-xl"
+          : isConsole
+            ? "z-20 h-svh bg-transparent"
+            : "z-20 h-svh bg-surface/85 backdrop-blur-xl",
+        open
+          ? isConsole
+            ? "py-2 pr-2"
+            : "border-l border-border/50"
+          : "pointer-events-none overflow-hidden border-l-0 p-0",
         dragging ? "transition-none" : "transition-[width] duration-200 ease-out",
       )}
     >
       {open && (
         <>
           <ResizeHandle />
-          <div className="flex h-full w-full flex-col overflow-hidden">
-            <PanelChromeBar showModeToggle />
+          <div
+            className={cn(
+              "flex h-full w-full flex-col overflow-hidden",
+              isConsole &&
+                "rounded-[calc(var(--radius)*1.4)] border border-border/80 bg-surface shadow-xs",
+            )}
+          >
+            <PanelChromeBar showModeToggle variant={barVariant} />
             <AiChatWorkspace />
           </div>
         </>

@@ -139,7 +139,7 @@ function SidebarProvider({
             } as React.CSSProperties
           }
           className={cn(
-            "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar has-data-[variant=floating]:bg-[color-mix(in_oklab,var(--foreground)_4%,var(--background))] dark:has-data-[variant=floating]:bg-[color-mix(in_oklab,var(--background)_75%,black)]",
+            "group/sidebar-wrapper flex min-h-svh w-full has-data-[variant=inset]:bg-sidebar has-data-[variant=crafted]:bg-[color-mix(in_oklab,var(--foreground)_5%,var(--background))] dark:has-data-[variant=crafted]:bg-[color-mix(in_oklab,var(--background)_70%,black)]",
             className
           )}
           {...props}
@@ -160,7 +160,7 @@ function Sidebar({
   ...props
 }: React.ComponentProps<"div"> & {
   side?: "left" | "right"
-  variant?: "sidebar" | "floating" | "inset"
+  variant?: "sidebar" | "floating" | "inset" | "crafted"
   collapsible?: "offcanvas" | "icon" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
@@ -223,9 +223,11 @@ function Sidebar({
           "group-data-[side=right]:rotate-180",
           variant === "floating"
             ? "w-[calc(var(--sidebar-width)+(--spacing(3)))] group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3)))]"
-            : variant === "inset"
-              ? "w-(--sidebar-width) group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
-              : "w-(--sidebar-width) group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
+            : variant === "crafted"
+              ? "w-[calc(var(--sidebar-width)+(--spacing(2)))] group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(2)))]"
+              : variant === "inset"
+                ? "w-(--sidebar-width) group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4)))]"
+                : "w-(--sidebar-width) group-data-[collapsible=icon]:w-(--sidebar-width-icon)"
         )}
       />
       <div
@@ -235,15 +237,20 @@ function Sidebar({
           side === "left"
             ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
             : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
-          // Adjust the padding for floating and inset variants.
+          // Adjust the padding for floating, crafted, and inset variants.
           variant === "floating"
             ? cn(
                 "w-[calc(var(--sidebar-width)+(--spacing(3)))] py-3 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(3)))]",
                 side === "left" ? "pl-3 pr-0" : "pr-3 pl-0",
               )
-            : variant === "inset"
-              ? "w-(--sidebar-width) p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
-              : "w-(--sidebar-width) group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
+            : variant === "crafted"
+              ? cn(
+                  "w-[calc(var(--sidebar-width)+(--spacing(2)))] py-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(2)))]",
+                  side === "left" ? "pl-2 pr-0" : "pr-2 pl-0",
+                )
+              : variant === "inset"
+                ? "w-(--sidebar-width) p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
+                : "w-(--sidebar-width) group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[side=left]:border-r group-data-[side=right]:border-l",
           className
         )}
         {...props}
@@ -251,7 +258,11 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex h-full w-full flex-col bg-sidebar group-data-[variant=floating]:rounded-[calc(var(--radius)*1.8)] group-data-[variant=floating]:border group-data-[variant=floating]:border-border/70 group-data-[variant=floating]:bg-surface group-data-[variant=floating]:shadow-[inset_0_1px_0_rgb(255_255_255/0.6),var(--elevation-xl)] dark:group-data-[variant=floating]:shadow-[inset_0_1px_0_rgb(255_255_255/0.05),var(--elevation-xl)]"
+          className={cn(
+            "flex h-full w-full flex-col bg-sidebar",
+            "group-data-[variant=floating]:rounded-[calc(var(--radius)*1.8)] group-data-[variant=floating]:border group-data-[variant=floating]:border-border/50 group-data-[variant=floating]:bg-surface group-data-[variant=floating]:shadow-2xl",
+            "group-data-[variant=crafted]:rounded-[calc(var(--radius)*1.4)] group-data-[variant=crafted]:border group-data-[variant=crafted]:border-border/80 group-data-[variant=crafted]:bg-surface group-data-[variant=crafted]:shadow-xs",
+          )}
         >
           {children}
         </div>
@@ -318,7 +329,7 @@ function SidebarInset({ className, ...props }: React.ComponentProps<"main">) {
       className={cn(
         "relative flex w-full flex-1 flex-col bg-background",
         "md:peer-data-[variant=inset]:m-2 md:peer-data-[variant=inset]:ml-0 md:peer-data-[variant=inset]:rounded-xl md:peer-data-[variant=inset]:shadow-sm md:peer-data-[variant=inset]:peer-data-[state=collapsed]:ml-2",
-        "md:peer-data-[variant=floating]:m-3 md:peer-data-[variant=floating]:rounded-[calc(var(--radius)*1.8)] md:peer-data-[variant=floating]:border md:peer-data-[variant=floating]:border-border/70 md:peer-data-[variant=floating]:shadow-xs",
+        "md:peer-data-[variant=crafted]:m-2 md:peer-data-[variant=crafted]:rounded-[calc(var(--radius)*1.4)] md:peer-data-[variant=crafted]:border md:peer-data-[variant=crafted]:border-border/80 md:peer-data-[variant=crafted]:shadow-xs",
         className
       )}
       {...props}

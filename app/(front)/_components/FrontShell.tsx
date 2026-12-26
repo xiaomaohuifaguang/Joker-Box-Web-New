@@ -25,7 +25,9 @@ import { useMounted } from "@/hooks/useMounted";
 import { cn } from "@/lib/utils";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
+import { FrontBreadcrumb } from "./FrontBreadcrumb";
 import { FrontSidebar } from "./FrontSidebar";
+import { NAV_PILL_RADIUS } from "./DesktopNavIsland";
 import { UserMenu } from "./UserMenu";
 
 // 前台外壳：两种布局模式可切换（lib/front-layout 持久化，LayoutToggle 切换）：
@@ -51,30 +53,36 @@ export function FrontShell({ children }: { children: ReactNode }) {
   if (layout === "side") {
     return (
       <SidebarProvider
-        className="h-svh overflow-hidden"
+        className="h-svh overflow-hidden bg-background"
         style={{ "--front-chrome-h": "0.5rem" } as CSSProperties}
       >
         <FrontSidebar />
-        <SidebarInset className="flex min-w-0 flex-col overflow-hidden">
-          <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+        <SidebarInset className="flex min-w-0 flex-col overflow-hidden bg-background">
+          <header className="flex h-14 shrink-0 items-center gap-3 bg-gradient-to-b from-background via-background/85 to-transparent px-5">
             <Tooltip>
               <TooltipTrigger asChild>
-                <SidebarTrigger />
+                <SidebarTrigger className="rounded-lg text-muted-foreground hover:text-foreground" />
               </TooltipTrigger>
               <TooltipContent>切换侧栏</TooltipContent>
             </Tooltip>
+            <FrontBreadcrumb />
             <div className="ml-auto flex items-center gap-2">
-              <CommandMenu />
-              <AiChatTrigger />
-              <AppearanceMenu showLayout />
+              <CommandMenu
+                className={cn(
+                  "border-transparent bg-foreground/[0.04] shadow-none hover:bg-foreground/[0.08]",
+                  NAV_PILL_RADIUS,
+                )}
+              />
+              <AiChatTrigger className="rounded-full" />
+              <AppearanceMenu showLayout className="rounded-full" />
               {authenticated ? (
                 <UserMenu />
               ) : (
                 <>
-                  <Button asChild variant="outline" size="sm">
+                  <Button asChild variant="outline" size="sm" className={NAV_PILL_RADIUS}>
                     <Link href="/register">注册</Link>
                   </Button>
-                  <Button asChild variant="default" size="sm">
+                  <Button asChild size="sm" className={NAV_PILL_RADIUS}>
                     <Link href="/login">登录</Link>
                   </Button>
                 </>
@@ -94,7 +102,7 @@ export function FrontShell({ children }: { children: ReactNode }) {
           )}
         </SidebarInset>
         <AiSidebarAutoCollapse />
-        <AiChatDockPanel variant="shell" />
+        <AiChatDockPanel variant="front-side" />
       </SidebarProvider>
     );
   }

@@ -11,6 +11,7 @@ export function ConsoleSidebar() {
       menuType={MENU_TYPE.CONSOLE}
       homeHref="/console"
       subtitle="管理后台"
+      variant="crafted"
       footer={<SidebarUserMenu context="console" />}
     />
   );

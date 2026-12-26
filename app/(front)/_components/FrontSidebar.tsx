@@ -15,7 +15,7 @@ export function FrontSidebar() {
     <AppSidebar
       menuType={MENU_TYPE.FRONT}
       homeHref="/"
-      subtitle="一站式工作台"
+      subtitle="ALL IN 是种智慧"
       pinHome
       footer={
         authenticated ? (

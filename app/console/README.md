@@ -1,6 +1,6 @@
 # app/console — 后台
 
-`layout.tsx` = `<RequireAdmin>` + `SidebarProvider`(左 `ConsoleSidebar` + `SidebarInset` + `AiSidebarAutoCollapse` + 右侧 `AiChatDockPanel`)；顶栏 = SidebarTrigger + `ConsoleBreadcrumb`（菜单树+路由算路径链，纯文本）+ 全局搜索 + `AiChatTrigger` + 外观菜单。有 `loading.tsx`/`error.tsx`。`page.tsx` 是后台首页，暂为空白（`return null`，内容待定；`RequireAdmin` 对 `/console` 的菜单树豁免保留）。Sidebar 菜单 backend-driven（`useMenuTree` menuType=-1），折叠态父项点开向右浮层，footer 用户菜单。`_components/`：ConsoleSidebar（`components/app-shell/AppSidebar` 薄封装）、ConsoleBreadcrumb。
+`layout.tsx` = `<RequireAdmin>` + `SidebarProvider`（方案 C 精工壳体：紧凑 8px 框距 + 左 `ConsoleSidebar(variant="crafted")` + `SidebarInset` + `AiSidebarAutoCollapse` + 右侧精工圆角 `AiChatDockPanel(variant="console")`）；顶栏 `h-12`（与 AI 面板齐平）= 边框折叠钮 + `ConsoleBreadcrumb`（菜单树+路由算路径链，末段边框胶囊）+ 连体分格工具排（全局搜索 / `AiChatTrigger` / 外观菜单）。有 `loading.tsx`/`error.tsx`。`page.tsx` 是后台首页，暂为空白（`return null`，内容待定；`RequireAdmin` 对 `/console` 的菜单树豁免保留）。Sidebar 菜单 backend-driven（`useMenuTree` menuType=-1），折叠态父项点开向右浮层，footer 曜石迷你凭卡。`_components/`：ConsoleSidebar（`components/app-shell/AppSidebar` 薄封装）、ConsoleBreadcrumb。
 
 路由权限：`<RequireAdmin>` 用后台菜单树判断（URL 直进无权限路由 → 404），见 `components/README.md`。
 

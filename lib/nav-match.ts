@@ -37,6 +37,14 @@ export function menuContains(item: Menu, activePath: string | undefined): boolea
     : item.path === activePath;
 }
 
+/** 当前路由在菜单树中的完整面包屑路径链（从顶级到当前叶子）；未命中返回空数组。 */
+export function findMenuTrail(items: Menu[], pathname: string): string[] {
+  const activePath = findActiveLeaf(items, pathname);
+  if (!activePath) return [];
+  const leaf = flattenMenuLeaves(items).find((l) => l.menu.path === activePath);
+  return leaf ? [...leaf.parents, leaf.menu.name] : [];
+}
+
 /** 菜单树（任意层级）中是否有 path 完全等于 pathname 的项。路由守卫（前台/后台）共用。 */
 export function hasMenuPath(menus: Menu[], pathname: string): boolean {
   return menus.some(

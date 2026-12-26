@@ -59,7 +59,16 @@ function MenuGroup({
 
 // 全局搜索：Ctrl/Cmd+K 或顶栏按钮打开，搜索当前用户有权限的页面（菜单树已由后端过滤）。
 // 后台菜单只对管理员挂载，避免普通用户多发请求。
-export function CommandMenu({ className }: { className?: string } = {}) {
+export function CommandMenu({
+  className,
+  mobileClassName,
+  compactInContainer = false,
+}: {
+  className?: string;
+  mobileClassName?: string;
+  /** 父容器声明 @container 时，按容器宽度（而非视口宽度）在搜索胶囊与图标钮间切换 */
+  compactInContainer?: boolean;
+} = {}) {
   const router = useRouter();
   const pathname = usePathname();
   const { user } = useUserDisplay();
@@ -96,7 +105,8 @@ export function CommandMenu({ className }: { className?: string } = {}) {
         size="sm"
         onClick={() => setOpen(true)}
         className={cn(
-          "hidden w-44 justify-start gap-2 font-normal text-muted-foreground lg:inline-flex",
+          "hidden w-44 justify-start gap-2 font-normal text-muted-foreground",
+          compactInContainer ? "@[1180px]:inline-flex" : "lg:inline-flex",
           className,
         )}
       >
@@ -109,7 +119,11 @@ export function CommandMenu({ className }: { className?: string } = {}) {
         size="icon"
         onClick={() => setOpen(true)}
         aria-label="搜索页面"
-        className="text-muted-foreground lg:hidden"
+        className={cn(
+          "text-muted-foreground",
+          compactInContainer ? "@[1180px]:hidden" : "lg:hidden",
+          mobileClassName,
+        )}
       >
         <Search className="h-4 w-4" />
       </Button>

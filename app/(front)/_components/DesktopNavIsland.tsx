@@ -21,7 +21,7 @@ import type { Menu as NavMenu } from "@/types";
 export const NAV_PILL_RADIUS = "rounded-[min(9999px,calc(var(--radius)*4))]";
 
 const navItemBaseClass = cn(
-  "relative z-10 inline-flex h-8 items-center gap-1 px-3 text-[13px] whitespace-nowrap outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring/50 xl:px-3.5",
+  "relative z-10 inline-flex h-8 items-center gap-1 px-2.5 text-[13px] whitespace-nowrap outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring/50 @[1180px]:px-3.5",
   NAV_PILL_RADIUS,
 );
 

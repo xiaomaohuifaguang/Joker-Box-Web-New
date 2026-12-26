@@ -48,6 +48,7 @@ export function AppSidebar({
   homeHref,
   subtitle,
   pinHome = false,
+  variant = "floating",
   footer,
 }: {
   menuType: MenuType;
@@ -56,6 +57,8 @@ export function AppSidebar({
   subtitle: string;
   /** 菜单首位常驻「首页」（前台用；接口若也返回 "/" 则去重） */
   pinHome?: boolean;
+  /** 外观变体：floating（前台无界画布）/ crafted（后台精工壳体） */
+  variant?: "floating" | "crafted";
   footer: ReactNode;
 }) {
   const pathname = usePathname();
@@ -73,7 +76,7 @@ export function AppSidebar({
   };
 
   return (
-    <Sidebar variant="floating" collapsible="icon">
+    <Sidebar variant={variant} collapsible="icon">
       <SidebarHeader className="px-3 pt-3.5 pb-2 group-data-[collapsible=icon]:px-2 group-data-[collapsible=icon]:py-3">
         <SidebarMenu>
           <SidebarMenuItem>
