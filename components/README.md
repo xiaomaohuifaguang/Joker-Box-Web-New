@@ -29,7 +29,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 - `DataPagination`：列表分页条（总数 + 每页条数 + 页码，手机收成当前/总页）。新列表直接用，不要再手写分页。
 - `LoadMoreTrigger`：游标分页通用底部触发器（`IntersectionObserver` 边缘自动加载 + 手动兜底按钮；错误态暂停自动加载防死循环、保留点击重试；支持 `auto={false}` 纯手动模式如楼中楼二级回复；兼容前台 top/side 滚动与 `ScrollArea`）。
 - `TableEmptyRow`：表格空状态行，有下一步时传 `description`/`action`。
-- `auth/`：登录/注册全屏牌桌壳与动态手牌（`AuthShell` 全屏绒面牌桌+台灯光晕+收藏级主牌表单+折边追光、`JokerWingCard` 两翼 3D 百搭护牌与密码收拢扣牌、`PasswordInput` 显隐密码、`AuthSubmitButton` 追光按钮；样式在 `app/styles/features/auth-stage.css`）。
+- `auth/`：登录/注册**曜石牌匣**外壳与护牌（`AuthShell` 极净径向淡光舞台 + 双材质曜石金属主牌与登录/注册切换、`JokerWingCard` 两翼菱格曜石护牌与密码聚焦收拢、`PasswordInput` 显隐密码、`AuthSubmitButton` 追光按钮；样式在 `app/styles/features/auth-stage.css`）。
 - `menuIcons.tsx`：Menu 图标注册表（`MENU_ICON_GROUPS` 14 类 ~149 个）+ `MenuIcon` switch 渲染（菜单管理选择 + 前台/后台导航渲染共用；硬编码 switch 规避 react-hooks static-components）。
 - `ApiPathBindingTree`：api 绑定选择器（左服务/分组导航 + 右接口明细双栏，三态 checkbox，`roleBind` 回显、`whiteList` 禁用并默认隐藏；支持多词搜索高亮、全部/已选/未选筛选、当前视图批量勾选、传 `initialSelected` 展示本次变更 `+N/-M` 明细与重置）；菜单/角色管理共用（定高容器下传 `className="h-full"`）。
 - `TriCheckbox`：三态勾选框（all/some/none）；`ApiPathBindingTree` + `MenuCheckboxTree` 共用。
