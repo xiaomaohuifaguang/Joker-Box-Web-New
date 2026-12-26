@@ -5,9 +5,16 @@ import { AppearancePanel } from "@/components/AppearancePanel";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 // 顶栏外观入口：把明暗、布局、主题预设收进一个按钮。
-export function AppearanceMenu({ showLayout = false }: { showLayout?: boolean }) {
+export function AppearanceMenu({
+  showLayout = false,
+  className,
+}: {
+  showLayout?: boolean;
+  className?: string;
+}) {
   return (
     <Popover>
       <Tooltip>
@@ -17,7 +24,7 @@ export function AppearanceMenu({ showLayout = false }: { showLayout?: boolean })
               variant="ghost"
               size="icon"
               aria-label="外观设置"
-              className="text-muted-foreground"
+              className={cn("text-muted-foreground", className)}
             >
               <Palette className="h-4 w-4" />
             </Button>

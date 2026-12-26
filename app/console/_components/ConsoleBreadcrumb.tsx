@@ -4,52 +4,37 @@ import { Fragment } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { useMenuTree } from "@/hooks/useMenuTree";
-import { MENU_TYPE, type Menu } from "@/types";
-import { cn } from "@/lib/utils";
+import { findMenuTrail } from "@/lib/nav-match";
+import { MENU_TYPE } from "@/types";
 
-// 查找从顶级菜单到当前路由的路径链（含两端）。
-// 先精确匹配（叶子或父级自身有页），再递归子树（父级作为祖先）。
-// 不用前缀贪心，避免 /console 之类的叶子误匹配所有 /console/*。
-function findMenuPath(items: Menu[], pathname: string): Menu[] {
-  for (const item of items) {
-    if (pathname === item.path) return [item];
-    if (item.children?.length) {
-      const sub = findMenuPath(item.children, pathname);
-      if (sub.length) return [item, ...sub];
-    }
-  }
-  return [];
-}
-
-// 后台顶栏面包屑：根据当前路由 + console 菜单树，显示"你在哪"。
-// 纯文本（父级无真实路由，不做链接，避免 404）；末段（当前页）加粗。
-// 导航走侧栏，面包屑只做定位指示。菜单未就绪或路由不在菜单里时不渲染。
+// 后台顶栏面包屑（方案 C 精工壳体）：纯文本祖先 + 末段精工边框胶囊。
 export function ConsoleBreadcrumb() {
   const pathname = usePathname();
   const { menu } = useMenuTree(MENU_TYPE.CONSOLE);
-  const path = findMenuPath(menu ?? [], pathname);
+  let trail = findMenuTrail(menu ?? [], pathname);
 
-  if (path.length === 0) return null;
+  if (trail.length === 0 && pathname === "/console") {
+    trail = ["仪表盘"];
+  }
+
+  if (trail.length === 0) return null;
 
   return (
-    <nav className="flex min-w-0 items-center gap-1 text-sm">
-      {path.map((item, i) => {
-        const last = i === path.length - 1;
+    <nav aria-label="当前位置" className="flex min-w-0 items-center gap-1.5 text-xs">
+      {trail.map((label, i) => {
+        const last = i === trail.length - 1;
         return (
-          <Fragment key={item.path}>
+          <Fragment key={`${label}-${i}`}>
             {i > 0 && (
-              <ChevronRight className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <ChevronRight className="size-3 shrink-0 text-muted-foreground/60" />
             )}
-            <span
-              className={cn(
-                "truncate",
-                last
-                  ? "font-medium text-foreground"
-                  : "text-muted-foreground",
-              )}
-            >
-              {item.name}
-            </span>
+            {last ? (
+              <span className="truncate rounded-md border border-border/70 bg-background px-2 py-0.5 font-medium text-foreground">
+                {label}
+              </span>
+            ) : (
+              <span className="truncate text-muted-foreground">{label}</span>
+            )}
           </Fragment>
         );
       })}

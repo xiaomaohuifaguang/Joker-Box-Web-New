@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Home } from "lucide-react";
 import { AppearanceMenu } from "@/components/AppearanceMenu";
-import { JesterHat } from "@/components/JesterHat";
+import { JokerBoxMark } from "@/components/JokerBoxMark";
 import { LogoMark } from "@/components/LogoMark";
 import { Button } from "@/components/ui/button";
 import { JokerWingCard } from "@/components/auth/JokerWingCard";
@@ -284,7 +284,7 @@ export function AuthShell({
           href="/"
           className="group inline-flex items-center gap-2.5 focus-visible:outline-none"
         >
-          <LogoMark className="h-8 w-6.5" />
+          <LogoMark className="size-8" />
           <span className="font-brand text-lg font-semibold tracking-tight text-foreground">
             Joker Box
           </span>
@@ -371,7 +371,7 @@ export function AuthShell({
                     aria-hidden="true"
                     className="flex h-12 w-12 items-center justify-center rounded-full border border-brand/30 bg-background/75 shadow-2xs"
                   >
-                    <JesterHat className="h-7 w-7 text-brand" />
+                    <JokerBoxMark className="size-8" />
                   </div>
                   <h1 className="mt-3.5 text-2xl font-semibold tracking-tight text-foreground">
                     {title}

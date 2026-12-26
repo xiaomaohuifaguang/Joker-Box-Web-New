@@ -44,7 +44,7 @@ export function Header() {
   return (
     <header
       data-slot="front-header"
-      className="sticky top-0 z-50 h-16 bg-gradient-to-b from-background/95 via-background/70 to-transparent"
+      className="@container sticky top-0 z-50 h-16 bg-gradient-to-b from-background via-background/85 to-transparent"
     >
       <Container className="flex h-full items-center gap-3">
         <div className="flex flex-1 shrink-0 items-center">
@@ -69,14 +69,16 @@ export function Header() {
 
         <div className="flex flex-1 items-center justify-end gap-2">
           <CommandMenu
+            compactInContainer
             className={cn(
-              "border-border/70 bg-surface/75 shadow-xs backdrop-blur-md hover:bg-surface",
+              "border-transparent bg-foreground/[0.04] shadow-none hover:bg-foreground/[0.08]",
               NAV_PILL_RADIUS,
             )}
+            mobileClassName="rounded-full"
           />
-          <AiChatTrigger />
+          <AiChatTrigger className="rounded-full" />
           <div className="hidden items-center gap-2 md:flex">
-            <AppearanceMenu showLayout />
+            <AppearanceMenu showLayout className="rounded-full" />
             {authenticated ? (
               <UserMenu />
             ) : (

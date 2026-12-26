@@ -16,6 +16,20 @@
   --elevation-lg: var(--shadow-x, 0px) calc(var(--shadow-y, 4px) * 2) calc(var(--shadow-blur, 12px) * 2) var(--shadow-spread, 0px) oklch(var(--shadow-color, 0% 0 0) / calc(var(--shadow-opacity, 0.08) * 1.25));
   --elevation-xl: var(--shadow-x, 0px) calc(var(--shadow-y, 4px) * 3) calc(var(--shadow-blur, 12px) * 2.67) var(--shadow-spread, 0px) oklch(var(--shadow-color, 0% 0 0) / calc(var(--shadow-opacity, 0.08) * 1.5));
   --elevation-2xl: var(--shadow-x, 0px) calc(var(--shadow-y, 4px) * 4) calc(var(--shadow-blur, 12px) * 4) var(--shadow-spread, 0px) oklch(var(--shadow-color, 0% 0 0) / calc(var(--shadow-opacity, 0.08) * 1.75));
+
+  /* ===== Joker Box 品牌图标（鎏金王冠匣）多主题动态派生 =====
+     阴影面用暖青铜墨 #1A1408（不混黑也不依赖会深浅翻转的 --foreground），
+     高光面与 white 混合，自动适配全部 11 套内置与未来自定义主题；单主题可按需覆写。 */
+  --jokerbox-box-left-start: color-mix(in oklab, var(--brand) 78%, #1A1408);
+  --jokerbox-box-left-end: color-mix(in oklab, var(--brand) 64%, #1A1408);
+  --jokerbox-box-right-start: color-mix(in oklab, var(--brand) 68%, white);
+  --jokerbox-box-right-end: var(--brand);
+  --jokerbox-lid-start: color-mix(in oklab, var(--brand) 56%, white);
+  --jokerbox-lid-end: color-mix(in oklab, var(--brand) 86%, white);
+  --jokerbox-plume-start: color-mix(in oklab, var(--brand) 62%, white);
+  --jokerbox-plume-end: var(--brand);
+  --jokerbox-star-side: color-mix(in oklab, var(--brand) 82%, white);
+  --jokerbox-star-top: var(--brand-2);
 }
 
 @theme inline {
