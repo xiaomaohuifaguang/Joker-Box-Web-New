@@ -1,14 +1,13 @@
 "use client";
 
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
-import { AlertCircle, Check, Copy, Pencil, RotateCcw } from "lucide-react";
+import { useRef, type ClipboardEvent, type KeyboardEvent } from "react";
+import { AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import {
   CRON_FIELDS,
-  DEFAULT_CRON_FIELDS,
   WEEKDAY_OPTIONS,
   describeField,
   parseSelectedWeekdays,
@@ -21,61 +20,49 @@ interface CronWorkbenchProps {
   activeField: number;
   description: string | null;
   error: string | null;
+  editingRaw: boolean;
+  rawDraft: string;
+  onRawDraftChange: (value: string) => void;
+  onCommitRawEdit: () => void;
+  onCancelRawEdit: () => void;
   onSelectField: (index: number) => void;
   onChangeField: (index: number, value: string) => void;
   onReplaceAll: (nextFields: string[]) => void;
-  onReset: () => void;
 }
 
+// 方案 B · 浮岛工作坊：居中五段表达式舞台卡 + 聚焦单段编辑浮岛条。
 export function CronWorkbench({
   fields,
   activeField,
   description,
   error,
+  editingRaw,
+  rawDraft,
+  onRawDraftChange,
+  onCommitRawEdit,
+  onCancelRawEdit,
   onSelectField,
   onChangeField,
   onReplaceAll,
-  onReset,
 }: CronWorkbenchProps) {
-  const inputRefs = useRef<(HTMLInputElement | null)[]>([]);
-  const [copied, setCopied] = useState(false);
-  const [editingRaw, setEditingRaw] = useState(false);
-  const [rawDraft, setRawDraft] = useState("");
+  const slotInputRef = useRef<HTMLInputElement>(null);
 
-  const cron = fields.join(" ");
-  const isDefault = fields.every((f, i) => f === DEFAULT_CRON_FIELDS[i]);
   const activeMeta = CRON_FIELDS[activeField];
   const activeValue = fields[activeField] ?? "";
-  const selectedWeekdays = activeField === 4 ? parseSelectedWeekdays(activeValue) : new Set<string>();
+  const selectedWeekdays =
+    activeField === 4 ? parseSelectedWeekdays(activeValue) : new Set<string>();
 
-  async function handleCopy() {
-    await navigator.clipboard.writeText(cron);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
-    toast.success("已复制表达式");
-  }
-
-  function startRawEdit() {
-    setRawDraft(cron);
-    setEditingRaw(true);
-  }
-
-  function commitRawEdit() {
-    const parts = splitPastedCron(rawDraft);
-    if (parts) {
-      onReplaceAll(parts);
-      setEditingRaw(false);
-      return;
-    }
-    toast.error("请输入空格分隔的 5 段表达式（分 时 日 月 周）");
+  function focusSlot(i: number) {
+    onSelectField(i);
+    window.setTimeout(() => slotInputRef.current?.focus(), 0);
   }
 
   function handleRawKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Enter") {
       e.preventDefault();
-      commitRawEdit();
+      onCommitRawEdit();
     } else if (e.key === "Escape") {
-      setEditingRaw(false);
+      onCancelRawEdit();
     }
   }
 
@@ -88,43 +75,36 @@ export function CronWorkbench({
   }
 
   return (
-    <section className="fx-enter divide-y rounded-lg border bg-surface">
-      {/* ① 解读结果 + 完整表达式操作条 */}
-      <div className="flex flex-col gap-4 p-5">
-        {error ? (
-          <div
-            key={error}
-            className="fx-swap flex items-start gap-2.5 text-destructive"
-          >
-            <AlertCircle className="mt-0.5 size-4 shrink-0" />
-            <div>
-              <div className="text-sm font-medium">表达式无效</div>
-              <div className="mt-0.5 text-xs text-destructive/85">{error}</div>
-            </div>
-          </div>
-        ) : (
-          <div>
-            <div className="text-xs text-muted-foreground">执行说明</div>
+    <div className="space-y-5">
+      {/* ① 居中舞台卡：自然语言读数 + 超大五段胶囊 */}
+      <section className="fx-enter rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-8">
+        <div className="flex flex-col items-center text-center">
+          {error ? (
             <div
+              key={error}
+              className="fx-swap flex items-center gap-2 rounded-full bg-destructive/10 px-4 py-1.5 text-sm text-destructive"
+            >
+              <AlertCircle className="size-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          ) : (
+            <h2
               key={description}
-              className="fx-swap mt-1 font-display text-2xl font-semibold tracking-tight text-foreground"
+              className="fx-swap font-brand text-2xl font-normal tracking-tight text-foreground sm:text-4xl"
             >
               {description}
-            </div>
-          </div>
-        )}
+            </h2>
+          )}
 
-        {/* 完整表达式栏：5 段联动点击 / 一键整体编辑 / 复制 */}
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-background px-2.5 py-2">
           {editingRaw ? (
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="mt-6 flex w-full max-w-lg items-center gap-2">
               <Input
                 autoFocus
                 value={rawDraft}
-                onChange={(e) => setRawDraft(e.target.value)}
+                onChange={(e) => onRawDraftChange(e.target.value)}
                 onKeyDown={handleRawKeyDown}
                 placeholder="例如：*/15 9-18 * * 1-5"
-                className="h-8 flex-1 font-mono text-sm"
+                className="h-12 flex-1 rounded-full bg-background px-5 text-center font-mono text-base"
                 spellCheck={false}
                 aria-label="编辑完整 Cron 表达式"
               />
@@ -132,152 +112,88 @@ export function CronWorkbench({
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-8 text-xs"
-                onClick={() => setEditingRaw(false)}
+                className="rounded-full"
+                onClick={onCancelRawEdit}
               >
                 取消
               </Button>
-              <Button type="button" size="sm" className="h-8 text-xs" onClick={commitRawEdit}>
+              <button
+                type="button"
+                onClick={onCommitRawEdit}
+                className="inline-flex h-9 items-center rounded-full bg-brand px-4 text-xs font-medium text-background transition-opacity hover:opacity-90"
+              >
                 应用
-              </Button>
+              </button>
             </div>
           ) : (
-            <>
-              <div
-                className="flex flex-wrap items-center gap-1"
-                role="group"
-                aria-label="表达式分段联动"
-              >
-                {fields.map((part, i) => {
-                  const isActive = activeField === i;
-                  return (
-                    <button
-                      key={CRON_FIELDS[i].key}
-                      type="button"
-                      onClick={() => {
-                        onSelectField(i);
-                        inputRefs.current[i]?.focus();
-                      }}
-                      title={`${CRON_FIELDS[i].label}（${CRON_FIELDS[i].range}）`}
-                      className={cn(
-                        "fx-chip rounded px-2 py-1 font-mono text-sm font-medium",
-                        isActive
-                          ? "bg-brand/15 text-foreground"
-                          : "text-foreground/80 hover:bg-accent hover:text-foreground",
-                      )}
+            <div className="mt-7 grid w-full max-w-3xl grid-cols-2 gap-3 sm:grid-cols-5">
+              {CRON_FIELDS.map((field, i) => {
+                const isActive = activeField === i;
+                const summary = describeField(i, fields[i]);
+                return (
+                  <button
+                    key={field.key}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => focusSlot(i)}
+                    className={cn(
+                      "flex flex-col items-center gap-2 rounded-2xl border p-3.5 transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isActive
+                        ? "border-brand/50 bg-brand/12 shadow-sm ring-1 ring-brand/25"
+                        : "border-border/65 bg-background/60 hover:border-border hover:bg-background",
+                    )}
+                  >
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      {field.label} · {field.range}
+                    </span>
+                    <span className="font-mono text-2xl font-semibold text-foreground">
+                      {fields[i] || "∅"}
+                    </span>
+                    <span
+                      title={summary}
+                      className="max-w-full truncate text-[11px] text-muted-foreground"
                     >
-                      {part || "∅"}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex items-center gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                  onClick={startRawEdit}
-                >
-                  <Pencil className="size-3.5" />
-                  整体输入
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  disabled={isDefault}
-                  className="h-8 gap-1.5 px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                  onClick={onReset}
-                >
-                  <RotateCcw className="size-3.5" />
-                  重置
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  className="h-8 gap-1.5 px-3 text-xs"
-                  onClick={handleCopy}
-                >
-                  {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-                  {copied ? "已复制" : "复制"}
-                </Button>
-              </div>
-            </>
+                      {summary}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
-      </div>
+      </section>
 
-      {/* ② 5 段输入区 */}
-      <div className="p-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {CRON_FIELDS.map((field, i) => {
-            const isActive = activeField === i;
-            const summary = describeField(i, fields[i]);
-            return (
-              <div
-                key={field.key}
-                onClick={() => {
-                  onSelectField(i);
-                  inputRefs.current[i]?.focus();
-                }}
-                className={cn(
-                  "fx-card flex cursor-text flex-col gap-2 rounded-lg border bg-background/60 p-3",
-                  isActive && "border-brand bg-background",
-                )}
-              >
-                <div className="flex items-baseline justify-between gap-1">
-                  <span className="text-xs font-medium text-foreground">{field.label}</span>
-                  <span className="font-mono text-[11px] text-muted-foreground">{field.range}</span>
-                </div>
-
-                <Input
-                  ref={(el) => {
-                    inputRefs.current[i] = el;
-                  }}
-                  value={fields[i]}
-                  onFocus={() => onSelectField(i)}
-                  onChange={(e) => onChangeField(i, e.target.value)}
-                  onPaste={handleFieldPaste}
-                  className="h-9 bg-surface text-center font-mono text-base font-semibold"
-                  spellCheck={false}
-                  aria-label={`${field.label} (${field.range})`}
-                />
-
-                <div
-                  title={summary}
-                  className="truncate text-center text-xs text-muted-foreground"
-                >
-                  {summary}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ③ 当前段快捷设置（内嵌底栏，按选中段位联动） */}
-      <div className="flex flex-col gap-2.5 px-5 py-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-muted-foreground">
-            快捷设置 · <span className="font-medium text-foreground">{activeMeta.label}</span>
-            <span className="ml-1 font-mono">({activeMeta.range})</span>
+      {/* ② 单段聚焦编辑条（浮岛） */}
+      <section className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-surface/95 px-5 py-4 shadow-xs lg:flex-row lg:items-center lg:gap-4">
+        <div className="flex shrink-0 items-center gap-2.5">
+          <span className="text-xs font-medium text-foreground">
+            编辑「{activeMeta.label}」
           </span>
+          <Input
+            ref={slotInputRef}
+            value={activeValue}
+            onChange={(e) => onChangeField(activeField, e.target.value)}
+            onPaste={handleFieldPaste}
+            className="h-9 w-28 rounded-xl bg-background text-center font-mono text-sm font-semibold"
+            spellCheck={false}
+            aria-label={`${activeMeta.label} (${activeMeta.range})`}
+          />
           {activeValue.trim() !== "*" && (
             <button
               type="button"
               onClick={() => onChangeField(activeField, "*")}
-              className="text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+              className="text-xs text-muted-foreground hover:text-foreground"
             >
-              重置为 *
+              清为 *
             </button>
           )}
         </div>
 
+        <div className="hidden h-5 w-px bg-border/75 lg:block" aria-hidden />
+
         <div className="flex flex-wrap items-center gap-1.5">
           {activeField === 4 && (
-            <div className="mr-1.5 flex items-center gap-1 border-r pr-2.5">
+            <div className="mr-1.5 flex items-center gap-1 border-r border-border/70 pr-2.5">
               {WEEKDAY_OPTIONS.map((day) => {
                 const checked = selectedWeekdays.has(day.value);
                 return (
@@ -288,10 +204,10 @@ export function CronWorkbench({
                     title={day.full}
                     onClick={() => onChangeField(4, toggleWeekday(activeValue, day.value))}
                     className={cn(
-                      "fx-chip flex size-7 items-center justify-center rounded-md border text-xs font-medium",
+                      "flex size-7 items-center justify-center rounded-full text-xs font-medium transition-colors",
                       checked
-                        ? "border-brand bg-brand text-primary-foreground"
-                        : "bg-background text-muted-foreground hover:text-foreground",
+                        ? "bg-brand text-background"
+                        : "bg-background/80 text-muted-foreground ring-1 ring-border/60 hover:text-foreground",
                     )}
                   >
                     {day.short}
@@ -310,10 +226,10 @@ export function CronWorkbench({
                 aria-pressed={matched}
                 onClick={() => onChangeField(activeField, opt.value)}
                 className={cn(
-                  "fx-chip rounded-md border px-2.5 py-1 text-xs",
+                  "rounded-full px-3 py-1 text-xs transition-colors",
                   matched
-                    ? "border-brand bg-brand/12 font-medium text-foreground"
-                    : "bg-background text-muted-foreground hover:text-foreground",
+                    ? "bg-brand font-medium text-background shadow-2xs"
+                    : "bg-background/80 text-muted-foreground ring-1 ring-border/60 hover:text-foreground",
                 )}
               >
                 {opt.label}
@@ -321,7 +237,7 @@ export function CronWorkbench({
             );
           })}
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   );
 }
