@@ -1,18 +1,10 @@
 "use client";
 
 import { useCallback, useRef, useState } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { Trash2 } from "lucide-react";
-import {
-  addComment,
-  queryCommentCursor,
-  removeComment,
-} from "@/lib/api/ganDaShi";
-import { notifyApiError } from "@/lib/api";
-import { useUser } from "@/hooks/useUser";
 import { LoadMoreTrigger } from "@/components/LoadMoreTrigger";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
+import { UserAvatar } from "@/components/UserAvatar";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,15 +15,24 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useUser } from "@/hooks/useUser";
+import { notifyApiError } from "@/lib/api";
+import {
+  addComment,
+  queryCommentCursor,
+  removeComment,
+} from "@/lib/api/ganDaShi";
+import { cn } from "@/lib/utils";
+import type { GanDaShiComment } from "@/types";
 import { RichContent } from "./RichContent";
 import { RichTextEditor, type RichTextEditorHandle } from "./RichTextEditor";
-import type { GanDaShiComment } from "@/types";
 
 const REPLY_PAGE_SIZE = 10;
 
-// 单条根评论 + 其下二级回复（正序游标分页：纯手动点击「展开更多回复」向后追加）+ 回复表单。
-// 回复逻辑：parentId 始终为根评论 id；replayId 为被回复的子评论 id（回复根时为空）。
-// 删评论：作者本人或 admin 显示删除按钮（后端再校验）。
+// 单条根评论 + 二级楼中楼回复（正序游标分页：纯手动点击「展开更多回复」向后追加）。
+// 严格三层层级：1) 人与时间左右分离  2) 正文缩进对齐作视觉主角  3) 底部低调操作行。
 export function CommentThread({
   comment: root,
   postId,
@@ -170,10 +171,6 @@ export function CommentThread({
       setReplayTarget(null);
       onReplayCountDelta(1);
 
-      // 二级回复正序（最早在前）：
-      // - 已展开：直接尾插本地回复（后续「展开更多」按 id 去重）；
-      // - 未展开且原本无回复：直接本地展示该首条回复免重拉；
-      // - 未展开且原本已有历史回复：展开并拉首屏。
       if (expanded && created && created.id != null) {
         setReplies((prev) =>
           prev.some((r) => r.id === created.id) ? prev : [...prev, created],
@@ -230,6 +227,8 @@ export function CommentThread({
           String(c.createBy) === String(user.userId)))
     );
 
+  const rootAuthor = root.createByName || "匿名";
+  const rootInitials = rootAuthor.slice(0, 2).toUpperCase();
   const remainingReplies = Math.max(0, (root.replayCount ?? 0) - replies.length);
   const moreReplyLabel =
     remainingReplies > 0
@@ -237,32 +236,50 @@ export function CommentThread({
       : "展开更多回复";
 
   return (
-    <div className="flex flex-col gap-2">
-      {/* 根评论 */}
-      <div className="rounded-lg border p-3">
-        <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">
-            {root.createByName || "匿名"}
+    <article className="py-5">
+      {/* 一级主评：人与时间左右分离 / 正文对齐缩进作视觉主角 / 功能行低调置于底部 */}
+      <div className="group/comment">
+        <div className="flex items-center gap-2.5">
+          <UserAvatar
+            userId={root.createBy}
+            initials={rootInitials}
+            className="size-8 shrink-0"
+            fallbackClassName="text-xs font-medium"
+          />
+          <span className="min-w-0 truncate text-sm font-medium text-foreground">
+            {rootAuthor}
           </span>
-          <span className="tabular-nums">{root.createTime}</span>
-          {canDeleteComment(root) && (
-            <Button
-              variant="ghost"
-              size="icon"
-              className="ml-auto h-6 w-6 text-muted-foreground hover:text-destructive"
-              onClick={() => setDeletingId(root.id)}
-              aria-label="删除"
-            >
-              <Trash2 className="h-3 w-3" />
-            </Button>
-          )}
+          <div className="ml-auto flex shrink-0 items-center gap-1.5">
+            <span className="text-[11px] text-muted-foreground/70 tabular-nums">
+              {root.createTime}
+            </span>
+            {canDeleteComment(root) && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-6 rounded-full text-muted-foreground transition-opacity hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover/comment:opacity-100"
+                onClick={() => setDeletingId(root.id)}
+                aria-label="删除评论"
+                title="删除评论"
+              >
+                <Trash2 className="size-3" />
+              </Button>
+            )}
+          </div>
         </div>
-        <RichContent html={root.comment} className="prose-sm" />
-        <div className="mt-2 flex items-center gap-4 text-xs">
+
+        <div className="mt-1.5 pl-10">
+          <RichContent
+            html={root.comment}
+            className="prose-sm text-foreground/92 prose-p:my-1"
+          />
+        </div>
+
+        <div className="mt-2.5 flex items-center gap-4 pl-10 text-xs text-muted-foreground">
           <button
             type="button"
             onClick={openReplyToRoot}
-            className="text-muted-foreground transition-colors hover:text-foreground"
+            className="transition-colors hover:text-foreground"
           >
             回复
           </button>
@@ -270,27 +287,37 @@ export function CommentThread({
             <button
               type="button"
               onClick={toggleExpanded}
-              className="text-muted-foreground transition-colors hover:text-foreground"
+              className="inline-flex items-center gap-1 font-medium text-foreground/75 transition-colors hover:text-brand"
             >
-              {expanded ? "收起回复" : `查看 ${root.replayCount} 条回复`}
+              <span>
+                {expanded ? "收起回复" : `展开 ${root.replayCount} 条回复`}
+              </span>
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform",
+                  expanded && "rotate-180",
+                )}
+              />
             </button>
           )}
         </div>
       </div>
 
-      {/* 子评论（正序游标，纯手动点击「展开更多回复」） */}
+      {/* 二级楼中楼（柔和浅底从属容器，明显弱于主评层级） */}
       {expanded && (
-        <div className="ml-6 flex flex-col gap-2 border-l pl-4">
+        <div className="mt-3 ml-10 divide-y divide-border/40 rounded-xl border border-border/45 bg-background/60 px-4 py-1">
           {repliesLoading ? (
-            <Skeleton className="h-16 w-full" />
+            <div className="py-2.5">
+              <Skeleton className="h-14 w-full rounded-lg" />
+            </div>
           ) : replies.length === 0 && repliesError ? (
-            <div className="flex items-center gap-2 py-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2 py-2.5 text-xs text-muted-foreground">
               <span>回复加载失败</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
-                className="h-7 px-2 text-xs"
+                className="h-7 rounded-full px-2.5 text-xs"
                 onClick={() => {
                   setRepliesLoading(true);
                   fetchFirstReplies();
@@ -301,63 +328,97 @@ export function CommentThread({
             </div>
           ) : (
             <>
-              {replies.map((r) => (
-                <div key={r.id} className="rounded-md p-2">
-                  <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-                    <span className="font-medium text-foreground">
-                      {r.createByName || "匿名"}
-                    </span>
-                    {r.replayName && <span>回复 @{r.replayName}</span>}
-                    <span className="tabular-nums">{r.createTime}</span>
-                    {canDeleteComment(r) && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="ml-auto h-6 w-6 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeletingId(r.id)}
-                        aria-label="删除"
+              {replies.map((r) => {
+                const replyAuthor = r.createByName || "匿名";
+                const replyInitials = replyAuthor.slice(0, 2).toUpperCase();
+                return (
+                  <div key={r.id} className="group/reply py-3">
+                    <div className="flex items-center gap-2">
+                      <UserAvatar
+                        userId={r.createBy}
+                        initials={replyInitials}
+                        className="size-6 shrink-0"
+                        fallbackClassName="text-[10px]"
+                      />
+                      <span className="truncate text-xs font-medium text-foreground">
+                        {replyAuthor}
+                      </span>
+                      {r.replayName && (
+                        <span className="shrink-0 text-[11px] text-muted-foreground/80">
+                          回复 @{r.replayName}
+                        </span>
+                      )}
+                      <div className="ml-auto flex shrink-0 items-center gap-1">
+                        <span className="text-[11px] text-muted-foreground/70 tabular-nums">
+                          {r.createTime}
+                        </span>
+                        {canDeleteComment(r) && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="size-5 rounded-full text-muted-foreground transition-opacity hover:text-destructive focus-visible:opacity-100 sm:opacity-0 sm:group-hover/reply:opacity-100"
+                            onClick={() => setDeletingId(r.id)}
+                            aria-label="删除回复"
+                            title="删除回复"
+                          >
+                            <Trash2 className="size-3" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-1 pl-8">
+                      <RichContent
+                        html={r.comment}
+                        className="prose-sm text-[13px] text-foreground/88 prose-p:my-1"
+                      />
+                    </div>
+
+                    <div className="mt-1.5 pl-8">
+                      <button
+                        type="button"
+                        onClick={() => openReplyToReply(r)}
+                        className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
                       >
-                        <Trash2 className="h-3 w-3" />
-                      </Button>
-                    )}
+                        回复
+                      </button>
+                    </div>
                   </div>
-                  <RichContent html={r.comment} className="prose-sm" />
-                  <button
-                    type="button"
-                    onClick={() => openReplyToReply(r)}
-                    className="mt-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
-                  >
-                    回复
-                  </button>
+                );
+              })}
+
+              {repliesHasMore || repliesError ? (
+                <div className="py-1">
+                  <LoadMoreTrigger
+                    auto={false}
+                    hasMore={repliesHasMore}
+                    loading={repliesLoadingMore}
+                    error={repliesError}
+                    onLoadMore={loadMoreReplies}
+                    label={moreReplyLabel}
+                    className="justify-start py-1.5"
+                  />
                 </div>
-              ))}
-              <LoadMoreTrigger
-                auto={false}
-                hasMore={repliesHasMore}
-                loading={repliesLoadingMore}
-                error={repliesError}
-                onLoadMore={loadMoreReplies}
-                label={moreReplyLabel}
-                className="justify-start py-1"
-              />
+              ) : null}
             </>
           )}
         </div>
       )}
 
-      {/* 回复表单 */}
+      {/* 内嵌回复表单 */}
       {replyOpen && (
-        <div className="ml-6 flex flex-col gap-2">
+        <div className="mt-3 ml-10 space-y-2.5 rounded-xl border border-border/60 bg-background/70 p-3">
           {replayTarget && (
-            <span className="text-xs text-muted-foreground">
+            <span className="block text-xs text-muted-foreground">
               回复 @{replayTarget.name}
             </span>
           )}
-          <RichTextEditor ref={editorRef} compact placeholder="写回复..." />
+          <RichTextEditor ref={editorRef} compact placeholder="写下回复…" />
           <div className="flex justify-end gap-2">
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
+              className="h-7 rounded-full px-3 text-xs"
               onClick={() => {
                 setReplyOpen(false);
                 setReplayTarget(null);
@@ -365,7 +426,12 @@ export function CommentThread({
             >
               取消
             </Button>
-            <Button size="sm" onClick={submitReply} disabled={busy}>
+            <Button
+              size="sm"
+              className="h-7 rounded-full px-4 text-xs"
+              onClick={submitReply}
+              disabled={busy}
+            >
               {busy ? "发布中…" : "回复"}
             </Button>
           </div>
@@ -398,6 +464,6 @@ export function CommentThread({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+    </article>
   );
 }

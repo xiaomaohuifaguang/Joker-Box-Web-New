@@ -1,10 +1,11 @@
 # ganDaShi — 干大事论坛
 
-`<RequirePermission>`。三视图（列表/详情/发帖）：**state 驱动 + `window.history.pushState` 同步 URL**（`?thread=id`/`?new=1`/无参=列表，`ForumInner`）。**不用 `router.push` 切 query**——软导航不可靠（见 AGENTS.md「通用坑」）；`popstate` 监听同步前进/后退，URL 可分享/刷新还原。
+`<RequirePermission>`。三视图（列表/详情/发帖）：**state 驱动 + `window.history.pushState` 同步 URL**（`?thread=id`/`?new=1`/无参=列表，`ForumInner`）。**不用 `router.push` 切 query**——软导航不可靠（见 AGENTS.md「通用坑」）；`popstate` 监听同步前进/后退，URL 可分享/刷新还原。**动态菜单联动**：`ForumInner` 通过 `useActiveMenu(MENU_TYPE.FRONT)` 优先带入菜单名称、图标与描述，未命中时兜底默认值；浏览器页签标题由 `FrontShell` 的 `FrontTitleSync` 联动。
 
-- **列表**（`PostList`）：搜索+分页+帖子卡（标题/digest/作者/时间/浏览量）。
-- **详情**（`PostDetail`）：content 用 `RichContent`（`prose`+`DOMPurify` 渲染）+ 嵌套评论（`CommentSection`/`CommentThread`：根评论分页 + 展开 `replayCount` 条回复 + 回复表单）。
-- **发帖**（`NewPost`）：TipTap 编辑器（`RichTextEditor`）→ content(HTML)+text(纯文字)。
+- **视觉与层级**：方案 A 布局 + **主题原生配色（不用曜石深色）**，跟随 11 套主题与明暗模式。列表顶部横栏 + 柔影帖子卡（仅展示真实字段：作者头像、名称、时间、`viewCount`，不虚构评论总数）。详情为精装文章卡 + 单张讨论卡，主评之间用细横线分隔并严格拆成三层（人+时间左右分离 / 缩进正文 / 低调操作行），二级楼中楼收入柔和浅底容器，支持悬停显示删除。
+- **列表**（`PostList`）：防抖搜索 + 游标分页（`LoadMoreTrigger`）+ 帖子卡（标题/digest/作者/时间/浏览量）。
+- **详情**（`PostDetail`）：content 用 `RichContent`（`prose`+`DOMPurify` 渲染）+ 嵌套评论（`CommentSection`/`CommentThread`：根评论倒序游标 + 二级回复正序手动展开 `replayCount` 条 + 回复表单）。
+- **发帖**（`NewPost`）：大号无边框标题 + TipTap 编辑器（`RichTextEditor`）→ content(HTML)+text(纯文字)。
 - 删帖、删评论（作者/admin，`createBy`）。`usePostPage`/`useComments`。
 
 ## TipTap 富文本

@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { PostList } from "./PostList";
-import { PostDetail } from "./PostDetail";
+import { useActiveMenu } from "@/hooks/useActiveMenu";
+import { MENU_TYPE } from "@/types";
 import { NewPost } from "./NewPost";
+import { PostDetail } from "./PostDetail";
+import { PostList } from "./PostList";
 
 // 视图状态：列表 / 详情 / 发帖。
 type View = { name: "list" } | { name: "detail"; id: number } | { name: "new" };
@@ -25,7 +27,13 @@ function viewToUrl(v: View): string {
 
 // 三视图切换。state 为主（渲染可靠），URL 用原生 pushState 同步（可分享/刷新还原）。
 // 不用 router.push：同 path 仅改 query 时静态导出的软导航不可靠（返回按钮偶发无效）。
+// 标题/描述/图标优先带入前台菜单配置，未命中时兜底默认值。
 export function ForumInner() {
+  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const menuTitle = activeMenu?.name?.trim() || "干大事";
+  const menuDesc = activeMenu?.description?.trim() || "在这里聊点大的。";
+  const menuIcon = activeMenu?.icon;
+
   // 初始视图从当前 URL 解析（仅首帧；客户端）。
   const [view, setView] = useState<View>(() =>
     typeof window === "undefined" ? { name: "list" } : parseView(window.location.search),
@@ -44,13 +52,27 @@ export function ForumInner() {
   }, []);
 
   if (view.name === "detail") {
-    return <PostDetail postId={view.id} onBack={() => go({ name: "list" })} />;
+    return (
+      <PostDetail
+        postId={view.id}
+        menuTitle={menuTitle}
+        onBack={() => go({ name: "list" })}
+      />
+    );
   }
   if (view.name === "new") {
-    return <NewPost onBack={() => go({ name: "list" })} />;
+    return (
+      <NewPost
+        menuTitle={menuTitle}
+        onBack={() => go({ name: "list" })}
+      />
+    );
   }
   return (
     <PostList
+      menuTitle={menuTitle}
+      menuDesc={menuDesc}
+      menuIcon={menuIcon}
       onOpen={(id) => go({ name: "detail", id })}
       onNew={() => go({ name: "new" })}
     />

@@ -132,7 +132,10 @@ function ToolbarButton({
       type="button"
       variant="ghost"
       size="icon"
-      className={cn("h-8 w-8", active && "bg-accent text-foreground")}
+      className={cn(
+        "h-8 w-8 rounded-lg text-muted-foreground hover:text-foreground",
+        active && "bg-brand/12 text-foreground",
+      )}
       onClick={onClick}
       onMouseDown={(e) => e.preventDefault()}
       aria-label={label}
@@ -192,7 +195,7 @@ export const RichTextEditor = forwardRef<
   if (!editor) return null;
 
   return (
-    <div className="rounded-md border bg-background">
+    <div className="overflow-hidden rounded-xl border border-border/70 bg-background transition-[border-color,box-shadow] focus-within:border-brand/50 focus-within:ring-2 focus-within:ring-brand/12">
       <input
         ref={fileInputRef}
         type="file"
@@ -201,7 +204,7 @@ export const RichTextEditor = forwardRef<
         className="hidden"
         onChange={onFileChange}
       />
-      <div className="flex flex-wrap items-center gap-0.5 border-b p-1">
+      <div className="flex flex-wrap items-center gap-0.5 border-b border-border/55 bg-surface/65 px-2 py-1.5">
         <ToolbarButton
           onClick={() => editor.chain().focus().toggleBold().run()}
           active={editor.isActive("bold")}
