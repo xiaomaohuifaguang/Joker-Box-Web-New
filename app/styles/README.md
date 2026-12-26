@@ -6,7 +6,7 @@
 
 ## 文件职责
 
-- `tokens.css` — `@custom-variant dark` + **阴影统一派生公式**（全主题唯一一份）+ `@theme inline` 映射（自有 token → shadcn/工具类）。
+- `tokens.css` — `@custom-variant dark` + **阴影统一派生公式**（全主题唯一一份）+ **品牌图标 `--jokerbox-*` 主题派生**（从 `--brand`/`--brand-2` 与暖青铜墨 `#1A1408`/`white` 混合，不发灰且避免暗色反转；单主题可按需覆盖）+ `@theme inline` 映射（自有 token → shadcn/工具类）。
 - `base.css` — `@layer base`：token 到元素默认样式的挂接（body/h1-h4/全局 border-color）。
 - `motion.css` — 按主题差异化动效层：中性默认变量 + `.fx-enter`/`.fx-swap`/`.fx-pulse`/`.fx-card`/`.fx-chip` 语义钩子 + `prefers-reduced-motion` 兜底（默认全无附加动效，由主题文件按需开启）。
 - `themes/<id>.css` — 一套主题一个文件，`<id>` 必须等于 `lib/theme.ts` 里 `PRESETS[].id`。

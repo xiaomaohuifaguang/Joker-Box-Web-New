@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { JesterHat } from "@/components/JesterHat";
+import { JokerBoxMark } from "@/components/JokerBoxMark";
 import { cn } from "@/lib/utils";
 
 const JOKER_LETTERS = ["J", "O", "K", "E", "R"] as const;
@@ -101,9 +101,9 @@ export function JokerWingCard({
         </svg>
 
         <div aria-hidden="true" className="relative z-10 flex flex-col items-center gap-1.5">
-          <JesterHat className="h-8 w-8 text-brand" />
+          <JokerBoxMark variant="mono" className="size-8 text-brand" />
           <span className="h-1.5 w-1.5 rotate-45 bg-brand-2" />
-          <JesterHat className="h-8 w-8 rotate-180 text-brand" />
+          <JokerBoxMark variant="mono" className="size-8 rotate-180 text-brand" />
         </div>
       </div>
 
@@ -207,7 +207,7 @@ export function JokerWingCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 flex items-center justify-center"
           >
-            <JesterHat className="h-[88px] w-[88px] text-brand lg:h-[98px] lg:w-[98px]" />
+            <JokerBoxMark className="h-[88px] w-[88px] lg:h-[98px] lg:w-[98px]" />
           </div>
 
           <div className="auth-card-foil pointer-events-none absolute inset-0 rounded-[14px]" />

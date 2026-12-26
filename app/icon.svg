@@ -1,11 +1,36 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <g transform="translate(2 6.7) scale(2.5)">
-    <path fill="#c9a227" d="M5.2 15C4.2 11.5 3.2 9.2 2.6 7c2 .8 4.6 3.8 6.6 8H5.2Z"/>
-    <path fill="#c9a227" d="M18.8 15c1-3.5 2-5.8 2.6-8-2 .8-4.6 3.8-6.6 8h4Z"/>
-    <path fill="#c9a227" d="M9.8 15c.1-4 1-7.4 2.2-10.2C13.2 7.6 14.1 11 14.2 15H9.8Z"/>
-    <rect x="4" y="15" width="16" height="3.2" rx="1.2" fill="#c9a227"/>
-    <circle cx="2.6" cy="5.6" r="1.5" fill="#a93226"/>
-    <circle cx="12" cy="3.6" r="1.5" fill="#a93226"/>
-    <circle cx="21.4" cy="5.6" r="1.5" fill="#a93226"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <style>
+    .bg-core { stop-color: #183C30; }
+    .bg-edge { stop-color: #091813; }
+    .rim { stroke: #B89242; }
+    @media (prefers-color-scheme: dark) {
+      .bg-core { stop-color: #1B4336; }
+      .bg-edge { stop-color: #0A1B15; }
+      .rim { stroke: #D4AE58; }
+    }
+  </style>
+  <defs>
+    <radialGradient id="jb-bg" cx="0.5" cy="0.32" r="0.78">
+      <stop offset="0%" class="bg-core" />
+      <stop offset="100%" class="bg-edge" />
+    </radialGradient>
+    <linearGradient id="jb-gold" x1="40" y1="36" x2="216" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFF5D1" />
+      <stop offset="52%" stop-color="#F0C75E" />
+      <stop offset="100%" stop-color="#D4A02D" />
+    </linearGradient>
+  </defs>
+  <rect class="rim" x="6" y="6" width="244" height="244" rx="56" fill="url(#jb-bg)" stroke-width="7" />
+  <g transform="translate(13, 14) scale(0.9)">
+    <path d="M 52 153 L 121 180 L 121 236 L 62 208 C 55 205 52 199 52 192 Z" fill="#D9A73B" />
+    <path d="M 204 153 L 135 180 L 135 236 L 194 208 C 201 205 204 199 204 192 Z" fill="url(#jb-gold)" />
+    <path d="M 34 130 L 56 119 L 122 149 L 101 160 Z" fill="#FFF2C2" />
+    <path d="M 222 130 L 200 119 L 134 149 L 155 160 Z" fill="#FFE9A3" />
+    <path d="M 128 139 L 105 129 C 101 97 109 65 128 40 C 147 65 155 97 151 129 Z" fill="url(#jb-gold)" />
+    <path d="M 95 124 L 60 109 C 54 95 45 87 33 87 C 47 57 80 54 100 83 C 98 97 96 110 95 124 Z" fill="url(#jb-gold)" />
+    <path d="M 161 124 L 196 109 C 202 95 211 87 223 87 C 209 57 176 54 156 83 C 158 97 160 110 161 124 Z" fill="url(#jb-gold)" />
+    <path d="M 23 73 L 36 86 L 23 99 L 10 86 Z" fill="#FFF5D1" />
+    <path d="M 233 73 L 246 86 L 233 99 L 220 86 Z" fill="#FFF5D1" />
+    <path d="M 128 4 L 145 21 L 128 38 L 111 21 Z" fill="#FF5447" />
   </g>
 </svg>
