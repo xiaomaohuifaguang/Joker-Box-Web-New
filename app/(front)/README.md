@@ -16,7 +16,7 @@ Route group（`(front)` 不进 URL）。`layout.tsx`(Server) 只是薄壳，实�
 - `tools/`：`jsonFormat`(统一可拖拽分栏 JSON 工作台：格式化/缩进切换/压缩/键排序/去转义与转义/非严格修复/错误定位/文件导入与 `saveBlob` 下载 + 可搜索 JSONPath 结构树，`_components/` 拆分)、`cron`(5 段联动编辑器+快捷构建+分组预设+语法速查+`cronstrue` 中文描述+`cron-parser` 未来 5/10/20 次时间轴与实时倒计时，`_components/` 拆分)、`signInCard`(占位)。均 `<RequirePermission>`。
 - `process/`：流程前台（申请中心 `application/` + 审批中心 `approval/`），`<RequirePermission>`。视图编排/接口/表单接入/候选人选择约定详见同级 README。
 - `code-maker/`：占位（`<RequirePermission>`）。
-- `settings/`：个人设置。`/settings` 构建期 `permanentRedirect` 到 `/settings/profile`。`<RequireAuth>`（仅登录，不查 authPaths）包在 layout 级，左竖导航（移动横滚，`SettingsNav` 的 `SETTINGS_NAV` 数组，加设置页 = 建子路由 + 加一项）。`profile/`（头像上传点选预览 + 昵称/性别/手机号，空手机提交 null 清除，不再传 userId）、`security/`（改密码 JSON body 传参，密码规则 8-20 位可见字符）。头像上传 multipart 走 `lib/api/avatar.ts` 的 `uploadAvatar`，成功后广播 `avatar_change` 事件，所有 `UserAvatar` 实例订阅重拉（Header/后台 sidebar/设置页同步刷新）。
+- `settings/`：个人设置（**方案 A · 曜石名片台**）。`/settings` 构建期 `permanentRedirect` 到 `/settings/profile`。`<RequireAuth>`（仅登录，不查 authPaths）包在 layout 级，居中单列 `max-w-3xl`：顶部横向曜石身份铭牌 `SettingsHero`（内置头像上传点选预览/确认/取消，multipart 走 `lib/api/avatar.ts` 的 `uploadAvatar`，成功后广播 `avatar_change` 同步所有 `UserAvatar` 实例）+ 居中胶囊分段导航 `SettingsNav`（`SETTINGS_NAV` 数组，加设置页 = 建子路由 + 加一项）+ 分节柔影表单卡：`profile/`（用户名与绑定邮箱只读展示、昵称/性别胶囊分段/手机号，空手机提交 null 清除，不再传 userId）、`security/`（改密码 JSON body 传参，密码规则 8-20 位可见字符，实时 3 段强度条与规则核验）。
 - `_components/`：FrontShell（方案 B 无界画布双模式外壳，layout 与 NotFoundPage 共用）、Header（桌面浮岛 DesktopNavIsland + 移动抽屉 MobileNavDrawer）、FrontBreadcrumb（side 模式斜杠面包屑）、FrontSidebar（side 模式浮岛侧栏，`AppSidebar` 薄封装）、Footer（杂志风双栏收尾）、UserMenu（顶栏头像入口，内容在 `components/user-menu/`）。
 
 导航是 backend-driven（`useMenuTree` menuType=-2），图标读 `menu.icon`。守卫规则见 `components/README.md`。
