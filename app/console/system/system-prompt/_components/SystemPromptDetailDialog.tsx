@@ -4,13 +4,9 @@ import { useEffect, useState } from "react";
 import { getSysPromptInfo } from "@/lib/api/systemPrompt";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Megaphone } from "lucide-react";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { SystemPrompt } from "@/types";
 
@@ -69,11 +65,12 @@ export function SystemPromptDetailDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>系统提示详情</DialogTitle>
-          <DialogDescription>全局公告的完整内容。</DialogDescription>
-        </DialogHeader>
+      <ObsidianDialogContent
+        icon={Megaphone}
+        title="系统提示详情"
+        description="全局公告的完整内容。"
+        className="sm:max-w-2xl"
+      >
 
         {loading ? (
           <div className="flex flex-col gap-4">
@@ -110,7 +107,7 @@ export function SystemPromptDetailDialog({
             </dl>
           </div>
         ) : null}
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

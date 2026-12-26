@@ -2,22 +2,16 @@
 
 import { useState } from "react";
 import { format } from "date-fns";
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, Megaphone } from "lucide-react";
 import { toast } from "sonner";
+import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import { addSysPrompt, updateSysPrompt } from "@/lib/api/systemPrompt";
 import { notifyApiError } from "@/lib/api";
 import type { SystemPrompt } from "@/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -107,16 +101,26 @@ export function SystemPromptFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>{editing ? "编辑系统提示" : "新增系统提示"}</DialogTitle>
-          <DialogDescription>
-            {editing
-              ? "修改全局公告的内容或截止生效时间。"
-              : "发布一条全局公告，到达截止时间后失效。"}
-          </DialogDescription>
-        </DialogHeader>
-
+      <ObsidianDialogContent
+        icon={Megaphone}
+        title={editing ? "编辑系统提示" : "新增系统提示"}
+        description={
+          editing
+            ? "修改全局公告的内容或截止生效时间。"
+            : "发布一条全局公告，到达截止时间后失效。"
+        }
+        className="sm:max-w-2xl"
+        footer={
+          <>
+            <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+              取消
+            </Button>
+            <Button size="sm" onClick={submit} disabled={busy}>
+              {busy ? "保存中…" : "保存"}
+            </Button>
+          </>
+        }
+      >
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-muted-foreground">提示消息 *</Label>
@@ -187,16 +191,7 @@ export function SystemPromptFormDialog({
             </Popover>
           </div>
         </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy ? "保存中…" : "保存"}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
+      </ObsidianDialogContent>
     </Dialog>
   );
 }

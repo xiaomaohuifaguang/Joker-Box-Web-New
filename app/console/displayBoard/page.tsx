@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw, UserPlus, Users } from "lucide-react";
+import { LayoutDashboard, RefreshCw, UserPlus, Users } from "lucide-react";
+import {
+  ConsolePageHeader,
+  CREST_OUTLINE_BTN_CLASS,
+} from "@/components/console/ConsolePageHeader";
 import { Button } from "@/components/ui/button";
 import { useDisplayBoardStats } from "@/hooks/useDisplayBoardStats";
 import { cn } from "@/lib/utils";
@@ -13,7 +17,7 @@ function pad(n: number): string {
   return String(n).padStart(2, "0");
 }
 
-// 数据展板：统计展示页（常规后台页，跟随主题）。
+// 数据展板：统计展示页（方案 B · 曜石冠顶台，跟随主题）。
 // 数据源 /statisticalCenter/* 三路接口（见 useDisplayBoardStats），仅手动刷新。
 export default function DisplayBoardPage() {
   const [days, setDays] = useState(7);
@@ -21,28 +25,30 @@ export default function DisplayBoardPage() {
   const { people, registerTrend, apiReqTop, updatedAt, loading, refresh } =
     useDisplayBoardStats({ days, limit });
 
+  const updatedLabel = updatedAt
+    ? `数据更新于 ${pad(updatedAt.getHours())}:${pad(updatedAt.getMinutes())}:${pad(updatedAt.getSeconds())}`
+    : "系统核心运营指标实时概览";
+
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">数据展板</h1>
-        {updatedAt && (
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
-            数据更新于 {pad(updatedAt.getHours())}:{pad(updatedAt.getMinutes())}:
-            {pad(updatedAt.getSeconds())}
-          </span>
-        )}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={refresh}
-          className="ml-auto"
-        >
-          <RefreshCw className={cn("h-4 w-4", loading && "animate-spin")} />
-          刷新
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="数据展板"
+        icon={LayoutDashboard}
+        subtitle={updatedLabel}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={refresh}
+            className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
+          >
+            <RefreshCw className={cn("size-3.5", loading && "animate-spin")} />
+            刷新
+          </Button>
+        }
+      />
 
-      {/* KPI 卡片 */}
+      {/* 曜石 KPI 英雄卡片 */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <StatCard
           icon={Users}
@@ -51,6 +57,7 @@ export default function DisplayBoardPage() {
           loading={people.loading}
           error={people.error}
           onRetry={refresh}
+          accent="brand"
         />
         <StatCard
           icon={UserPlus}
@@ -59,6 +66,7 @@ export default function DisplayBoardPage() {
           loading={people.loading}
           error={people.error}
           onRetry={refresh}
+          accent="brand-2"
         />
       </div>
 

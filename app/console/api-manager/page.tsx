@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, RefreshCw, RotateCcw, Search } from "lucide-react";
+import { Pencil, RefreshCw, RotateCcw, Search, Server } from "lucide-react";
 import { toast } from "sonner";
+import {
+  ConsolePageHeader,
+  CREST_OUTLINE_BTN_CLASS,
+} from "@/components/console/ConsolePageHeader";
+import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { useApiPathPage } from "@/hooks/useApiPathPage";
 import { notifyApiError } from "@/lib/api";
 import { getRoleSelector, syncApiPaths } from "@/lib/api/apiPath";
@@ -101,62 +106,78 @@ export default function ApiManagerPage() {
 
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-page-title font-semibold">API 管理</h1>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleSync}
-          disabled={syncing}
-          className="ml-auto"
-        >
-          <RefreshCw className={cn("h-4 w-4", syncing && "animate-spin")} />
-          {syncing ? "同步中…" : "同步 API"}
-        </Button>
-      </div>
+      <ConsolePageHeader
+        defaultTitle="API 管理"
+        icon={Server}
+        subtitle={`共 ${total.toLocaleString()} 条接口 · 支持白名单与服务分组治理`}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSync}
+            disabled={syncing}
+            className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
+          >
+            <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
+            {syncing ? "同步中…" : "同步 API"}
+          </Button>
+        }
+      />
 
-      {/* 筛选区 */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="absolute left-2 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={searchInput}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="搜索路径/名称"
-            className="h-9 w-56 pl-8"
+      <ConsoleTableCard
+        toolbar={
+          <>
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchInput}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="搜索路径/名称"
+                className="h-8 w-56 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
+              />
+            </div>
+            <Select value={roleId} onValueChange={(v) => { setRoleId(v === "__all" ? "" : v); setCurrent(1); }}>
+              <SelectTrigger className="h-8 w-40 bg-background/60 text-xs">
+                <SelectValue placeholder="全部角色" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectItem value="__all" className="text-xs">全部角色</SelectItem>
+                {roles.map((r) => (
+                  <SelectItem key={r.key} value={r.key} className="text-xs">
+                    {r.value}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <ServerGroupCascader
+              key={syncKey}
+              server={server}
+              groupName={groupName}
+              onChange={(s, g) => {
+                setServer(s);
+                setGroupName(g);
+                setCurrent(1);
+              }}
+            />
+            <Button variant="ghost" size="sm" onClick={reset} className="h-8 text-xs text-muted-foreground">
+              <RotateCcw className="size-3.5" />
+              重置
+            </Button>
+          </>
+        }
+        footer={
+          <DataPagination
+            current={current}
+            size={size}
+            total={total}
+            onCurrentChange={setCurrent}
+            onSizeChange={(s) => {
+              setSize(s);
+              setCurrent(1);
+            }}
           />
-        </div>
-        <Select value={roleId} onValueChange={(v) => { setRoleId(v === "__all" ? "" : v); setCurrent(1); }}>
-          <SelectTrigger className="h-9 w-40">
-            <SelectValue placeholder="全部角色" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="__all">全部角色</SelectItem>
-            {roles.map((r) => (
-              <SelectItem key={r.key} value={r.key}>
-                {r.value}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <ServerGroupCascader
-          key={syncKey}
-          server={server}
-          groupName={groupName}
-          onChange={(s, g) => {
-            setServer(s);
-            setGroupName(g);
-            setCurrent(1);
-          }}
-        />
-        <Button variant="ghost" size="sm" onClick={reset} className="text-muted-foreground">
-          <RotateCcw className="h-4 w-4" />
-          重置
-        </Button>
-      </div>
-
-      {/* 表格 */}
-      <div className="flex-1 min-h-0 overflow-auto rounded-lg border">
+        }
+      >
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -185,7 +206,12 @@ export default function ApiManagerPage() {
             ) : (
               records.map((item, idx) => (
                 <TableRow key={`${item.path}-${item.server}-${idx}`}>
-                  <TableCell className="text-sm font-medium">{item.name || "-"}</TableCell>
+                  <TableCell
+                    className="max-w-52 truncate text-sm font-medium"
+                    title={item.name || undefined}
+                  >
+                    {item.name || "-"}
+                  </TableCell>
                   <TableCell className="font-mono text-xs break-all">{item.path}</TableCell>
                   <TableCell className="text-sm">{item.server}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">
@@ -217,19 +243,7 @@ export default function ApiManagerPage() {
             )}
           </TableBody>
         </Table>
-      </div>
-
-      {/* 分页 */}
-      <DataPagination
-        current={current}
-        size={size}
-        total={total}
-        onCurrentChange={setCurrent}
-        onSizeChange={(s) => {
-          setSize(s);
-          setCurrent(1);
-        }}
-      />
+      </ConsoleTableCard>
 
       {/* 编辑对话框 */}
       <ApiPathEditDialog
