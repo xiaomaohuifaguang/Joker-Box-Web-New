@@ -197,6 +197,7 @@ export function UserPicker({
   return (
     <div ref={rootRef} className="relative w-full">
       <div
+        data-df-control="input"
         role="button"
         tabIndex={isDisabled ? -1 : 0}
         aria-disabled={isDisabled}
@@ -208,15 +209,17 @@ export function UserPicker({
           }
         }}
         className={cn(
-          "flex min-h-9 w-full items-center gap-1 rounded-md border bg-background px-2.5 py-1 text-sm transition-colors",
-          isDisabled ? "cursor-not-allowed opacity-70" : "cursor-pointer hover:border-muted-foreground/40",
+          "flex min-h-9 w-full items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm transition-colors",
+          disabled ? "cursor-default" : isDisabled ? "cursor-not-allowed opacity-70" : "cursor-pointer hover:border-muted-foreground/40",
         )}
       >
         <UserIcon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
           {items.length === 0 ? (
             <span className="truncate text-muted-foreground">
-              {blockedHint || placeholder || (multiple ? "搜索并选择人员（可多选）" : "搜索并选择人员")}
+              {disabled
+                ? "—"
+                : blockedHint || placeholder || (multiple ? "搜索并选择人员（可多选）" : "搜索并选择人员")}
             </span>
           ) : (
             items.map((item) => {
@@ -232,13 +235,14 @@ export function UserPicker({
                   title={orgText ? `${name}（${orgText}）` : name}
                   onClick={(e) => e.stopPropagation()}
                   className={cn(
-                    "inline-flex max-w-full items-center gap-1 rounded px-1.5 py-0.5 text-xs",
+                    "inline-flex max-w-full items-center gap-1 rounded-full px-2 py-0.5 text-xs",
                     isDeleted
                       ? "border border-dashed border-destructive/50 bg-destructive/10 text-destructive"
-                      : "bg-muted text-foreground",
+                      : "bg-secondary text-foreground",
                   )}
                 >
                   <span className={cn("truncate", isDeleted && "line-through")}>{name}</span>
+                  {isDeleted && <span className="shrink-0 text-[10px]">失效</span>}
                   {orgText && !isDeleted && (
                     <span className="max-w-32 truncate text-[10px] text-muted-foreground">
                       {orgText}
@@ -249,7 +253,7 @@ export function UserPicker({
                       type="button"
                       aria-label={`移除 ${name}`}
                       onClick={() => emit(value.filter((x) => x !== item.id))}
-                      className="shrink-0 text-muted-foreground hover:text-foreground"
+                      className="shrink-0 rounded-full p-0.5 text-muted-foreground hover:text-foreground"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -272,12 +276,12 @@ export function UserPicker({
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground/70" />
+          <ChevronDown className="df-chevron h-4 w-4 shrink-0 text-muted-foreground/70" />
         )}
       </div>
 
       {open && !isDisabled && (
-        <div className="absolute left-0 right-0 top-full z-30 mt-1 rounded-md border bg-popover shadow-md">
+        <div className="absolute left-0 right-0 top-full z-30 mt-1.5 rounded-xl border border-border bg-popover shadow-lg">
           <div className="relative border-b p-2">
             <Search className="absolute left-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input

@@ -38,6 +38,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
     <div ref={rootRef} className="relative">
       {/* 触发框：已选 tag 平铺，可单个移除。 */}
       <div
+        data-df-control="input"
         role="button"
         tabIndex={isBlocked ? -1 : 0}
         aria-disabled={isBlocked || undefined}
@@ -49,19 +50,23 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
           }
         }}
         className={cn(
-          "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm transition-colors",
-          isBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/50",
+          "flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-2xs transition-colors",
+          loading || sourceError
+            ? "cursor-not-allowed opacity-60"
+            : disabled
+              ? "cursor-default"
+              : "cursor-pointer hover:bg-accent/40",
         )}
       >
         {arr.length === 0 && (
-          <span className="px-1 text-muted-foreground">
-            {sourceError ? "数据源异常" : loading ? "加载中…" : field.placeholder || "请选择"}
+          <span className="text-muted-foreground">
+            {sourceError ? "数据源异常" : loading ? "加载中…" : disabled ? "—" : field.placeholder || "请选择"}
           </span>
         )}
         {arr.map((v) => (
           <span
             key={v}
-            className="flex items-center gap-0.5 rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
+            className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-foreground"
           >
             {labelOf(v)}
             {!isBlocked && (
@@ -71,7 +76,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
                   e.stopPropagation();
                   toggle(v, false);
                 }}
-                className="text-muted-foreground hover:text-foreground"
+                className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
                 aria-label="移除"
               >
                 <X className="h-3 w-3" />
@@ -93,12 +98,12 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="ml-auto h-4 w-4 shrink-0 self-center opacity-50" />
+          <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 self-center opacity-50" />
         )}
       </div>
 
       {open && !isBlocked && (
-        <div className="absolute left-0 top-full z-50 mt-1 w-full min-w-44 rounded-md border bg-popover p-1 text-popover-foreground shadow-md">
+        <div className="absolute left-0 top-full z-50 mt-1.5 w-full min-w-44 rounded-xl border border-border bg-popover p-1.5 text-popover-foreground shadow-lg">
           <div className="max-h-60 overflow-y-auto">
             {options.length === 0 && (
               <p className="px-2 py-3 text-center text-xs text-muted-foreground">暂无可用选项</p>

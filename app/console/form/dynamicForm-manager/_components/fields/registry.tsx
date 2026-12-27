@@ -104,12 +104,14 @@ function toArr(v: unknown): string[] {
 function TextControl({ value, onChange, disabled, field }: FieldControlProps) {
   return (
     <Input
+      data-df-control="input"
       value={toStr(value)}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={field.placeholder}
+      placeholder={disabled ? "—" : field.placeholder}
       disabled={disabled}
       type={field.type === "NUMBER" ? "number" : "text"}
       maxLength={field.maxLength}
+      className={cn(field.type === "NUMBER" && "font-mono tabular-nums")}
     />
   );
 }
@@ -132,9 +134,10 @@ export function parseLocalDate(str: string): Date | undefined {
 function TextareaControl({ value, onChange, disabled, field }: FieldControlProps) {
   return (
     <Textarea
+      data-df-control="input"
       value={toStr(value)}
       onChange={(e) => onChange(e.target.value)}
-      placeholder={field.placeholder}
+      placeholder={disabled ? "—" : field.placeholder}
       disabled={disabled}
       maxLength={field.maxLength}
     />
@@ -143,18 +146,23 @@ function TextareaControl({ value, onChange, disabled, field }: FieldControlProps
 
 function SwitchControl({ value, onChange, disabled }: FieldControlProps) {
   return (
-    <Switch
-      checked={value === "1"}
-      onCheckedChange={(c) => onChange(c ? "1" : "0")}
-      disabled={disabled}
-    />
+    <div className="flex h-9 items-center gap-2">
+      <Switch
+        checked={value === "1"}
+        onCheckedChange={(c) => onChange(c ? "1" : "0")}
+        disabled={disabled}
+      />
+      <span className="text-xs text-muted-foreground">
+        {value === "1" ? "开启" : "关闭"}
+      </span>
+    </div>
   );
 }
 
 function SliderControl({ value, onChange, disabled, field }: FieldControlProps) {
   const v = toNum(value) ?? field.min ?? 0;
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex h-9 items-center gap-3">
       <Slider
         value={[v]}
         min={field.min ?? 0}
@@ -164,7 +172,7 @@ function SliderControl({ value, onChange, disabled, field }: FieldControlProps) 
         disabled={disabled}
         className="flex-1"
       />
-      <span className="w-10 text-right text-sm tabular-nums text-muted-foreground">{v}</span>
+      <span className="w-10 text-right font-mono text-xs tabular-nums text-foreground">{v}</span>
     </div>
   );
 }
@@ -173,7 +181,7 @@ function RateControl({ value, onChange, disabled, field }: FieldControlProps) {
   const v = toNum(value) ?? 0;
   const max = field.max ?? 5;
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex h-9 items-center gap-1">
       {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
         <button
           key={n}
@@ -183,7 +191,7 @@ function RateControl({ value, onChange, disabled, field }: FieldControlProps) {
           className="text-muted-foreground transition-colors hover:text-brand disabled:pointer-events-none"
           aria-label={`${n} 星`}
         >
-          <Star className={cn("h-5 w-5", n <= v && "fill-brand text-brand")} />
+          <Star className={cn("size-4", n <= v && "fill-brand text-brand")} />
         </button>
       ))}
     </div>
@@ -192,15 +200,15 @@ function RateControl({ value, onChange, disabled, field }: FieldControlProps) {
 
 function ColorControl({ value, onChange, disabled }: FieldControlProps) {
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex h-9 items-center gap-2">
       <input
         type="color"
         value={toStr(value) || "#000000"}
         onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
-        className="h-9 w-12 cursor-pointer rounded-md border bg-background p-1"
+        className="h-9 w-12 cursor-pointer rounded-md border bg-background p-1 disabled:cursor-default"
       />
-      <span className="font-mono text-sm text-muted-foreground">{toStr(value) || "#000000"}</span>
+      <span className="font-mono text-xs tabular-nums text-foreground">{toStr(value) || "#000000"}</span>
     </div>
   );
 }
@@ -228,7 +236,12 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
   // 数据源异常：占位禁用（去兜底后远程失败即不可选）。
   if (field.props?.__sourceError === true) {
     return (
-      <Button variant="outline" disabled className="w-full justify-start font-normal text-muted-foreground">
+      <Button
+        data-df-control="input"
+        variant="outline"
+        disabled
+        className="w-full justify-start font-normal text-muted-foreground"
+      >
         数据源异常
       </Button>
     );
@@ -241,9 +254,9 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
     <Clearable show={clearable} onClear={() => onChange(undefined)}>
       <Select value={str} onValueChange={onChange} disabled={disabled || loading}>
         {/* 隐藏 Radix 自带 chevron；末尾位互斥——有值由 Clearable 显 ×，无值自绘 chevron。 */}
-        <SelectTrigger className="w-full [&>svg]:hidden">
-          <SelectValue placeholder={loading ? "加载中…" : (field.placeholder ?? "请选择")} />
-          {!clearable && <ChevronDown className="ml-auto h-4 w-4 shrink-0 opacity-50" />}
+        <SelectTrigger data-df-control="input" className="w-full [&>svg]:hidden">
+          <SelectValue placeholder={disabled ? "—" : loading ? "加载中…" : (field.placeholder ?? "请选择")} />
+          {!clearable && <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 opacity-50" />}
         </SelectTrigger>
         {/* position=popper：锚定触发器正下方。默认 item-aligned 在仅禁用占位项（空选项）时对齐计算会跑飞到页面左上角。 */}
         <SelectContent position="popper">
@@ -268,55 +281,121 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
 function RadioControl({ value, onChange, disabled, field }: FieldControlProps) {
   const statusNode = sourceStatusNode(field);
   if (statusNode) return statusNode;
+  const str = toStr(value);
+  const allOpts = field.options ?? [];
   const opts = renderOptions(field);
+  if (disabled) {
+    const label = allOpts.find((o) => o.value === str)?.label ?? str;
+    return (
+      <div
+        data-df-control="input"
+        className="flex min-h-9 items-center gap-1.5 border-b border-transparent py-1.5 text-sm font-medium text-foreground"
+      >
+        {str ? (
+          <>
+            <span className="size-2 shrink-0 rounded-full bg-brand" aria-hidden />
+            <span>{label}</span>
+          </>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </div>
+    );
+  }
   if (opts.length === 0) {
     return <p className="text-xs text-muted-foreground">暂无可用选项</p>;
   }
   return (
     <RadioGroup
-      value={toStr(value)}
+      value={str}
       onValueChange={onChange}
-      disabled={disabled}
-      className="flex flex-row flex-wrap gap-x-4 gap-y-2"
+      className="flex flex-row flex-wrap items-center gap-2 pt-0.5"
     >
-      {opts.map((o) => (
-        <div key={o.value} className="flex items-center gap-2">
-          <RadioGroupItem value={o.value} id={`${field.fieldId}-${o.value}`} />
-          <Label htmlFor={`${field.fieldId}-${o.value}`} className="font-normal">
-            {o.label}
+      {opts.map((o) => {
+        const active = str === o.value;
+        const id = `${field.fieldId}-${o.value}`;
+        return (
+          <Label
+            key={o.value}
+            htmlFor={id}
+            className={cn(
+              "cursor-pointer rounded-full border px-3 py-1.5 text-xs font-medium transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-brand/30",
+              active
+                ? "border-brand/60 bg-brand/12 text-foreground ring-1 ring-brand/25"
+                : "border-border bg-surface text-muted-foreground hover:border-foreground/25 hover:text-foreground",
+            )}
+          >
+            <RadioGroupItem value={o.value} id={id} className="sr-only" />
+            <span>{o.label}</span>
           </Label>
-        </div>
-      ))}
+        );
+      })}
     </RadioGroup>
   );
 }
 
-// 多选框（CHECKBOX）：value 是 string[]。平铺 checkbox 组，横向排列方便 span 布局。
+// 多选框（CHECKBOX）：value 是 string[]。平铺胶囊多选组，横向排列方便 span 布局。
 function CheckboxControl({ value, onChange, disabled, field }: FieldControlProps) {
   const arr = toArr(value);
   const toggle = (v: string, on: boolean) =>
     onChange(on ? [...arr, v] : arr.filter((x) => x !== v));
   const statusNode = sourceStatusNode(field);
   if (statusNode) return statusNode;
+  const allOpts = field.options ?? [];
   const opts = renderOptions(field);
+  if (disabled) {
+    return (
+      <div
+        data-df-control="input"
+        className="flex min-h-9 flex-wrap items-center gap-1.5 border-b border-transparent py-1.5"
+      >
+        {arr.length > 0 ? (
+          arr.map((v) => {
+            const label = allOpts.find((o) => o.value === v)?.label ?? v;
+            return (
+              <span
+                key={v}
+                className="rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-foreground"
+              >
+                {label}
+              </span>
+            );
+          })
+        ) : (
+          <span className="text-sm text-muted-foreground">—</span>
+        )}
+      </div>
+    );
+  }
   if (opts.length === 0) {
     return <p className="text-xs text-muted-foreground">暂无可用选项</p>;
   }
   return (
-    <div className="flex flex-row flex-wrap gap-x-4 gap-y-2">
-      {opts.map((o) => (
-        <div key={o.value} className="flex items-center gap-2">
-          <Checkbox
-            id={`${field.fieldId}-${o.value}`}
-            checked={arr.includes(o.value)}
-            onCheckedChange={(c) => toggle(o.value, c === true)}
-            disabled={disabled}
-          />
-          <Label htmlFor={`${field.fieldId}-${o.value}`} className="font-normal">
-            {o.label}
+    <div className="flex flex-row flex-wrap items-center gap-2 pt-0.5">
+      {opts.map((o) => {
+        const active = arr.includes(o.value);
+        const id = `${field.fieldId}-${o.value}`;
+        return (
+          <Label
+            key={o.value}
+            htmlFor={id}
+            className={cn(
+              "inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+              active
+                ? "border-brand/55 bg-brand/10 text-foreground ring-1 ring-brand/20"
+                : "border-border bg-surface text-muted-foreground hover:border-foreground/25 hover:text-foreground",
+            )}
+          >
+            <Checkbox
+              id={id}
+              checked={active}
+              onCheckedChange={(c) => toggle(o.value, c === true)}
+              className="size-3.5"
+            />
+            <span>{o.label}</span>
           </Label>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -332,12 +411,16 @@ function DateControl({ value, onChange, disabled, field }: FieldControlProps) {
       <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
+          data-df-control="input"
           variant="outline"
           disabled={disabled}
-          className={cn("w-full justify-start font-normal", !str && "text-muted-foreground")}
+          className={cn(
+            "w-full justify-start font-normal",
+            str ? "font-mono tabular-nums" : "text-muted-foreground",
+          )}
         >
-          <CalendarIcon className="mr-2 h-4 w-4" />
-          {str || field.placeholder || "选择日期"}
+          <CalendarIcon className="mr-2 size-3.5 shrink-0 text-muted-foreground" />
+          <span className="truncate">{str || (disabled ? "—" : field.placeholder || "选择日期")}</span>
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
@@ -377,12 +460,14 @@ function DateControl({ value, onChange, disabled, field }: FieldControlProps) {
 function TimeControl({ value, onChange, disabled }: FieldControlProps) {
   return (
     <Input
+      data-df-control="input"
       type="time"
       value={toStr(value)}
       onChange={(e) => onChange(e.target.value)}
       disabled={disabled}
+      placeholder={disabled ? "—" : undefined}
       // 原生 time 选择器是浏览器控件，不吃 data-theme；补背景/文字色 + color-scheme 跟随明暗。
-      className="bg-background text-foreground dark:[color-scheme:dark]"
+      className="bg-background font-mono tabular-nums text-foreground dark:[color-scheme:dark]"
     />
   );
 }

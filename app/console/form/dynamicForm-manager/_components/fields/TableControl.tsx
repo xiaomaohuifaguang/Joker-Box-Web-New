@@ -33,59 +33,98 @@ export default function TableControl({ value, onChange, disabled, field }: Field
   const removeRow = (r: number) => onChange(rows.filter((_, i) => i !== r));
 
   return (
-    <div className="overflow-x-auto rounded-md border">
-      <table className="w-full border-collapse text-sm">
-        <thead>
-          <tr className="border-b bg-muted/50">
-            {columns.map((col) => (
-              <th
-                key={col.key}
-                className="whitespace-nowrap px-2 py-1.5 text-left font-medium text-muted-foreground"
-              >
-                {col.title}
-              </th>
-            ))}
-            {!disabled && <th className="w-10" />}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((row, r) => (
-            <tr key={r} className="border-b last:border-b-0">
+    <div
+      data-df-control="block"
+      className="overflow-hidden border-y border-border/75"
+    >
+      <div className="overflow-x-auto">
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-border/65 text-left text-muted-foreground">
               {columns.map((col) => (
-                <td key={col.key} className="min-w-32 px-2 py-1.5">
-                  <Input
-                    value={row[col.key] ?? ""}
-                    onChange={(e) => setCell(r, col.key, e.target.value)}
-                    disabled={disabled}
-                    aria-label={`${col.title} 第${r + 1}行`}
-                    className="h-8 bg-background"
-                  />
-                </td>
+                <th
+                  key={col.key}
+                  className="whitespace-nowrap px-3 py-2 font-medium"
+                >
+                  {col.title}
+                </th>
               ))}
-              {!disabled && (
-                <td className="px-2 py-1.5">
-                  <button
-                    type="button"
-                    onClick={() => removeRow(r)}
-                    aria-label="删除行"
-                    className="rounded-full p-1 text-muted-foreground/70 transition-colors hover:bg-muted hover:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </td>
-              )}
+              {!disabled && <th className="w-10 px-2 py-2" />}
             </tr>
-          ))}
-        </tbody>
-      </table>
-      {!disabled && (
-        <div className="border-t p-2">
-          <Button type="button" variant="outline" size="sm" onClick={addRow}>
-            <Plus className="mr-1 h-4 w-4" />
-            添加行
+          </thead>
+          <tbody>
+            {rows.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={columns.length + (disabled ? 0 : 1)}
+                  className="px-3 py-6 text-center text-xs text-muted-foreground"
+                >
+                  暂无明细
+                </td>
+              </tr>
+            ) : (
+              rows.map((row, r) => (
+                <tr key={r} className="border-b border-border/45 last:border-b-0">
+                  {columns.map((col) =>
+                    disabled ? (
+                      <td
+                        key={col.key}
+                        className="min-w-32 px-3 py-2.5 text-sm text-foreground"
+                      >
+                        {row[col.key] || "—"}
+                      </td>
+                    ) : (
+                      <td key={col.key} className="min-w-32 px-2 py-1.5">
+                        <Input
+                          value={row[col.key] ?? ""}
+                          onChange={(e) => setCell(r, col.key, e.target.value)}
+                          aria-label={`${col.title} 第${r + 1}行`}
+                          className="h-8 border-transparent bg-transparent shadow-none hover:border-border focus-visible:border-brand focus-visible:bg-background"
+                        />
+                      </td>
+                    ),
+                  )}
+                  {!disabled && (
+                    <td className="px-2 py-1.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => removeRow(r)}
+                        aria-label="删除行"
+                        className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/55 bg-muted/25 px-3 py-2">
+        {!disabled ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={addRow}
+            className="h-7 gap-1 px-2 text-xs font-medium text-foreground hover:bg-accent"
+          >
+            <Plus className="size-3.5 text-brand" />
+            添加明细行
           </Button>
-        </div>
-      )}
+        ) : (
+          <span className="text-xs text-muted-foreground">
+            共 {rows.length} 项明细
+          </span>
+        )}
+        {!disabled && (
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+            共 {rows.length} 行
+          </span>
+        )}
+      </div>
     </div>
   );
 }

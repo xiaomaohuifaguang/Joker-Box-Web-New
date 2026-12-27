@@ -1,0 +1,115 @@
+/* 动态表单渲染器（方案 A · 书卷分节）：响应式 24 栅格 + 温润可编辑输入 + 精准错误高亮 + 高可读性档案只读态。
+   样式严格限定在 .df-renderer 内，避免影响设计器属性面板/联动规则弹窗里复用的控件。全部颜色派生自主题 token。 */
+
+.df-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 0.75rem;
+  row-gap: 1.125rem;
+}
+
+.df-field {
+  grid-column: span 1 / span 1;
+}
+
+@media (min-width: 768px) {
+  .df-grid {
+    grid-template-columns: repeat(24, minmax(0, 1fr));
+  }
+
+  .df-field {
+    grid-column: span var(--df-span, 24) / span var(--df-span, 24);
+  }
+}
+
+/* 可编辑态：温润微陷输入面 + 聚焦品牌细环 */
+.df-renderer .df-field:not([data-df-readonly="true"]) [data-df-control="input"] {
+  background-color: color-mix(in oklab, var(--background) 80%, transparent);
+  border-color: color-mix(in oklab, var(--border) 85%, transparent);
+  box-shadow: none;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.df-renderer .df-field:not([data-df-readonly="true"]) [data-df-control="input"]:hover {
+  border-color: color-mix(in oklab, var(--foreground) 25%, transparent);
+}
+
+.df-renderer .df-field:not([data-df-readonly="true"]) [data-df-control="input"]:focus-visible,
+.df-renderer .df-field:not([data-df-readonly="true"]) [data-df-control="input"]:focus-within,
+.df-renderer .df-field:not([data-df-readonly="true"]) [data-df-control="input"][data-state="open"] {
+  background-color: var(--surface);
+  border-color: var(--brand);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand) 15%, transparent);
+  outline: none;
+}
+
+/* 精准报错态：仅作用于控件外壳，绝不误伤内嵌清空/删除/下载按钮 */
+.df-renderer .df-field[data-df-invalid="true"] [data-df-control="input"],
+.df-renderer .df-field[data-df-invalid="true"] [data-df-control="input"]:hover,
+.df-renderer .df-field[data-df-invalid="true"] [data-df-control="input"]:focus-visible,
+.df-renderer .df-field[data-df-invalid="true"] [data-df-control="input"]:focus-within {
+  border-color: var(--destructive);
+  box-shadow: 0 0 0 2px color-mix(in oklab, var(--destructive) 16%, transparent);
+}
+
+.df-renderer .df-field[data-df-invalid="true"] [data-df-control="block"] {
+  border-color: color-mix(in oklab, var(--destructive) 65%, transparent);
+}
+
+/* 高可读性只读态（档案定稿感）：去灰蒙蒙、退边框为发丝底线、隐藏无用下拉箭头 */
+.df-renderer .df-field[data-df-readonly="true"] [data-df-control="input"] {
+  opacity: 1;
+  background-color: transparent;
+  border-color: transparent;
+  border-bottom-color: color-mix(in oklab, var(--border) 55%, transparent);
+  border-radius: 0;
+  padding-left: 0;
+  padding-right: 0;
+  box-shadow: none;
+  color: var(--foreground);
+  cursor: default;
+}
+
+.df-renderer .df-field[data-df-readonly="true"] [data-df-control="input"]:hover {
+  background-color: transparent;
+}
+
+.df-renderer .df-field[data-df-readonly="true"] textarea[data-df-control="input"] {
+  resize: none;
+  min-height: 2.25rem;
+  line-height: 1.625;
+}
+
+.df-renderer .df-field[data-df-readonly="true"] .df-chevron {
+  display: none;
+}
+
+.df-renderer .df-field[data-df-readonly="true"] [data-slot="switch"]:disabled,
+.df-renderer .df-field[data-df-readonly="true"] [data-slot="slider"][data-disabled] {
+  opacity: 0.85;
+}
+
+/* 隐藏数字框原生上下微调箭头，避免窄列（如 span=4）挤占输入与占位空间 */
+.df-renderer input[type="number"]::-webkit-outer-spin-button,
+.df-renderer input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.df-renderer input[type="number"] {
+  appearance: textfield;
+}
+
+/* 窄列（span <= 6）适度收紧水平内边距，不启用 container-type 以免遮挡内联下拉 */
+.df-renderer .df-field[data-df-narrow="true"]:not([data-df-readonly="true"]) input[data-df-control="input"]:not(.pl-8) {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+  text-overflow: ellipsis;
+}
+
+.df-renderer .df-field[data-df-narrow="true"]:not([data-df-readonly="true"]) button[data-df-control="input"] {
+  padding-left: 0.5rem;
+}
