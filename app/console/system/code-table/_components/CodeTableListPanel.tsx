@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { BookText, Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { BookText, ChevronRight, List, ListTree, Plus, RotateCcw, Search, Settings2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
@@ -28,6 +28,12 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { CodeTable } from "@/types";
 import { CodeTableFormDialog } from "./CodeTableFormDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -205,6 +211,7 @@ export function CodeTableListPanel({
           />
         }
       >
+        <TooltipProvider delayDuration={250}>
         <Table>
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -213,7 +220,7 @@ export function CodeTableListPanel({
               <TableHead>类型</TableHead>
               <TableHead>状态</TableHead>
               <TableHead>备注</TableHead>
-              <TableHead className="w-40 text-right">操作</TableHead>
+              <TableHead className="w-48 text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -233,7 +240,16 @@ export function CodeTableListPanel({
               records.map((table) => (
                 <TableRow key={table.id} className="group">
                   <TableCell className="font-mono text-xs">{table.code}</TableCell>
-                  <TableCell className="text-sm font-medium">{table.name}</TableCell>
+                  <TableCell className="text-sm font-medium">
+                    <button
+                      type="button"
+                      onClick={() => onDetail(table)}
+                      className="group/name inline-flex max-w-full items-center gap-1 text-left transition-colors hover:text-brand"
+                    >
+                      <span className="truncate">{table.name}</span>
+                      <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover/name:translate-x-0.5 group-hover/name:text-brand" />
+                    </button>
+                  </TableCell>
                   <TableCell>
                     <Badge variant={table.tree === "1" ? "default" : "outline"}>
                       {table.tree === "1" ? "树形" : "扁平"}
@@ -250,34 +266,50 @@ export function CodeTableListPanel({
                     {table.remark || "-"}
                   </TableCell>
                   <TableCell className="text-right">
-                    <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                    <div className="flex items-center justify-end gap-1">
                       <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 shrink-0 gap-1 border-brand/30 bg-brand/5 px-2.5 text-xs font-medium text-brand hover:border-brand/50 hover:bg-brand/12 hover:text-brand"
                         onClick={() => onDetail(table)}
-                        aria-label="详情"
                       >
-                        <Eye className="h-4 w-4" />
+                        {table.tree === "1" ? (
+                          <ListTree className="size-3.5" />
+                        ) : (
+                          <List className="size-3.5" />
+                        )}
+                        配置项
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => openEdit(table)}
-                        aria-label="编辑"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(table)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      <div className="flex items-center gap-0.5 opacity-65 transition-opacity group-hover:opacity-100">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => openEdit(table)}
+                              aria-label="基础配置"
+                            >
+                              <Settings2 className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">基础配置</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => setDeleting(table)}
+                              aria-label="删除码表"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent side="top">删除码表</TooltipContent>
+                        </Tooltip>
+                      </div>
                     </div>
                   </TableCell>
                 </TableRow>
@@ -285,6 +317,7 @@ export function CodeTableListPanel({
             )}
           </TableBody>
         </Table>
+        </TooltipProvider>
       </ConsoleTableCard>
 
       <CodeTableFormDialog

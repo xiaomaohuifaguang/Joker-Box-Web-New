@@ -84,7 +84,7 @@ export function CodeItemsView({
     return () => clearTimeout(t);
   }, [labelInput]);
 
-  const { items, loading } = useCodeItems({
+  const { items, loading, refresh: refreshItems } = useCodeItems({
     tableId,
     label,
     status,
@@ -92,15 +92,21 @@ export function CodeItemsView({
   });
   const tree = useMemo(() => buildCodeItemTree(items ?? []), [items]);
   const isTree = table?.tree === "1";
+  // 包含防抖窗口中的 labelInput，避免搜索中途误允许拖拽写坏排序/parentId。
+  const isFiltered = Boolean(label.trim() || status || labelInput.trim());
 
-  function handleMutated() {
+  function handleTableMutated() {
     setRefreshKey((k) => k + 1);
   }
 
-  // 拖拽落定：逐个更新被移动项，全部成功后刷新。
+  function handleItemMutated() {
+    void refreshItems(true);
+  }
+
+  // 拖拽落定：逐个更新被移动项，完成后静默刷新（不闪骨架屏，不重拉码表头）。
   async function handleReorder(changed: CodeItem[]) {
     await Promise.all(changed.map(updateCodeItem));
-    setRefreshKey((k) => k + 1);
+    await refreshItems(true);
   }
 
   function openAddItem() {
@@ -125,7 +131,7 @@ export function CodeItemsView({
       await deleteCodeItem(deleting.id);
       toast.success("已删除");
       setDeleting(null);
-      handleMutated();
+      handleItemMutated();
     } catch (err) {
       notifyApiError(err, "删除失败");
     }
@@ -202,9 +208,11 @@ export function CodeItemsView({
 
       {/* 项表 */}
       <CodeItemTreeTable
+        key={tableId}
         tree={tree}
         loading={loading}
         isTree={!!isTree}
+        dragDisabled={isFiltered}
         onEdit={openEditItem}
         onAddChild={openAddChild}
         onDelete={setDeleting}
@@ -219,14 +227,14 @@ export function CodeItemsView({
         editing={editing}
         defaultParentId={defaultParentId}
         nodes={tree}
-        onSuccess={handleMutated}
+        onSuccess={handleItemMutated}
       />
 
       <CodeTableFormDialog
         open={tableFormOpen}
         onOpenChange={setTableFormOpen}
         editing={table}
-        onSuccess={handleMutated}
+        onSuccess={handleTableMutated}
       />
 
       <ObsidianConfirmDialog
