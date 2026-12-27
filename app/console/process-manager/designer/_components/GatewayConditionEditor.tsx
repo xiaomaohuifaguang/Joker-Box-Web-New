@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, Plus, Trash2, X } from "lucide-react";
+import { ChevronDown, Eye, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
   DialogContent,
@@ -128,9 +129,21 @@ export function GatewayConditionEditor({
 
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className="h-9 w-full justify-start" onClick={openDialog}>
-        配置条件
-        <span className="ml-auto text-xs text-muted-foreground">
+      <Button type="button" variant="outline" size="sm" className="h-8 w-full justify-between text-xs" onClick={openDialog}>
+        <span className="inline-flex items-center gap-1.5">
+          {readOnly ? (
+            <Eye className="size-3.5 text-brand" />
+          ) : (
+            <SlidersHorizontal className="size-3.5 text-brand" />
+          )}
+          {readOnly ? "查看条件" : "配置条件"}
+        </span>
+        <span
+          className={cn(
+            "rounded px-1.5 py-0.5 font-mono text-[10px] font-medium",
+            condCount > 0 ? "bg-brand/10 text-brand" : "bg-muted text-muted-foreground",
+          )}
+        >
           {condCount > 0 ? `${condCount} 项` : "未配置"}
         </span>
       </Button>

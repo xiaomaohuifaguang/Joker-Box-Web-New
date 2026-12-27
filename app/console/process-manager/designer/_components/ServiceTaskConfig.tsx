@@ -49,25 +49,25 @@ export function ServiceTaskConfig({
   }, []);
 
   return (
-    <div className="flex flex-col gap-3 border-t pt-3">
+    <div className="flex flex-col gap-3">
       <div
         data-validation-field="delegateExpression"
         className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "delegateExpression"))}
       >
-        <Label className="text-xs">委托表达式</Label>
+        <Label className="text-xs text-muted-foreground">委托表达式</Label>
         <Select
           value={delegateExpression}
           onValueChange={(v) => onChange({ delegateExpression: v })}
           disabled={readOnly || loading}
         >
-          <SelectTrigger className="h-9 w-full">
+          <SelectTrigger className="h-8 w-full text-xs">
             <SelectValue placeholder={loading ? "加载中…" : "选择委托表达式"} />
           </SelectTrigger>
           <SelectContent position="popper">
             {options.map((o) => {
               const key = String(o.key ?? "");
               return (
-                <SelectItem key={key} value={key}>
+                <SelectItem key={key} value={key} className="text-xs">
                   {o.value}
                 </SelectItem>
               );
