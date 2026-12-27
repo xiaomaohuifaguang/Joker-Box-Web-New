@@ -10,7 +10,7 @@
 - `base.css` — `@layer base`：token 到元素默认样式的挂接（body/h1-h4/全局 border-color）+ `:root` / `:root.dark` 的 `color-scheme` 声明（原生控件跟随主题）+ **全局滚动条样式**（10px 命中区 + 2px 透明边距 = 6px 浮空胶囊，无底槽/无箭头）。**跨文件约定：不要在组件上直接写 `scrollbar-width` / `scrollbar-color`**——Chromium 121+ / Edge / Tauri WebView2 一旦检测到标准属性会禁用 `::-webkit-scrollbar`；Firefox 降级已统一收口在 `@supports not selector(::-webkit-scrollbar)` 内。
 - `motion.css` — 按主题差异化动效层：中性默认变量 + `.fx-enter`/`.fx-swap`/`.fx-pulse`/`.fx-card`/`.fx-chip` 语义钩子 + `prefers-reduced-motion` 兜底（默认全无附加动效，由主题文件按需开启）。
 - `themes/<id>.css` — 一套主题一个文件，`<id>` 必须等于 `lib/theme.ts` 里 `PRESETS[].id`。
-- `features/*.css` — 功能样式（tiptap/flow/ai-markdown/auth-stage），与主题无关，颜色一律走 token。
+- `features/*.css` — 功能样式（tiptap/flow/ai-markdown/auth-stage/dynamic-form），与主题无关，颜色一律走 token。
 
 ## 主题文件契约
 

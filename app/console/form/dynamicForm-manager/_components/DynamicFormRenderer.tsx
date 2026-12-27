@@ -1,8 +1,8 @@
 "use client";
 
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties } from "react";
 import { toast } from "sonner";
-import { ChevronDown } from "lucide-react";
+import { AlertCircle, ChevronDown, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Label } from "@/components/ui/label";
 import { useOrgTreeIndex } from "@/lib/org-tree";
@@ -224,7 +224,7 @@ export const DynamicFormRenderer = forwardRef<
     return <p className="py-8 text-center text-sm text-muted-foreground">还没有字段</p>;
   }
   return (
-    <div ref={containerRef} className="flex flex-col gap-4">
+    <div ref={containerRef} data-df-renderer="true" className="df-renderer flex flex-col gap-7">
       {fields.length > 0 && (
         <RendererGroup
           fields={fields}
@@ -285,58 +285,78 @@ function RendererGroup({
 }) {
   const [collapsed, setCollapsed] = useState(!!initCollapsed);
   const visibleFields = fields.filter((f) => effState.get(f.fieldId)?.visible);
-  const hasError = fields.some((f) => errors[f.fieldId]);
+  const errorCount = visibleFields.filter((f) => Boolean(errors[f.fieldId])).length;
+  const hasError = fields.some((f) => Boolean(errors[f.fieldId]));
   const isOpen = !collapsed || hasError;
   if (visibleFields.length === 0) return null;
-  return (
-    <div className={cn(title && "rounded-md border")}>
-      {title && (
-        <button
-          type="button"
-          onClick={() => setCollapsed((c) => !c)}
-          className="flex w-full items-center gap-1.5 border-b px-3 py-2 text-sm font-medium"
-        >
-          <ChevronDown className={cn("h-4 w-4 transition-transform", !isOpen && "-rotate-90")} />
-          {title}
-          {hasError && <span className="ml-1 text-xs text-destructive">（有未通过项）</span>}
-        </button>
-      )}
-      {isOpen && (
-        <div className={cn("grid grid-cols-[repeat(24,minmax(0,1fr))] gap-x-[0.75rem] gap-y-4", title && "p-3")}>
-          {visibleFields.map((f) => {
-            const st = effState.get(f.fieldId);
-            if (!st) return null;
-            const isApi = f.optionSource?.type === "API";
-            const status = isApi ? statusOf(f.fieldId) : undefined;
-            return (
-              <RendererField
-                key={f.fieldId}
-                field={{
-                  ...f,
-                  options: st.options,
-                  pattern: st.pattern,
-                  span: st.span,
-                  required: st.required,
-                  props: isApi
-                    ? {
-                        ...f.props,
-                        __sourceError: status === "error",
-                        __sourceLoading: status === "loading",
-                      }
-                    : f.props,
-                }}
-                value={valueOf(f)}
-                formData={formData}
-                error={errors[f.fieldId]}
-                onChange={(v) => onChange(f.fieldId, v)}
-                disabled={forceDisabled || st.disabled}
-                scene={scene}
-              />
-            );
-          })}
-        </div>
-      )}
+
+  const gridContent = (
+    <div className="df-grid">
+      {visibleFields.map((f) => {
+        const st = effState.get(f.fieldId);
+        if (!st) return null;
+        const isApi = f.optionSource?.type === "API";
+        const status = isApi ? statusOf(f.fieldId) : undefined;
+        return (
+          <RendererField
+            key={f.fieldId}
+            field={{
+              ...f,
+              options: st.options,
+              pattern: st.pattern,
+              span: st.span,
+              required: st.required,
+              props: isApi
+                ? {
+                    ...f.props,
+                    __sourceError: status === "error",
+                    __sourceLoading: status === "loading",
+                  }
+                : f.props,
+            }}
+            value={valueOf(f)}
+            formData={formData}
+            error={errors[f.fieldId]}
+            onChange={(v) => onChange(f.fieldId, v)}
+            formDisabled={forceDisabled}
+            fieldDisabled={st.disabled}
+            sourceError={status === "error"}
+            scene={scene}
+          />
+        );
+      })}
     </div>
+  );
+
+  if (!title) {
+    return gridContent;
+  }
+
+  return (
+    <section className="space-y-4">
+      <button
+        type="button"
+        onClick={() => setCollapsed((c) => !c)}
+        className="flex w-full items-center gap-2.5 border-b border-border/75 pb-2.5 text-left transition-colors hover:border-foreground/30"
+      >
+        <span className="h-3.5 w-1 shrink-0 rounded-full bg-brand" aria-hidden />
+        <span className="text-sm font-semibold tracking-tight text-foreground">
+          {title}
+        </span>
+        {errorCount > 0 && (
+          <span className="rounded-full bg-destructive/12 px-2 py-0.5 text-[11px] font-medium text-destructive">
+            {errorCount} 项待修正
+          </span>
+        )}
+        <ChevronDown
+          className={cn(
+            "ml-auto size-4 text-muted-foreground transition-transform",
+            !isOpen && "-rotate-90",
+          )}
+        />
+      </button>
+      {isOpen && gridContent}
+    </section>
   );
 }
 
@@ -346,7 +366,9 @@ function RendererField({
   formData,
   error,
   onChange,
-  disabled,
+  formDisabled,
+  fieldDisabled,
+  sourceError,
   scene,
 }: {
   field: DynamicFormField;
@@ -354,29 +376,60 @@ function RendererField({
   formData: Record<string, unknown>;
   error?: string;
   onChange: (v: unknown) => void;
-  disabled?: boolean;
+  formDisabled?: boolean;
+  fieldDisabled?: boolean;
+  sourceError?: boolean;
   scene: CustomFieldScene;
 }) {
   const meta = FIELD_REGISTRY[field.type];
   const span = field.span ?? 24;
   const Control = meta?.Control;
+  const effectiveDisabled = Boolean(formDisabled || fieldDisabled);
+  // 锁图标规则：整表只读态不显示锁图标；仅可编辑态中存在单个只读字段时才显示轻量锁标。
+  const showFieldLock = !formDisabled && Boolean(fieldDisabled) && !sourceError;
+
   return (
     <div
       data-field-id={field.fieldId}
-      className="flex flex-col gap-1.5"
-      style={{ gridColumn: `span ${span} / span ${span}` }}
+      data-df-invalid={error ? "true" : undefined}
+      data-df-readonly={effectiveDisabled ? "true" : undefined}
+      data-df-narrow={span <= 6 ? "true" : undefined}
+      className="df-field flex min-w-0 flex-col gap-1.5"
+      style={{ "--df-span": span } as CSSProperties}
     >
-      <Label className={cn("text-sm", error && "text-destructive")}>
-        {field.title}
-        {field.required === "1" && <span className="ml-0.5 text-destructive">*</span>}
+      <Label
+        className={cn(
+          "flex items-center gap-1 text-xs font-medium",
+          error
+            ? "text-destructive"
+            : effectiveDisabled
+              ? "text-muted-foreground"
+              : "text-foreground/90",
+        )}
+      >
+        <span>{field.title}</span>
+        {field.required === "1" && !effectiveDisabled && (
+          <span className="text-destructive" aria-hidden>
+            *
+          </span>
+        )}
+        {showFieldLock && (
+          <span
+            title="只读"
+            aria-label="只读"
+            className="inline-flex items-center text-muted-foreground/70"
+          >
+            <Lock className="size-3" aria-hidden />
+          </span>
+        )}
       </Label>
-      <div className={cn(error && "[&_input]:border-destructive [&_button]:border-destructive")}>
+      <div className="min-w-0">
         {Control ? (
           <Control
             field={field}
             value={value}
             onChange={onChange}
-            disabled={disabled}
+            disabled={effectiveDisabled}
             displayValue={field.displayValue}
             formData={formData}
             scene={scene}
@@ -385,7 +438,12 @@ function RendererField({
           <p className="text-xs text-muted-foreground">不支持的字段类型：{field.type}</p>
         )}
       </div>
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && (
+        <p className="flex items-start gap-1 text-xs text-destructive">
+          <AlertCircle className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+          <span>{error}</span>
+        </p>
+      )}
     </div>
   );
 }

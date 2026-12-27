@@ -217,6 +217,19 @@ export function useDesignerState(initial?: DynamicForm) {
     [getContainer, writeContainer],
   );
 
+  // 新增字段到指定容器的指定索引位置（支持从组件库拖拽插入精确槽位）。
+  const addFieldAt = useCallback(
+    (field: DynamicFormField, containerId: string, index?: number) => {
+      setState((s) => {
+        const arr = [...getContainer(s, containerId)];
+        const pos = index == null ? arr.length : Math.max(0, Math.min(arr.length, index));
+        arr.splice(pos, 0, field);
+        return writeContainer(s, containerId, arr);
+      });
+    },
+    [getContainer, writeContainer],
+  );
+
   // 更新字段属性（在 setState 函数式更新内原子计算 optionSource 变化，避免 ref 竞态）。
   const updateField = useCallback(
     (fieldId: string, patch: Partial<DynamicFormField>) => {
@@ -400,6 +413,7 @@ export function useDesignerState(initial?: DynamicForm) {
     reset,
     setMeta,
     addField,
+    addFieldAt,
     updateField,
     removeField,
     moveField,

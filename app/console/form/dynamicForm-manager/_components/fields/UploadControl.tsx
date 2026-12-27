@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Paperclip, Trash2, UploadCloud } from "lucide-react";
+import { Download, Loader2, Paperclip, Trash2, UploadCloud } from "lucide-react";
 import { notifyApiError } from "@/lib/api";
 import { downloadDynamicFormFile, uploadDynamicFormFile } from "@/lib/api/dynamicFormFile";
 import { cn } from "@/lib/utils";
@@ -63,12 +63,13 @@ export function UploadControl({ field, value, onChange, disabled }: FieldControl
   }
 
   return (
-    <div className="flex w-full flex-col gap-2">
+    <div className="flex w-full flex-col gap-2.5">
       {/* 上传块 */}
       {!disabled && canAdd && (
         <>
           <input ref={inputRef} type="file" multiple={max > 1} className="hidden" onChange={onPick} />
           <button
+            data-df-control="block"
             type="button"
             disabled={uploading}
             onClick={() => inputRef.current?.click()}
@@ -79,45 +80,62 @@ export function UploadControl({ field, value, onChange, disabled }: FieldControl
             onDragLeave={() => setDragOver(false)}
             onDrop={onDrop}
             className={cn(
-              "flex w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed px-3 py-4 text-muted-foreground transition-colors",
-              dragOver ? "border-brand bg-accent" : "hover:border-brand/60 hover:bg-accent/50",
+              "flex w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border/80 bg-background/50 px-4 py-4 text-muted-foreground transition-colors",
+              dragOver ? "border-brand bg-accent/50" : "hover:border-brand/55 hover:bg-accent/35",
               uploading && "pointer-events-none opacity-70",
             )}
           >
             {uploading ? (
-              <Loader2 className="h-5 w-5 animate-spin" />
+              <Loader2 className="size-4 animate-spin text-brand" />
             ) : (
-              <UploadCloud className="h-5 w-5" />
+              <UploadCloud className="size-4 text-brand" />
             )}
             <span className="text-xs">
               {uploading
                 ? "上传中…"
                 : max > 1
-                  ? `点击或拖拽上传（${files.length}/${max}）`
+                  ? `点击或拖拽上传文件（${files.length}/${max}）`
                   : "点击或拖拽上传文件"}
             </span>
           </button>
         </>
       )}
 
+      {/* 只读空态 */}
+      {disabled && files.length === 0 && (
+        <div data-df-control="input" className="py-1.5 text-sm text-muted-foreground">
+          暂无附件
+        </div>
+      )}
+
       {/* 附件网格：一列，sm 起两列多排 */}
       {files.length > 0 && (
-        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {files.map((f) => (
             <div
               key={f.id}
-              className="flex min-w-0 items-center gap-1.5 rounded-md border bg-background py-1.5 pl-2 pr-1 text-xs"
+              className="flex min-w-0 items-center gap-2 rounded-lg border border-border/65 bg-background/70 px-3 py-2 text-xs"
             >
-              <Paperclip className="h-3 w-3 shrink-0 text-muted-foreground" />
+              <Paperclip className="size-3.5 shrink-0 text-brand" />
               <button
                 type="button"
                 title={`下载 ${f.filename || f.id}`}
                 onClick={() =>
                   downloadDynamicFormFile(f.id, f.filename || f.id).catch(() => toast.error("下载失败"))
                 }
-                className="min-w-0 flex-1 truncate text-left hover:text-brand hover:underline"
+                className="min-w-0 flex-1 truncate text-left font-medium text-foreground hover:text-brand hover:underline"
               >
                 {f.filename || f.id}
+              </button>
+              <button
+                type="button"
+                aria-label={`下载 ${f.filename || f.id}`}
+                onClick={() =>
+                  downloadDynamicFormFile(f.id, f.filename || f.id).catch(() => toast.error("下载失败"))
+                }
+                className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
+              >
+                <Download className="size-3.5" />
               </button>
               {!disabled && (
                 <button
@@ -126,7 +144,7 @@ export function UploadControl({ field, value, onChange, disabled }: FieldControl
                   className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-destructive"
                   aria-label="删除"
                 >
-                  <Trash2 className="h-3 w-3" />
+                  <Trash2 className="size-3.5" />
                 </button>
               )}
             </div>

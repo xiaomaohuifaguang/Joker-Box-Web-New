@@ -1,10 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ChevronRight,
   GripVertical,
   Layers,
+  Loader2,
   Pencil,
   Plus,
   Trash2,
@@ -15,11 +17,16 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
+  useDroppable,
   useSensor,
   useSensors,
+  type CollisionDetection,
   type DragEndEvent,
+  type DragMoveEvent,
   type DragOverEvent,
   type DragStartEvent,
+  type Modifier,
 } from "@dnd-kit/core";
 import {
   SortableContext,
@@ -27,6 +34,7 @@ import {
   useSortable,
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
+import { getEventCoordinates } from "@dnd-kit/utilities";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -34,6 +42,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { MenuNode } from "@/types";
 import { MenuIcon } from "@/components/menuIcons";
+
+const ROOT_END_ID = "__root_end__" as const;
+
+type DropZone = "before" | "inside" | "after";
+type DropTarget =
+  | { kind: "row"; id: number; pos: DropZone }
+  | { kind: "root-end" };
 
 // ---- 纯函数：树的遍历与移动计算 ----
 
@@ -63,7 +78,7 @@ function flattenVisible(
   return acc;
 }
 
-// 不可变替换某父级的子数组。根判定：parentId 不是任何真实节点 id（-1/0 等根标记都不是真实 id）。
+// 不可变替换某父级的子数组。根判定：parentId 不是任何真实节点 id（-1/-2/0 等根标记都不是真实 id）。
 function mapChildren(
   nodes: MenuNode[],
   parentId: number,
@@ -94,22 +109,19 @@ function findNodeAndSubtree(
   return null;
 }
 
-// 拖拽移动：active 成为 over 的兄弟（newParentId = over.parentId），插在 over 前/后。
+// 拖拽移动：支持三区落点（before/inside/after）与顶级末尾（root-end）。
 // 拖整棵子树时只改 active 自身的 parentId/sort，子孙 parentId 不变。
 // 重算受影响父级兄弟的 sort（dense 1..N）；非法（环/未找到）返回 null。
 function computeMove(
   tree: MenuNode[],
   activeId: number,
-  over: MenuNode,
-  pos: "before" | "after",
+  target: DropTarget,
+  rootParentId: number,
 ): { newTree: MenuNode[]; changed: MenuNode[] } | null {
   const found = findNodeAndSubtree(tree, activeId);
   if (!found) return null;
   const active = found.node;
-  if (found.subtreeIds.has(over.id)) return null; // 防环
-
   const oldParentId = active.parentId;
-  const newParentId = over.parentId;
 
   const removeActive = (nodes: MenuNode[]): MenuNode[] =>
     nodes
@@ -120,23 +132,54 @@ function computeMove(
           : n,
       );
 
-  const insertActive = (nodes: MenuNode[]): MenuNode[] => {
-    const out: MenuNode[] = [];
-    for (const n of nodes) {
-      if (n.id === over.id && pos === "before")
-        out.push({ ...active, parentId: newParentId });
-      out.push(
-        n.children?.length
-          ? { ...n, children: insertActive(n.children) }
-          : n,
-      );
-      if (n.id === over.id && pos === "after")
-        out.push({ ...active, parentId: newParentId });
-    }
-    return out;
-  };
+  let newParentId: number;
+  let nextTree: MenuNode[];
 
-  let nextTree = insertActive(removeActive(tree));
+  if (target.kind === "root-end") {
+    newParentId = rootParentId;
+    nextTree = [...removeActive(tree), { ...active, parentId: newParentId }];
+  } else {
+    if (found.subtreeIds.has(target.id)) return null; // 防环
+    const overFound = findNodeAndSubtree(tree, target.id);
+    if (!overFound) return null;
+    const over = overFound.node;
+
+    if (target.pos === "inside") {
+      newParentId = over.id;
+      const insertInside = (nodes: MenuNode[]): MenuNode[] =>
+        nodes.map((n) => {
+          if (n.id === over.id) {
+            return {
+              ...n,
+              children: [...(n.children ?? []), { ...active, parentId: newParentId }],
+            };
+          }
+          if (n.children?.length) {
+            return { ...n, children: insertInside(n.children) };
+          }
+          return n;
+        });
+      nextTree = insertInside(removeActive(tree));
+    } else {
+      newParentId = over.parentId;
+      const insertSibling = (nodes: MenuNode[]): MenuNode[] => {
+        const out: MenuNode[] = [];
+        for (const n of nodes) {
+          if (n.id === over.id && target.pos === "before")
+            out.push({ ...active, parentId: newParentId });
+          out.push(
+            n.children?.length
+              ? { ...n, children: insertSibling(n.children) }
+              : n,
+          );
+          if (n.id === over.id && target.pos === "after")
+            out.push({ ...active, parentId: newParentId });
+        }
+        return out;
+      };
+      nextTree = insertSibling(removeActive(tree));
+    }
+  }
 
   // 重算受影响父级兄弟的 sort。allIds 用于判断根（parentId 非真实节点 id 即根）。
   const allIds = collectAllIds(tree);
@@ -168,7 +211,23 @@ function computeMove(
   return { newTree: nextTree, changed };
 }
 
-// 由拖拽中 active/over 的矩形判定插在 over 上方还是下方。
+// 根据指针 Y 在目标行内的相对位置判定三区落点：前 / 子级 / 后。
+// 已展开且有可见子行的父节点只给「前 / 子级」，避免底线跨过子孙造成歧义。
+function zoneFromPointer(
+  pointerY: number,
+  overRect: { top: number; height: number },
+  overIsExpandedWithChildren: boolean,
+): DropZone {
+  const ratio = (pointerY - overRect.top) / Math.max(overRect.height, 1);
+  if (overIsExpandedWithChildren) {
+    return ratio < 0.3 ? "before" : "inside";
+  }
+  if (ratio < 0.25) return "before";
+  if (ratio > 0.75) return "after";
+  return "inside";
+}
+
+// 无指针坐标（键盘操作）时回退为矩形中线判定。
 function posFromRects(
   activeRect: { top: number; height: number } | null | undefined,
   overRect: { top: number; height: number },
@@ -180,9 +239,35 @@ function posFromRects(
     : "after";
 }
 
+function sameDropTarget(a: DropTarget | null, b: DropTarget | null): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === "root-end") return true;
+  return b.kind === "row" && a.id === b.id && a.pos === b.pos;
+}
+
+// 将拖拽幽灵胶囊精准吸附到光标旁，避免长行或偏移产生飞出感。
+const snapOverlayToCursor: Modifier = ({
+  activatorEvent,
+  draggingNodeRect,
+  overlayNodeRect,
+  transform,
+}) => {
+  if (!draggingNodeRect || !activatorEvent) return transform;
+  const coords = getEventCoordinates(activatorEvent);
+  if (!coords) return transform;
+  const overlayHeight = overlayNodeRect?.height ?? 36;
+  return {
+    ...transform,
+    x: transform.x + (coords.x - draggingNodeRect.left) - 24,
+    y: transform.y + (coords.y - draggingNodeRect.top) - overlayHeight / 2,
+  };
+};
+
 // ---- 组件 ----
 
 export function MenuTreeTable({
+  rootParentId,
   tree,
   loading,
   onEdit,
@@ -190,6 +275,7 @@ export function MenuTreeTable({
   onDelete,
   onReorder,
 }: {
+  rootParentId: number;
   tree: MenuNode[] | null;
   loading: boolean;
   onEdit: (node: MenuNode) => void;
@@ -202,6 +288,7 @@ export function MenuTreeTable({
   const [prevTree, setPrevTree] = useState(tree);
   // 展开集合：进入默认全部收起，用户手动展开后在 refresh 间保持状态。
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
+  const [reordering, setReordering] = useState(false);
 
   if (prevTree !== tree) {
     setPrevTree(tree);
@@ -209,10 +296,18 @@ export function MenuTreeTable({
   }
 
   const [activeId, setActiveId] = useState<number | null>(null);
-  const [overInfo, setOverInfo] = useState<{
-    id: number;
-    pos: "before" | "after";
-  } | null>(null);
+  const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
+  // 拖拽期实时记录视口 clientY，避免 @dnd-kit 的 scrollAdjustedTranslate 叠加滚动偏移导致落点漂移。
+  const livePointerYRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (activeId == null) return;
+    const onMove = (ev: PointerEvent) => {
+      livePointerYRef.current = ev.clientY;
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, [activeId]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
@@ -221,14 +316,91 @@ export function MenuTreeTable({
     }),
   );
 
-  const flat = useMemo(
-    () => flattenVisible(localTree, expanded),
-    [localTree, expanded],
+  const totalCount = useMemo(() => collectAllIds(localTree).size, [localTree]);
+  const activeSubtree = useMemo(
+    () => (activeId != null ? findNodeAndSubtree(localTree, activeId) : null),
+    [localTree, activeId],
   );
-  const activeNode = activeId
-    ? findNodeAndSubtree(localTree, activeId)?.node ?? null
-    : null;
-  const totalCount = collectAllIds(localTree).size;
+  const activeNode = activeSubtree?.node ?? null;
+  const activeDescendantCount = activeSubtree ? activeSubtree.subtreeIds.size - 1 : 0;
+
+  // 拖拽进行中临时收起被拖节点子树，避免穿过自己子孙并保持单行占位清晰。
+  const effectiveExpanded = useMemo(() => {
+    if (activeId == null || !expanded.has(activeId)) return expanded;
+    const next = new Set(expanded);
+    next.delete(activeId);
+    return next;
+  }, [expanded, activeId]);
+
+  const flat = useMemo(
+    () => flattenVisible(localTree, effectiveExpanded),
+    [localTree, effectiveExpanded],
+  );
+
+  // 悬停自动展开：指针停留在未展开的父行「子菜单」区域 550ms 后自动展开。
+  const hoverExpandId =
+    dropTarget?.kind === "row" && dropTarget.pos === "inside"
+      ? dropTarget.id
+      : null;
+
+  useEffect(() => {
+    if (hoverExpandId == null || activeId == null) return;
+    if (activeSubtree?.subtreeIds.has(hoverExpandId)) return;
+    if (expanded.has(hoverExpandId)) return;
+    const targetNode = findNodeAndSubtree(localTree, hoverExpandId)?.node;
+    if (!targetNode?.children?.length) return;
+    const timer = window.setTimeout(() => {
+      setExpanded((prev) => {
+        if (prev.has(hoverExpandId)) return prev;
+        const next = new Set(prev);
+        next.add(hoverExpandId);
+        return next;
+      });
+    }, 550);
+    return () => window.clearTimeout(timer);
+  }, [hoverExpandId, activeId, activeSubtree, expanded, localTree]);
+
+  // 自定义碰撞检测：过滤自身与子孙防环；有指针坐标时用 pointerWithin（移出表格即取消），键盘回退 closestCenter。
+  const collisionDetection: CollisionDetection = useCallback(
+    (args) => {
+      const blocked = activeSubtree?.subtreeIds;
+      const validContainers = blocked
+        ? args.droppableContainers.filter((c) => {
+            if (c.id === ROOT_END_ID) return true;
+            return !blocked.has(Number(c.id));
+          })
+        : args.droppableContainers;
+      if (args.pointerCoordinates) {
+        return pointerWithin({ ...args, droppableContainers: validContainers });
+      }
+      return closestCenter({ ...args, droppableContainers: validContainers });
+    },
+    [activeSubtree],
+  );
+
+  function resolveDropTarget(
+    e: Pick<DragMoveEvent, "active" | "over">,
+  ): DropTarget | null {
+    const { over } = e;
+    if (!over) return null;
+    if (over.id === ROOT_END_ID) return { kind: "root-end" };
+    const overId = Number(over.id);
+    if (activeSubtree?.subtreeIds.has(overId)) return null;
+    const overNode = findNodeAndSubtree(localTree, overId)?.node;
+    const overIsExpandedWithChildren = Boolean(
+      overNode?.children?.length && effectiveExpanded.has(overId),
+    );
+    const pointerY = livePointerYRef.current;
+    const pos: DropZone =
+      pointerY != null
+        ? zoneFromPointer(pointerY, over.rect, overIsExpandedWithChildren)
+        : posFromRects(e.active.rect.current.translated, over.rect);
+    return { kind: "row", id: overId, pos };
+  }
+
+  function updateDropTarget(next: DropTarget | null) {
+    setDropTarget((prev) => (sameDropTarget(prev, next) ? prev : next));
+  }
 
   function toggleExpand(id: number) {
     setExpanded((prev) => {
@@ -245,73 +417,87 @@ export function MenuTreeTable({
     setExpanded(new Set());
   }
 
+  function clearDragState() {
+    setActiveId(null);
+    setDropTarget(null);
+    livePointerYRef.current = null;
+  }
+
   function onDragStart(e: DragStartEvent) {
-    setActiveId(e.active.id as number);
+    setActiveId(Number(e.active.id));
+    livePointerYRef.current = getEventCoordinates(e.activatorEvent)?.y ?? null;
+  }
+  function onDragMove(e: DragMoveEvent) {
+    updateDropTarget(resolveDropTarget(e));
   }
   function onDragOver(e: DragOverEvent) {
-    const { over } = e;
-    if (!over) {
-      setOverInfo(null);
-      return;
-    }
-    setOverInfo({
-      id: over.id as number,
-      pos: posFromRects(
-        e.active.rect.current.translated,
-        over.rect,
-      ),
-    });
+    updateDropTarget(resolveDropTarget(e));
   }
   async function onDragEnd(e: DragEndEvent) {
-    const { active, over } = e;
-    setActiveId(null);
-    setOverInfo(null);
-    if (!over || active.id === over.id) return;
-    const overFound = findNodeAndSubtree(localTree, over.id as number);
-    if (!overFound) return;
-    const pos = posFromRects(
-      e.active.rect.current.translated,
-      over.rect,
-    );
-    const result = computeMove(
-      localTree,
-      active.id as number,
-      overFound.node,
-      pos,
-    );
+    if (reordering) {
+      clearDragState();
+      return;
+    }
+    const target = resolveDropTarget(e);
+    const draggedId = Number(e.active.id);
+    clearDragState();
+    if (!target) return;
+    if (target.kind === "row" && target.id === draggedId) return;
+
+    const result = computeMove(localTree, draggedId, target, rootParentId);
     if (!result) {
       toast.error("无法移动到自身或其子菜单下");
       return;
     }
     if (result.changed.length === 0) return;
+
     const oldTree = localTree;
-    setLocalTree(result.newTree); // 乐观
+    setLocalTree(result.newTree); // 乐观更新
+    if (target.kind === "row" && target.pos === "inside") {
+      setExpanded((prev) => {
+        if (prev.has(target.id)) return prev;
+        const next = new Set(prev);
+        next.add(target.id);
+        return next;
+      });
+    }
+    setReordering(true);
     try {
       await onReorder(result.changed);
     } catch {
       setLocalTree(oldTree); // 回滚
       toast.error("移动失败，已还原");
+    } finally {
+      setReordering(false);
     }
   }
+
+  const isAnyDragging = activeId != null;
 
   return (
     <DndContext
       sensors={sensors}
-      collisionDetection={closestCenter}
+      collisionDetection={collisionDetection}
       onDragStart={onDragStart}
+      onDragMove={onDragMove}
       onDragOver={onDragOver}
       onDragEnd={onDragEnd}
-      onDragCancel={() => {
-        setActiveId(null);
-        setOverInfo(null);
-      }}
+      onDragCancel={clearDragState}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">
         {/* 视图工具条 */}
         <div className="flex shrink-0 items-center justify-between border-b border-border/60 px-4 py-2.5">
-          <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
-            共 {totalCount} 项 · {localTree.length} 个顶级
-          </span>
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-[11px] tabular-nums text-muted-foreground">
+              共 {totalCount} 项 · {localTree.length} 个顶级
+            </span>
+            {reordering && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-brand/10 px-2 py-0.5 text-[11px] font-medium text-brand">
+                <Loader2 className="size-3 animate-spin" />
+                保存排序中…
+              </span>
+            )}
+          </div>
           <div className="flex gap-1">
             <Button variant="ghost" size="sm" onClick={expandAll} className="h-7 text-xs">
               展开全部
@@ -333,7 +519,7 @@ export function MenuTreeTable({
         </div>
 
         {/* 行 */}
-        <div className="flex-1 overflow-auto">
+        <div className="flex flex-1 flex-col overflow-auto">
           {loading ? (
             <div className="flex flex-col">
               {Array.from({ length: 6 }).map((_, i) => (
@@ -363,41 +549,103 @@ export function MenuTreeTable({
               </div>
             </div>
           ) : (
-            <SortableContext
-              items={flat.map((f) => f.node.id)}
-              strategy={verticalListSortingStrategy}
-            >
-              {flat.map(({ node, depth }) => (
-                <SortableRow
-                  key={node.id}
-                  node={node}
-                  depth={depth}
-                  expanded={expanded.has(node.id)}
-                  hasChildren={!!node.children?.length}
-                  overInfo={overInfo}
-                  onToggleExpand={() => toggleExpand(node.id)}
-                  onEdit={() => onEdit(node)}
-                  onAddChild={() => onAddChild(node)}
-                  onDelete={() => onDelete(node)}
-                />
-              ))}
-            </SortableContext>
+            <>
+              <SortableContext
+                items={flat.map((f) => f.node.id)}
+                strategy={verticalListSortingStrategy}
+              >
+                {flat.map(({ node, depth }) => {
+                  const rowDropPos =
+                    dropTarget?.kind === "row" && dropTarget.id === node.id
+                      ? dropTarget.pos
+                      : null;
+                  return (
+                    <SortableRow
+                      key={node.id}
+                      node={node}
+                      depth={depth}
+                      expanded={effectiveExpanded.has(node.id)}
+                      hasChildren={!!node.children?.length}
+                      isAnyDragging={isAnyDragging}
+                      dropPos={rowDropPos}
+                      reordering={reordering}
+                      descendantCount={
+                        activeId === node.id ? activeDescendantCount : 0
+                      }
+                      onToggleExpand={() => toggleExpand(node.id)}
+                      onEdit={() => onEdit(node)}
+                      onAddChild={() => onAddChild(node)}
+                      onDelete={() => onDelete(node)}
+                    />
+                  );
+                })}
+              </SortableContext>
+              <RootEndDropZone
+                isAnyDragging={isAnyDragging}
+                isOver={dropTarget?.kind === "root-end"}
+              />
+            </>
           )}
         </div>
       </div>
 
-      <DragOverlay dropAnimation={{ duration: 150 }}>
-        {activeNode && (
-          <div className="flex items-center gap-2 rounded-md border bg-popover px-3 py-2 shadow-lg">
-            <IconChip name={activeNode.icon} />
-            <span className="text-sm font-medium">{activeNode.name}</span>
-            <span className="font-mono text-xs text-muted-foreground">
-              {activeNode.path}
-            </span>
-          </div>
+      {typeof document !== "undefined" &&
+        createPortal(
+          <DragOverlay
+            zIndex={100}
+            dropAnimation={null}
+            modifiers={[snapOverlayToCursor]}
+            style={{ width: "max-content", height: "auto" }}
+          >
+            {activeNode && (
+              <div className="pointer-events-none inline-flex max-w-80 items-center gap-2 rounded-lg border border-brand bg-surface px-3 py-2 text-xs font-medium text-foreground shadow-xl">
+                <IconChip name={activeNode.icon} />
+                <span className="truncate">{activeNode.name}</span>
+                {activeNode.path && (
+                  <span className="max-w-32 truncate font-mono text-[11px] text-muted-foreground">
+                    {activeNode.path}
+                  </span>
+                )}
+                {activeDescendantCount > 0 && (
+                  <span className="shrink-0 rounded-full bg-brand/12 px-1.5 py-0.5 text-[10px] font-medium text-brand">
+                    含 {activeDescendantCount} 项
+                  </span>
+                )}
+              </div>
+            )}
+          </DragOverlay>,
+          document.body,
         )}
-      </DragOverlay>
     </DndContext>
+  );
+}
+
+function RootEndDropZone({
+  isAnyDragging,
+  isOver,
+}: {
+  isAnyDragging: boolean;
+  isOver: boolean;
+}) {
+  const { setNodeRef } = useDroppable({ id: ROOT_END_ID });
+  return (
+    <div
+      ref={setNodeRef}
+      className="flex min-h-12 flex-1 shrink-0 items-start justify-center px-4 py-3 transition-colors"
+    >
+      {isAnyDragging && (
+        <div
+          className={cn(
+            "flex w-full items-center justify-center rounded-lg border border-dashed py-2.5 text-xs transition-colors",
+            isOver
+              ? "border-brand bg-brand/10 font-medium text-brand"
+              : "border-border/75 text-muted-foreground/80",
+          )}
+        >
+          {isOver ? "松手移至顶级菜单末尾" : "拖到此处移至顶级菜单末尾"}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -415,7 +663,10 @@ function SortableRow({
   depth,
   expanded,
   hasChildren,
-  overInfo,
+  isAnyDragging,
+  dropPos,
+  reordering,
+  descendantCount,
   onToggleExpand,
   onEdit,
   onAddChild,
@@ -425,7 +676,10 @@ function SortableRow({
   depth: number;
   expanded: boolean;
   hasChildren: boolean;
-  overInfo: { id: number; pos: "before" | "after" } | null;
+  isAnyDragging: boolean;
+  dropPos: DropZone | null;
+  reordering: boolean;
+  descendantCount: number;
   onToggleExpand: () => void;
   onEdit: () => void;
   onAddChild: () => void;
@@ -433,32 +687,38 @@ function SortableRow({
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useSortable({
     id: node.id,
+    disabled: reordering,
   });
-  const isOver = overInfo?.id === node.id;
 
   return (
     <div
       ref={setNodeRef}
       className={cn(
-        "group relative grid grid-cols-[2rem_1fr_5rem_6rem] items-center border-b border-border/50 px-4 py-1.5 transition-colors hover:bg-brand/[0.04] lg:grid-cols-[2rem_1fr_13rem_5rem_7.5rem_6.5rem]",
-        isDragging && "opacity-40",
+        "group relative grid shrink-0 grid-cols-[2rem_1fr_5rem_6rem] items-center border-b border-border/50 px-4 py-1.5 transition-colors lg:grid-cols-[2rem_1fr_13rem_5rem_7.5rem_6.5rem]",
+        !isAnyDragging && "hover:bg-brand/[0.04]",
+        isDragging && "border-dashed border-brand/55 bg-brand/5 opacity-55",
+        dropPos === "inside" && "bg-brand/10 ring-1 ring-inset ring-brand/60",
       )}
     >
-      {isOver && overInfo && (
+      {(dropPos === "before" || dropPos === "after") && (
         <div
+          style={{ left: 44 + depth * 20 }}
           className={cn(
-            "absolute inset-x-0 h-0.5 bg-brand",
-            overInfo.pos === "before" ? "top-0" : "bottom-0",
+            "pointer-events-none absolute right-4 z-10 h-0.5 bg-brand",
+            dropPos === "before" ? "top-0 -translate-y-1/2" : "bottom-0 translate-y-1/2",
           )}
-        />
+        >
+          <span className="absolute -left-1 top-1/2 size-2 -translate-y-1/2 rounded-full bg-brand" />
+        </div>
       )}
 
       {/* 拖把手 */}
       <button
         type="button"
+        disabled={reordering}
         {...attributes}
         {...listeners}
-        className="flex h-8 w-8 cursor-grab items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing"
+        className="flex h-8 w-8 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="拖拽排序"
       >
         <GripVertical className="h-4 w-4" />
@@ -487,6 +747,11 @@ function SortableRow({
         </button>
         <IconChip name={node.icon} />
         <span className="truncate text-sm font-medium">{node.name}</span>
+        {isDragging && descendantCount > 0 && (
+          <span className="shrink-0 rounded-full bg-brand/12 px-1.5 py-0.5 text-[10px] font-medium text-brand">
+            含 {descendantCount} 项
+          </span>
+        )}
       </div>
 
       {/* 路径 */}
@@ -496,9 +761,7 @@ function SortableRow({
 
       {/* 白名单 */}
       <div>
-        <Badge
-          variant={node.whiteList === "1" ? "info" : "outline"}
-        >
+        <Badge variant={node.whiteList === "1" ? "info" : "outline"}>
           {node.whiteList === "1" ? "是" : "否"}
         </Badge>
       </div>
@@ -509,7 +772,14 @@ function SortableRow({
       </div>
 
       {/* 操作 */}
-      <div className="flex justify-end gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+      <div
+        className={cn(
+          "flex justify-end gap-0.5 transition-opacity",
+          isAnyDragging
+            ? "pointer-events-none opacity-0"
+            : "opacity-60 group-hover:opacity-100",
+        )}
+      >
         <Button
           variant="ghost"
           size="icon"
@@ -538,6 +808,12 @@ function SortableRow({
           <Trash2 className="h-3.5 w-3.5" />
         </Button>
       </div>
+
+      {dropPos === "inside" && (
+        <span className="pointer-events-none absolute right-4 top-1/2 z-10 -translate-y-1/2 rounded-full bg-brand px-2 py-0.5 text-[10px] font-medium text-primary-foreground shadow-sm">
+          松手设为子菜单
+        </span>
+      )}
     </div>
   );
 }

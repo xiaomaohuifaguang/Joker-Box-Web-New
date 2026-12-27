@@ -1,24 +1,23 @@
 "use client";
 
 import { format } from "date-fns";
-import { CalendarIcon } from "lucide-react";
+import { CalendarIcon, X } from "lucide-react";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Calendar } from "@/components/ui/calendar";
-import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { Clearable, parseLocalDate, type FieldControlProps } from "./registry";
+import { parseLocalDate, type FieldControlProps } from "./registry";
 
 // 日期范围（DATERANGE）：值 = [start, end] 字符串数组（可为空数组/undefined）。
 // date-only 存 yyyy-MM-dd；props.withTime===true 时存 yyyy-MM-dd HH:mm（日历下方加时间 Input）。
 // 结束 < 开始 不在此强制，由校验层（validate.ts）处理。
 
-// 单个端点选择器：复刻 DateControl 的 Popover + Calendar 模式。
+// 单个端点选择器：无边框轻量触发，嵌入连体双端点胶囊内。
 function RangeEndpointPicker({
   value,
   onChange,
@@ -37,17 +36,16 @@ function RangeEndpointPicker({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button
-          variant="outline"
+        <button
+          type="button"
           disabled={disabled}
           className={cn(
-            "w-full min-w-0 flex-1 justify-start font-normal",
-            !value && "text-muted-foreground",
+            "h-7 min-w-0 flex-1 truncate rounded px-1.5 text-left font-mono text-xs tabular-nums transition-colors outline-none hover:bg-accent/60 focus-visible:bg-accent/60",
+            value ? "text-foreground" : "font-sans text-muted-foreground",
           )}
         >
-          <CalendarIcon className="mr-2 h-4 w-4 shrink-0" />
-          <span className="truncate">{value || placeholder}</span>
-        </Button>
+          {value || placeholder}
+        </button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
@@ -87,28 +85,51 @@ export default function DateRangeControl({ value, onChange, disabled, field }: F
   const arr = Array.isArray(value) ? (value as string[]) : [];
   const start = arr[0] ?? "";
   const end = arr[1] ?? "";
-  return (
-    <Clearable
-      show={!disabled && (start !== "" || end !== "")}
-      onClear={() => onChange(undefined)}
-    >
-      <div className="flex items-center gap-2">
-        <RangeEndpointPicker
-          value={start}
-          onChange={(s) => onChange([s, end])}
-          placeholder="开始日期"
-          disabled={disabled}
-          withTime={withTime}
-        />
-        <span className="shrink-0 text-muted-foreground">至</span>
-        <RangeEndpointPicker
-          value={end}
-          onChange={(e) => onChange([start, e])}
-          placeholder="结束日期"
-          disabled={disabled}
-          withTime={withTime}
-        />
+  const hasAny = start !== "" || end !== "";
+
+  if (disabled) {
+    return (
+      <div
+        data-df-control="picker"
+        className="flex min-h-9 items-center gap-2 border-b border-transparent py-1.5 font-mono text-sm tabular-nums text-foreground"
+      >
+        <CalendarIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <span className={cn(!hasAny && "font-sans text-muted-foreground")}>
+          {hasAny ? `${start || "—"} 至 ${end || "—"}` : "—"}
+        </span>
       </div>
-    </Clearable>
+    );
+  }
+
+  return (
+    <div
+      data-df-control="picker"
+      className="flex min-h-9 w-full items-center gap-1 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs transition-colors"
+    >
+      <CalendarIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <RangeEndpointPicker
+        value={start}
+        onChange={(s) => onChange([s, end])}
+        placeholder="开始日期"
+        withTime={withTime}
+      />
+      <span className="shrink-0 text-xs text-muted-foreground">至</span>
+      <RangeEndpointPicker
+        value={end}
+        onChange={(e) => onChange([start, e])}
+        placeholder="结束日期"
+        withTime={withTime}
+      />
+      {hasAny && (
+        <button
+          type="button"
+          onClick={() => onChange(undefined)}
+          aria-label="清空"
+          className="shrink-0 rounded-full p-0.5 text-muted-foreground/70 transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-3.5" />
+        </button>
+      )}
+    </div>
   );
 }

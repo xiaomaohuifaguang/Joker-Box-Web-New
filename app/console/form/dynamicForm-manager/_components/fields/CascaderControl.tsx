@@ -88,8 +88,8 @@ function DrillColumns({
   return (
     <div
       className={cn(
-        "flex overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md",
-        floating && "absolute left-0 top-full z-50 mt-1",
+        "flex overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground shadow-lg",
+        floating && "absolute left-0 top-full z-50 mt-1.5",
       )}
     >
       {Array.from({ length: drill.length + 1 }, (_, depth) => {
@@ -205,6 +205,7 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
   return (
     <div ref={rootRef} className="relative">
       <div
+        data-df-control="picker"
         role="button"
         tabIndex={isBlocked ? -1 : 0}
         aria-disabled={isBlocked || undefined}
@@ -216,14 +217,18 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
           }
         }}
         className={cn(
-          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-sm transition-colors",
-          isBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/50",
+          "flex h-9 w-full items-center justify-between gap-2 rounded-md border border-input bg-background px-3 text-sm shadow-2xs transition-colors",
+          loading || sourceError
+            ? "cursor-not-allowed opacity-60"
+            : disabled
+              ? "cursor-default"
+              : "cursor-pointer hover:bg-accent/40",
           !display && "text-muted-foreground",
         )}
       >
         <span className="truncate">
           {display ||
-            (sourceError ? "数据源异常" : loading ? "加载中…" : field.placeholder || "请选择")}
+            (sourceError ? "数据源异常" : loading ? "加载中…" : disabled ? "—" : field.placeholder || "请选择")}
         </span>
         {/* 末尾位互斥：有值显 ×（点击清空），无值显 chevron。占同一位置。 */}
         {!isBlocked && path.length > 0 ? (
@@ -239,7 +244,7 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
+          <ChevronDown className="df-chevron h-4 w-4 shrink-0 text-muted-foreground" />
         )}
       </div>
       {open && !isBlocked && (
@@ -297,6 +302,7 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
     <div ref={rootRef} className="relative">
       {/* 触发框：已选项直接填进框内（多选 tag 平铺，可单个移除）。 */}
       <div
+        data-df-control="picker"
         role="button"
         tabIndex={isBlocked ? -1 : 0}
         aria-disabled={isBlocked || undefined}
@@ -308,13 +314,17 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
           }
         }}
         className={cn(
-          "flex min-h-9 w-full flex-wrap items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-sm shadow-sm transition-colors",
-          isBlocked ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-accent/50",
+          "flex min-h-9 w-full flex-wrap items-center gap-1.5 rounded-md border border-input bg-background px-2.5 py-1.5 text-sm shadow-2xs transition-colors",
+          loading || sourceError
+            ? "cursor-not-allowed opacity-60"
+            : disabled
+              ? "cursor-default"
+              : "cursor-pointer hover:bg-accent/40",
         )}
       >
         {paths.length === 0 && (
-          <span className="px-1 text-muted-foreground">
-            {sourceError ? "数据源异常" : loading ? "加载中…" : field.placeholder || "请选择"}
+          <span className="text-muted-foreground">
+            {sourceError ? "数据源异常" : loading ? "加载中…" : disabled ? "—" : field.placeholder || "请选择"}
           </span>
         )}
         {paths.map((p) => {
@@ -323,14 +333,14 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
           return (
             <span
               key={key}
-              className="flex items-center gap-0.5 rounded bg-secondary px-1.5 py-0.5 text-xs text-secondary-foreground"
+              className="inline-flex items-center gap-1 rounded-md bg-secondary px-2 py-0.5 text-xs font-medium text-foreground"
             >
               {pillLabel}
               {!isBlocked && (
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); removePath(key); }}
-                  className="text-muted-foreground hover:text-foreground"
+                  className="rounded-full p-0.5 text-muted-foreground hover:text-foreground"
                   aria-label="移除"
                 >
                   <X className="h-3 w-3" />
@@ -353,7 +363,7 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="ml-auto h-4 w-4 shrink-0 self-center opacity-50" />
+          <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 self-center text-muted-foreground" />
         )}
       </div>
 

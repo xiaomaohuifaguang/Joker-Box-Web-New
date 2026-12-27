@@ -495,6 +495,7 @@ export function DemoCompanyCardControl({
         </div>
         <div className="grid gap-2 sm:grid-cols-2">
           <Input
+            data-df-control="input"
             value={typeof rawManual?.companyName === "string" ? rawManual.companyName : ""}
             onChange={(e) => updateManualField({ companyName: e.target.value })}
             placeholder="企业名称（必填）"
@@ -502,24 +503,28 @@ export function DemoCompanyCardControl({
             className="h-8 text-xs"
           />
           <Input
+            data-df-control="input"
             value={typeof rawManual?.creditCode === "string" ? rawManual.creditCode : ""}
             onChange={(e) => updateManualField({ creditCode: e.target.value })}
             placeholder="统一社会信用代码（选填）"
             className="h-8 font-mono text-xs"
           />
           <Input
+            data-df-control="input"
             value={typeof rawManual?.legalPerson === "string" ? rawManual.legalPerson : ""}
             onChange={(e) => updateManualField({ legalPerson: e.target.value })}
             placeholder="法定代表人（选填）"
             className="h-8 text-xs"
           />
           <Input
+            data-df-control="input"
             value={typeof rawManual?.registeredCapital === "string" ? rawManual.registeredCapital : ""}
             onChange={(e) => updateManualField({ registeredCapital: e.target.value })}
             placeholder="注册资本（选填）"
             className="h-8 text-xs"
           />
           <Input
+            data-df-control="input"
             value={typeof rawManual?.establishDate === "string" ? rawManual.establishDate : ""}
             onChange={(e) => updateManualField({ establishDate: e.target.value })}
             placeholder="成立日期，如 2020-01-01（选填）"
@@ -547,9 +552,10 @@ export function DemoCompanyCardControl({
             <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           )}
           <Input
+            data-df-control="input"
             value={keyword}
             disabled={verifying}
-            onFocus={() => setSearchOpen(true)}
+            onClick={() => setSearchOpen(true)}
             onChange={(e) => {
               setKeyword(e.target.value);
               setSearchOpen(true);

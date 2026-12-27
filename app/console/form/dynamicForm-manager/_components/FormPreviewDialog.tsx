@@ -194,7 +194,10 @@ export function FormPreviewDialog({
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-        <DialogContent className="flex min-h-[min(560px,75vh)] max-h-[85vh] flex-col sm:max-w-6xl">
+        <DialogContent
+          className="flex min-h-[min(560px,75vh)] max-h-[85vh] flex-col bg-surface sm:max-w-6xl"
+          onOpenAutoFocus={(e) => e.preventDefault()}
+        >
           <DialogHeader>
             <DialogTitle>{state.name || "未命名表单"}</DialogTitle>
           </DialogHeader>
