@@ -16,6 +16,12 @@ export async function getMenuTreeAll(menuType: number): Promise<MenuNode[]> {
   return data ?? [];
 }
 
+// 菜单详情：GET /menu/info?id=，query 传参。
+export async function getMenuInfo(id: number): Promise<MenuNode> {
+  const { data } = await api.get<MenuNode>("/menu/info", { id });
+  return data;
+}
+
 // 菜单已关联 api 路径关系树：GET /menu/apiPathTreeWithMenu?menuId=，query 传参。
 // 返回全量 api 树（server -> group -> apiPath），apiPath.roleBind 标识是否已绑定。
 export async function getMenuApiPathTree(

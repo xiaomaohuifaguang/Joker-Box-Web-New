@@ -1,15 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BookText } from "lucide-react";
 import { toast } from "sonner";
 import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
-import { addCodeTable, updateCodeTable } from "@/lib/api/codeTable";
+import {
+  addCodeTable,
+  getCodeTableDetail,
+  updateCodeTable,
+} from "@/lib/api/codeTable";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import type { CodeTable } from "@/types";
 
@@ -36,10 +41,14 @@ export function CodeTableFormDialog({
   editing: CodeTable | null;
   onSuccess: () => void;
 }) {
+  const isEdit = !!editing;
   const [form, setForm] = useState<FormState>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [infoLoading, setInfoLoading] = useState(false);
+  const [infoError, setInfoError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // 打开/换码表时回填（render 期内条件 setState）。
+  // 打开/换码表时重置状态（render 期内条件 setState，避免 effect 内 sync setState）。
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: string | null }>({
     open: false,
@@ -48,19 +57,41 @@ export function CodeTableFormDialog({
   if (prev.open !== open || prev.id !== editingId) {
     setPrev({ open, id: editingId });
     if (open) {
-      setForm(
-        editing
-          ? {
-              code: editing.code,
-              name: editing.name,
-              tree: editing.tree,
-              status: editing.status,
-              remark: editing.remark ?? "",
-            }
-          : EMPTY,
-      );
+      setForm(EMPTY);
+      setInfoLoading(!!editing);
+      setInfoError(false);
     }
   }
+
+  // 编辑时调用 GET /code-table/detail?id= 拉取最新详情回填。
+  useEffect(() => {
+    if (!open || editingId == null) return;
+    let cancelled = false;
+    getCodeTableDetail(editingId)
+      .then((d) => {
+        if (!cancelled) {
+          setForm({
+            code: d.code ?? "",
+            name: d.name ?? "",
+            tree: d.tree ?? "0",
+            status: d.status ?? "1",
+            remark: d.remark ?? "",
+          });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          notifyApiError(err, "加载码表详情失败");
+          setInfoError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setInfoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingId, reloadKey]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));
@@ -105,12 +136,38 @@ export function CodeTableFormDialog({
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button size="sm" onClick={submit} disabled={busy}>
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={busy || (isEdit && (infoLoading || infoError))}
+            >
               {busy ? "保存中…" : "保存"}
             </Button>
           </>
         }
       >
+        {isEdit && infoLoading ? (
+          <div className="flex flex-col gap-3">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <Skeleton key={i} className="h-9 w-full" />
+            ))}
+          </div>
+        ) : isEdit && infoError ? (
+          <div className="flex flex-col items-center gap-3 py-6">
+            <p className="text-sm text-muted-foreground">加载码表详情失败</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInfoError(false);
+                setInfoLoading(true);
+                setReloadKey((k) => k + 1);
+              }}
+            >
+              重试
+            </Button>
+          </div>
+        ) : (
         <div className="grid grid-cols-[64px_1fr] items-center gap-x-4 gap-y-3">
           <Label className="text-sm text-muted-foreground">编码</Label>
           <Input
@@ -151,6 +208,7 @@ export function CodeTableFormDialog({
             onChange={(e) => set("remark", e.target.value)}
           />
         </div>
+        )}
       </ObsidianDialogContent>
     </Dialog>
   );

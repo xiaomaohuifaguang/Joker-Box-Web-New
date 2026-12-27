@@ -49,7 +49,7 @@ export function InstanceListPanel({
       <ConsolePageHeader
         defaultTitle="表单实例管理"
         icon={ClipboardList}
-        subtitle={`共 ${total.toLocaleString()} 条已提交表单实例`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条已提交表单实例`}
       />
 
       <ConsoleTableCard

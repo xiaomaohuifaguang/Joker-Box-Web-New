@@ -118,7 +118,7 @@ export default function WebsiteManagerPage() {
       <ConsolePageHeader
         defaultTitle="网址收藏"
         icon={Globe}
-        subtitle={`共 ${total.toLocaleString()} 条收藏 · ${groups.length} 个分组`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条收藏 · ${groups.length} 个分组`}
         actions={
           <Button onClick={openAdd} size="sm" className="h-8">
             <Plus className="size-3.5" />

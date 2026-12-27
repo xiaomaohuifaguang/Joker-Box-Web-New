@@ -56,7 +56,7 @@ Architecture: static export served by nginx; the frontend only renders pages and
 
 Two sections, unified login. Static export = no server-side route protection; the backend token check is the real boundary, the client guard is UX only.
 
-- **Front** (`/`) - mostly public; wrapped by `app/(front)/layout.tsx`. 布局可切换（外观菜单 `AppearanceMenu`，所有用户可见）：**top**（默认，Header + content + Footer，文档流滚动）/ **side**（仿后台 app-shell：`SidebarProvider` + `FrontSidebar` + inset 内部容器滚动）；`lib/front-layout.ts` localStorage 持久化 + `useMounted` 门控首帧，跨文件约定（`--front-chrome-h`、不要监听 window scroll）见 `app/(front)/README.md`。 Nav is backend-driven (see Menus). **导航页**（配在前台菜单树里的）一律 `<RequirePermission>`（如 `/website` `/file-server` `/ganDaShi` `/tools/{jsonFormat,cron,signInCard}` `/code-maker` `/process`；白名单页也用它，未登录时后端返回白名单菜单即放行）；**非导航页**（不在菜单树、只需登录）用 `<RequireAuth>`（`/settings/*` layout 级、`/dynamicForm`）；首页 `/` 不加守卫。
+- **Front** (`/`) - mostly public; wrapped by `app/(front)/layout.tsx`. 布局可切换（外观菜单 `AppearanceMenu`，所有用户可见）：**top**（默认，Header + content + Footer，文档流滚动）/ **side**（仿后台 app-shell：`SidebarProvider` + `FrontSidebar` + inset 内部容器滚动）；`lib/front-layout.ts` localStorage 持久化 + `useMounted` 门控首帧，跨文件约定（`--front-chrome-h`、不要监听 window scroll）见 `app/(front)/README.md`。 Nav is backend-driven (see Menus). **导航页**（配在前台菜单树里的）一律 `<RequirePermission>`（如 `/website` `/file-server` `/ganDaShi` `/tools/{jsonFormat,cron,signInCard}` `/process`；白名单页也用它，未登录时后端返回白名单菜单即放行）；**非导航页**（不在菜单树、只需登录）用 `<RequireAuth>`（`/settings/*` layout 级、`/dynamicForm`）；首页 `/` 不加守卫。
 - **Console** (`/console/*`) - `<RequireAdmin>`: not logged in -> 404 (`NotFoundPage`); logged in but `admin !== true` -> 404; admin 但路由不在后台菜单树（`/console` 仪表盘除外，菜单树为后端按 token 过滤的真实权限来源）-> 404（URL 直进无权限路由也挡）; else shadcn `Sidebar` app-shell (`SidebarProvider` + `Sidebar` + `SidebarInset`). 顶栏 = `SidebarTrigger` + `ConsoleBreadcrumb`（从菜单树+路由算路径链，纯文本不可点）+ 全局搜索 `CommandMenu` + 外观菜单 `AppearanceMenu`. Sidebar menu backend-driven（前后台共用 `components/app-shell/AppSidebar`）; 折叠态父项点开向右浮层（DropdownMenu, `side="right"`）; footer 用户菜单（向上展开，`components/user-menu/`）= 用户信息 + 返回前台 + 个人设置 + 退出登录.
 - **Login** (`/login`) - posts `/auth/getToken`, stores token (`data` is the token string), redirects `?from=` (default `/`). 已登录被跳走. 记住密码 checkbox -> base64 localStorage. Inputs uncontrolled; autofill disabled.
 - **Register** (`/register`) - `react-hook-form` + `zod` + shadcn `Form`. No auth redirect. Posts `/auth/register`; email code via `/auth/mailCode?mail=` (60s cooldown). zod: required + email format + password match (`refine` on `confirmPassword`); success -> `/login`.
@@ -75,7 +75,7 @@ Two sections, unified login. Static export = no server-side route protection; th
 
 - **前台**：收藏网站 `/website`、码头（云盘）`/file-server`、干大事论坛 `/ganDaShi`、JSON 格式化 `/tools/jsonFormat`、cron `/tools/cron` → `app/(front)/README.md`（ganDaShi 富文本另有同级 README）；流程前台（申请中心+审批中心）`/process` → `app/(front)/process/README.md`
 - **后台**：机构/用户/角色（`authority/`）、API、菜单、网址收藏、邮件、码表（`system/code-table`）、动态表单设计器（`form/dynamicForm-manager`）、流程设计器（`process-manager/designer`）、数据展板（`displayBoard`，统计展示页）→ `app/console/README.md`（动态表单另有同级 README）
-- **占位**（`ComingSoon`）：`code-maker`、`signInCard`、`ai/model-manager`、`system/system-prompt`
+- **占位**（`ComingSoon`）：`signInCard`、`ai/model-manager`、`system/system-prompt`
 
 ## ⚠️ Next.js 16 is NOT the Next.js in your training data
 

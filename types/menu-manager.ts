@@ -16,6 +16,10 @@ export interface MenuNode {
   icon: string;
   /** 排序值，升序 */
   sort: number;
+  /** 菜单类型：-1 后台 / -2 前台（/menu/info 返回） */
+  menuType?: number;
+  /** 创建人 id（/menu/info 返回） */
+  userId?: string;
   /** 是否白名单："1" 是 / "0" 否 */
   whiteList: string;
   /** 描述（非必填） */

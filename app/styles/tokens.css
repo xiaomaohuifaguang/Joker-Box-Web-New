@@ -30,6 +30,12 @@
   --jokerbox-plume-end: var(--brand);
   --jokerbox-star-side: color-mix(in oklab, var(--brand) 82%, white);
   --jokerbox-star-top: var(--brand-2);
+
+  /* ===== 全局滚动条（方案 B · 主题点睛）多主题动态派生 =====
+     常态品牌微染低对比，悬停品牌提亮，按压纯品牌色；自动适配全部 11 套内置与未来自定义主题，单主题/局部深色卡可按需覆写。 */
+  --scrollbar-thumb: color-mix(in oklab, color-mix(in oklab, var(--brand) 36%, var(--foreground)) 28%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklab, var(--brand) 76%, var(--foreground));
+  --scrollbar-thumb-active: var(--brand);
 }
 
 @theme inline {

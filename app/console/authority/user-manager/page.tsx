@@ -35,7 +35,7 @@ export default function UserManagerPage() {
       <ConsolePageHeader
         defaultTitle="用户管理"
         icon={Users}
-        subtitle="按组织机构检索成员、绑定角色与重置密码"
+        defaultSubtitle="按组织机构检索成员、绑定角色与重置密码"
       />
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[272px_1fr]">
         <div className="min-h-0 overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">

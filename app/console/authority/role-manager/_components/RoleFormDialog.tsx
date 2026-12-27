@@ -4,7 +4,13 @@ import { useEffect, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
-import { addRole, getRoleApiPathTree, getRoleMenuChoose, saveRole } from "@/lib/api/roleManage";
+import {
+  addRole,
+  getRoleApiPathTree,
+  getRoleInfo,
+  getRoleMenuChoose,
+  saveRole,
+} from "@/lib/api/roleManage";
 import { getMenuTreeAll } from "@/lib/api/menuManage";
 import { notifyApiError } from "@/lib/api";
 import { buildApiPathSaveTree } from "@/lib/apiPathTree";
@@ -51,8 +57,10 @@ export function RoleFormDialog({
   const [withRole, setWithRole] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
-  // 编辑态：权限数据
+  // 编辑态：详情与权限数据
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [apiTree, setApiTree] = useState<MenuApiPathServer[] | null>(null);
   const [apiSelected, setApiSelected] = useState<Set<string>>(new Set());
   const [apiInitialSelected, setApiInitialSelected] = useState<Set<string>>(
@@ -64,7 +72,8 @@ export function RoleFormDialog({
   const [consoleSelected, setConsoleSelected] = useState<Set<number>>(new Set());
   const [tab, setTab] = useState<Tab>("api");
 
-  // 打开/换角色时回填字段 + 重置权限（render 期内条件 setState，避免 effect 内 sync setState）。
+  // 打开/换角色时重置状态（render 期内条件 setState，避免 effect 内 sync setState）。
+  // 编辑模式下先清旧值置 loading，effect 并行拉取 /role/info 与全部权限树。
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
     open: false,
@@ -75,37 +84,36 @@ export function RoleFormDialog({
     if (open) {
       setTab("api");
       setWithRole(undefined);
-      if (editing) {
-        setName(editing.name);
-        setAdmin(editing.admin);
-        setLoading(true);
-        setApiTree(null);
-        setApiSelected(new Set());
-        setApiInitialSelected(new Set());
-        setFrontTree([]);
-        setFrontSelected(new Set());
-        setConsoleTree([]);
-        setConsoleSelected(new Set());
-      } else {
-        setName("");
-        setAdmin("0");
-      }
+      setName("");
+      setAdmin("0");
+      setLoadError(false);
+      setLoading(!!editing);
+      setApiTree(null);
+      setApiSelected(new Set());
+      setApiInitialSelected(new Set());
+      setFrontTree([]);
+      setFrontSelected(new Set());
+      setConsoleTree([]);
+      setConsoleSelected(new Set());
     }
   }
 
-  // 编辑时并行加载：apiPath 关系树 + 前后台菜单树 + 前后台已选菜单。effect 内只在异步回调 setState。
+  // 编辑时并行加载：角色详情 + apiPath 关系树 + 前后台菜单树 + 前后台已选菜单。effect 内只在异步回调 setState。
   useEffect(() => {
-    if (!open || !editing) return;
+    if (!open || editingId == null) return;
     let cancelled = false;
     Promise.all([
-      getRoleApiPathTree(editing.id),
+      getRoleInfo(editingId),
+      getRoleApiPathTree(editingId),
       getMenuTreeAll(MENU_TYPE.FRONT),
       getMenuTreeAll(MENU_TYPE.CONSOLE),
-      getRoleMenuChoose(editing.id, MENU_TYPE.FRONT),
-      getRoleMenuChoose(editing.id, MENU_TYPE.CONSOLE),
+      getRoleMenuChoose(editingId, MENU_TYPE.FRONT),
+      getRoleMenuChoose(editingId, MENU_TYPE.CONSOLE),
     ])
-      .then(([apiT, frontT, consoleT, frontChoose, consoleChoose]) => {
+      .then(([info, apiT, frontT, consoleT, frontChoose, consoleChoose]) => {
         if (cancelled) return;
+        setName(info.name ?? "");
+        setAdmin(info.admin ?? "0");
         setApiTree(apiT);
         const sel = new Set<string>();
         for (const svc of apiT)
@@ -119,8 +127,11 @@ export function RoleFormDialog({
         setFrontSelected(new Set(frontChoose));
         setConsoleSelected(new Set(consoleChoose));
       })
-      .catch(() => {
-        if (!cancelled) toast.error("加载角色权限失败");
+      .catch((err) => {
+        if (!cancelled) {
+          notifyApiError(err, "加载角色详情失败");
+          setLoadError(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -128,7 +139,7 @@ export function RoleFormDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, editing]);
+  }, [open, editingId, reloadKey]);
 
   async function submit() {
     const n = name.trim();
@@ -172,15 +183,41 @@ export function RoleFormDialog({
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button size="sm" onClick={submit} disabled={busy}>
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={busy || (isEdit && (loading || loadError))}
+            >
               {busy ? "保存中…" : "保存"}
             </Button>
           </>
         }
       >
+        {isEdit && loadError ? (
+          <div className="flex h-[58vh] min-h-[380px] max-h-[620px] flex-col items-center justify-center gap-3">
+            <p className="text-sm text-muted-foreground">加载角色详情失败</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(false);
+                setLoading(true);
+                setReloadKey((k) => k + 1);
+              }}
+            >
+              重试
+            </Button>
+          </div>
+        ) : (
         <div className="flex flex-col gap-4">
           {/* 字段 */}
           {isEdit ? (
+            loading ? (
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                <Skeleton className="h-9 flex-1 max-w-xs" />
+                <Skeleton className="h-6 w-48" />
+              </div>
+            ) : (
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
               <div className="flex flex-1 items-center gap-3">
                 <Label className="w-16 shrink-0 text-sm text-muted-foreground">
@@ -204,6 +241,7 @@ export function RoleFormDialog({
                 </span>
               </div>
             </div>
+            )
           ) : (
             <div className="grid grid-cols-[72px_1fr] items-center gap-x-4 gap-y-3">
               <Label className="text-sm text-muted-foreground">角色名称</Label>
@@ -324,6 +362,7 @@ export function RoleFormDialog({
             </div>
           )}
         </div>
+        )}
       </ObsidianDialogContent>
     </Dialog>
   );

@@ -24,7 +24,7 @@ export default function OrgManagerPage() {
       <ConsolePageHeader
         defaultTitle="机构管理"
         icon={Building2}
-        subtitle="维护组织架构层级与子机构归属"
+        defaultSubtitle="维护组织架构层级与子机构归属"
       />
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-[272px_1fr]">
         <div className="min-h-0 overflow-hidden rounded-2xl border border-border/75 bg-surface shadow-xs">

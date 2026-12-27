@@ -200,20 +200,12 @@ export function MenuTreeTable({
   // 本地树（乐观更新）：随 prop 同步。
   const [localTree, setLocalTree] = useState<MenuNode[]>(tree ?? []);
   const [prevTree, setPrevTree] = useState(tree);
-  // 展开集合：新出现的 id 默认展开，已存在的保留用户折叠状态。
-  const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [knownIds, setKnownIds] = useState<Set<number>>(new Set());
+  // 展开集合：进入默认全部收起，用户手动展开后在 refresh 间保持状态。
+  const [expanded, setExpanded] = useState<Set<number>>(() => new Set());
 
   if (prevTree !== tree) {
     setPrevTree(tree);
     setLocalTree(tree ?? []);
-    const ids = collectAllIds(tree ?? []);
-    setKnownIds((prev) => new Set([...prev, ...ids]));
-    setExpanded((prev) => {
-      const next = new Set(prev);
-      for (const id of ids) if (!knownIds.has(id)) next.add(id);
-      return next;
-    });
   }
 
   const [activeId, setActiveId] = useState<number | null>(null);

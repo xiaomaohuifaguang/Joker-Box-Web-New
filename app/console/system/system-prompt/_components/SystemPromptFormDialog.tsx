@@ -1,11 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { format } from "date-fns";
 import { CalendarIcon, Megaphone } from "lucide-react";
 import { toast } from "sonner";
 import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
-import { addSysPrompt, updateSysPrompt } from "@/lib/api/systemPrompt";
+import {
+  addSysPrompt,
+  getSysPromptInfo,
+  updateSysPrompt,
+} from "@/lib/api/systemPrompt";
 import { notifyApiError } from "@/lib/api";
 import type { SystemPrompt } from "@/types";
 import { cn } from "@/lib/utils";
@@ -19,6 +23,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 
 const EMPTY = { prompt: "", deadTime: "" };
@@ -36,11 +41,15 @@ export function SystemPromptFormDialog({
   editing: SystemPrompt | null;
   onSuccess: () => void;
 }) {
+  const isEdit = !!editing;
   const [form, setForm] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [infoLoading, setInfoLoading] = useState(false);
+  const [infoError, setInfoError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
-  // 每次打开/切换编辑行时重置表单（render 期内条件 setState，避免 effect 内同步 setState）。
+  // 每次打开/切换编辑行时重置状态（render 期内条件 setState，避免 effect 内同步 setState）。
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
     open: false,
@@ -50,17 +59,39 @@ export function SystemPromptFormDialog({
     setPrev({ open, id: editingId });
     if (open) {
       setPickerOpen(false);
-      setForm(
-        editing
-          ? {
-              prompt: editing.prompt ?? "",
-              // "yyyy-MM-dd HH:mm:ss" 截到分钟匹配日期+时间选择器。
-              deadTime: (editing.deadTime ?? "").slice(0, 16),
-            }
-          : EMPTY,
-      );
+      setForm(EMPTY);
+      setInfoLoading(!!editing);
+      setInfoError(false);
     }
   }
+
+  // 编辑时调用 GET /systemPrompt/info?id= 拉取最新详情回填。
+  useEffect(() => {
+    if (!open || editingId == null) return;
+    let cancelled = false;
+    getSysPromptInfo(editingId)
+      .then((d) => {
+        if (!cancelled) {
+          setForm({
+            prompt: d.prompt ?? "",
+            // "yyyy-MM-dd HH:mm:ss" 截到分钟匹配日期+时间选择器。
+            deadTime: (d.deadTime ?? "").slice(0, 16),
+          });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          notifyApiError(err, "加载系统提示详情失败");
+          setInfoError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setInfoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingId, reloadKey]);
 
   const deadDate = form.deadTime
     ? new Date(form.deadTime.replace(" ", "T"))
@@ -115,12 +146,37 @@ export function SystemPromptFormDialog({
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button size="sm" onClick={submit} disabled={busy}>
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={busy || (isEdit && (infoLoading || infoError))}
+            >
               {busy ? "保存中…" : "保存"}
             </Button>
           </>
         }
       >
+        {isEdit && infoLoading ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-40 w-full" />
+            <Skeleton className="h-9 w-56" />
+          </div>
+        ) : isEdit && infoError ? (
+          <div className="flex flex-col items-center gap-3 py-6">
+            <p className="text-sm text-muted-foreground">加载系统提示详情失败</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInfoError(false);
+                setInfoLoading(true);
+                setReloadKey((k) => k + 1);
+              }}
+            >
+              重试
+            </Button>
+          </div>
+        ) : (
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
             <Label className="text-sm text-muted-foreground">提示消息 *</Label>
@@ -191,6 +247,7 @@ export function SystemPromptFormDialog({
             </Popover>
           </div>
         </div>
+        )}
       </ObsidianDialogContent>
     </Dialog>
   );

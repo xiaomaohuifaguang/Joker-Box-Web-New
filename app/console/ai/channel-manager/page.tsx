@@ -88,7 +88,7 @@ export default function AiChannelPage() {
             <ConsolePageHeader
                 defaultTitle="渠道管理"
                 icon={Cable}
-                subtitle={`共 ${total.toLocaleString()} 个渠道 · 管理 API 凭证与模型清单`}
+                defaultSubtitle={`共 ${total.toLocaleString()} 个渠道 · 管理 API 凭证与模型清单`}
                 actions={
                     <Button onClick={openAdd} size="sm" className="h-8">
                         <Plus className="size-3.5" />

@@ -180,8 +180,9 @@ export default function CodeFactoryPage() {
               ]
                 .filter(Boolean)
                 .join(" · ")
-            : "选择数据表一键生成前后端 CRUD 代码并预览下载"
+            : undefined
         }
+        defaultSubtitle="选择数据表一键生成前后端 CRUD 代码并预览下载"
         actions={
           <>
             <Button

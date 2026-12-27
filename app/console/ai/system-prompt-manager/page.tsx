@@ -91,7 +91,7 @@ export default function SystemPromptManagerPage() {
       <ConsolePageHeader
         defaultTitle="系统提示词"
         icon={MessageSquareText}
-        subtitle={`共 ${total.toLocaleString()} 条 AI 系统提示词模板`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条 AI 系统提示词模板`}
         actions={
           <Button onClick={openAdd} size="sm" className="h-8">
             <Plus className="size-3.5" />

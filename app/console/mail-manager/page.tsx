@@ -46,7 +46,7 @@ export default function MailManagerPage() {
       <ConsolePageHeader
         defaultTitle="邮件记录"
         icon={Mail}
-        subtitle={`共 ${total.toLocaleString()} 条发送记录（只读日志）`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条发送记录（只读日志）`}
       />
 
       <ConsoleTableCard
