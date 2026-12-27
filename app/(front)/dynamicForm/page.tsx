@@ -45,6 +45,7 @@ function DynamicFormFill() {
     loadError,
     values,
     errors,
+    setErrors,
     submittedAt,
     setValue,
     submit,
@@ -221,6 +222,7 @@ function DynamicFormFill() {
             values={values}
             errors={errors}
             onChange={setValue}
+            onErrorsChange={setErrors}
           />
         </div>
 

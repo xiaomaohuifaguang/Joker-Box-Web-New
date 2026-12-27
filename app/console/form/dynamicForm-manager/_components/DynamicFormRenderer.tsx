@@ -10,6 +10,7 @@ import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
 import type {
   DynamicFormField,
   DynamicFormFieldGroup,
+  DynamicFormFieldType,
   DynamicFormLinkageRule,
 } from "@/types";
 import { FIELD_REGISTRY } from "./fields/registry";
@@ -27,6 +28,9 @@ import {
 import { validateFieldState } from "./validate";
 import { useRemoteOptions, type RemoteStatus } from "./useRemoteOptions";
 
+// 仅对纯输入类字段启用「非空失焦即检」，避开 Radix Select/Popover 等 Portal 弹层与复合控件的失焦误报。
+const BLUR_VALIDATE_TYPES = new Set<DynamicFormFieldType>(["INPUT", "TEXTAREA", "NUMBER"]);
+
 interface DynamicFormRendererProps {
   fields: DynamicFormField[];
   groups: DynamicFormFieldGroup[];
@@ -34,6 +38,8 @@ interface DynamicFormRendererProps {
   values: Record<string, unknown>;
   errors: Record<string, string>;
   onChange: (fieldId: string, v: unknown) => void;
+  /** 渐进式校验错误状态更新回调（报错后实时重算 + 纯输入类非空失焦即检 + 隐藏/禁用自动清错） */
+  onErrorsChange?: (updater: (prev: Record<string, string>) => Record<string, string>) => void;
   disabled?: boolean; // 整表只读（实例详情预览）：强制禁用所有控件。默认 false
   scene?: CustomFieldScene; // 渲染场景（默认 disabled ? "detail" : "fill"）
 }
@@ -54,7 +60,7 @@ export const DynamicFormRenderer = forwardRef<
   DynamicFormRendererHandle,
   DynamicFormRendererProps
 >(function DynamicFormRenderer(
-  { fields, groups, linkageRules, values, errors, onChange, disabled, scene },
+  { fields, groups, linkageRules, values, errors, onChange, onErrorsChange, disabled, scene },
   ref,
 ) {
   const effectiveScene: CustomFieldScene = scene ?? (disabled ? "detail" : "fill");
@@ -91,25 +97,114 @@ export const DynamicFormRenderer = forwardRef<
   const vals = currentValues();
   // 远程选项（optionSource.type==="API"）：依赖值变化自动重拉；已去手动兜底。
   const { optionsOf, statusOf } = useRemoteOptions(allFields, vals);
+
+  // 计算指定值快照下每个字段的有效状态（渲染、单字段重算、VALUE 联动共用单一真相源）。
+  function computeEffMap(currentVals: Record<string, unknown>): Map<string, EffectiveFieldState> {
+    return new Map<string, EffectiveFieldState>(
+      allFields.map((f) => {
+        const isApi = f.optionSource?.type === "API";
+        const status = isApi ? statusOf(f.fieldId) : undefined;
+        const fieldWithRemote: DynamicFormField = isApi
+          ? { ...f, options: optionsOf(f) ?? [] }
+          : f;
+        const st = computeFieldState(fieldWithRemote, linkageRules, currentVals, evalCtx);
+        // 数据源异常的 API 字段当禁用：required 置 0、options 空、disabled。
+        const st2: EffectiveFieldState =
+          status === "error"
+            ? { ...st, required: "0", options: [], disabled: true }
+            : st;
+        return [f.fieldId, st2];
+      }),
+    );
+  }
+
   // 每字段有效状态（每次渲染重算，值变即变）。
-  const effState = new Map<string, EffectiveFieldState>(
-    allFields.map((f) => {
-      const isApi = f.optionSource?.type === "API";
-      const status = isApi ? statusOf(f.fieldId) : undefined;
-      const fieldWithRemote: DynamicFormField = isApi
-        ? { ...f, options: optionsOf(f) ?? [] }
-        : f;
-      const st = computeFieldState(fieldWithRemote, linkageRules, vals, evalCtx);
-      // 数据源异常的 API 字段当禁用：required 置 0、options 空、disabled。
-      const st2: EffectiveFieldState =
-        status === "error"
-          ? { ...st, required: "0", options: [], disabled: true }
-          : st;
-      return [f.fieldId, st2];
-    }),
-  );
+  const effState = computeEffMap(vals);
+
+  // 渐进式校验：改值时仅重算「已报错字段」与「联动受影响的已报错字段」，不误伤无关后端 fieldErrors。
+  function handleFieldChange(fieldId: string, nextVal: unknown) {
+    onChange(fieldId, nextVal);
+    if (disabled || !onErrorsChange) return;
+    const nextVals = { ...vals, [fieldId]: nextVal };
+    const nextEffMap = computeEffMap(nextVals);
+    onErrorsChange((prev) => {
+      const errIds = Object.keys(prev);
+      if (errIds.length === 0) return prev;
+      let next: Record<string, string> | null = null;
+      const ensureCopy = () => {
+        if (next === null) next = { ...prev };
+        return next;
+      };
+      for (const errId of errIds) {
+        const f = fieldMap.get(errId);
+        const nextSt = nextEffMap.get(errId);
+        if (!f || !nextSt || !nextSt.visible || nextSt.disabled) {
+          delete ensureCopy()[errId];
+          continue;
+        }
+        if (errId === fieldId) {
+          const msg = validateFieldState(f, nextSt, nextVal);
+          if (!msg) {
+            delete ensureCopy()[errId];
+          } else if (msg !== prev[errId]) {
+            ensureCopy()[errId] = msg;
+          }
+          continue;
+        }
+        const prevSt = effState.get(errId);
+        if (
+          prevSt &&
+          (prevSt.required !== nextSt.required || prevSt.pattern !== nextSt.pattern)
+        ) {
+          const msg = validateFieldState(f, nextSt, nextVals[errId]);
+          if (!msg) {
+            delete ensureCopy()[errId];
+          } else if (msg !== prev[errId]) {
+            ensureCopy()[errId] = msg;
+          }
+        }
+      }
+      return next ?? prev;
+    });
+  }
+
+  // 纯输入类非空失焦即检：空值失焦绝不催必填（不干扰浏览与流程存草稿），且合法时不误清后端唯一性报错。
+  function handleFieldBlur(fieldId: string) {
+    if (disabled || !onErrorsChange) return;
+    const f = fieldMap.get(fieldId);
+    const st = effState.get(fieldId);
+    if (!f || !st || !st.visible || st.disabled || !BLUR_VALIDATE_TYPES.has(f.type)) return;
+    const v = valueOf(f);
+    if (v == null || v === "") return;
+    const msg = validateFieldState(f, st, v);
+    if (!msg) return;
+    onErrorsChange((prev) => (prev[fieldId] === msg ? prev : { ...prev, [fieldId]: msg }));
+  }
 
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // 兜底清理：远程数据源异步异常或外部联动变化导致已报错字段变为隐藏/禁用时移除其旧错误。
+  const staleErrorKey = Object.keys(errors)
+    .filter((fid) => {
+      const st = effState.get(fid);
+      return !st || !st.visible || st.disabled;
+    })
+    .sort()
+    .join(",");
+  useEffect(() => {
+    if (disabled || !staleErrorKey || !onErrorsChange) return;
+    const staleIds = staleErrorKey.split(",");
+    onErrorsChange((prev) => {
+      let next: Record<string, string> | null = null;
+      for (const fid of staleIds) {
+        if (fid in prev) {
+          if (next === null) next = { ...prev };
+          delete next[fid];
+        }
+      }
+      return next ?? prev;
+    });
+  }, [disabled, staleErrorKey, onErrorsChange]);
 
   // VALUE 规则边沿触发：条件由不满足→满足时赋一次。ref 记上次结果。
   const valueRulePrev = useRef<Map<string, boolean>>(new Map());
@@ -123,7 +218,7 @@ export const DynamicFormRenderer = forwardRef<
       .map((rule, idx) => ({ rule, idx }))
       .filter(({ rule }) => findValueRule(rule))
       .sort((a, b) => (a.rule.sortOrder ?? 0) - (b.rule.sortOrder ?? 0));
-    let assigned = false;
+    const assignedIds: string[] = [];
     for (const { rule, idx } of orderedValueRules) {
       if (effState.get(rule.targetFieldId)?.disabled) continue;
       const key = rule.id ?? `__idx_${idx}:${rule.targetFieldId}`;
@@ -131,11 +226,37 @@ export const DynamicFormRenderer = forwardRef<
       const prev = valueRulePrev.current.get(key) ?? false;
       if (hit && !prev && valueChainCount.current < 10) {
         onChange(rule.targetFieldId, rule.actionValue);
-        assigned = true;
+        v[rule.targetFieldId] = rule.actionValue;
+        assignedIds.push(rule.targetFieldId);
       }
       valueRulePrev.current.set(key, hit);
     }
-    if (assigned) {
+    if (assignedIds.length > 0 && onErrorsChange) {
+      const nextEffMap = computeEffMap(v);
+      onErrorsChange((prev) => {
+        let next: Record<string, string> | null = null;
+        for (const fid of assignedIds) {
+          if (!(fid in prev)) continue;
+          const f = fieldMap.get(fid);
+          const nextSt = nextEffMap.get(fid);
+          if (!f || !nextSt || !nextSt.visible || nextSt.disabled) {
+            if (next === null) next = { ...prev };
+            delete next[fid];
+            continue;
+          }
+          const msg = validateFieldState(f, nextSt, v[fid]);
+          if (!msg) {
+            if (next === null) next = { ...prev };
+            delete next[fid];
+          } else if (msg !== prev[fid]) {
+            if (next === null) next = { ...prev };
+            next[fid] = msg;
+          }
+        }
+        return next ?? prev;
+      });
+    }
+    if (assignedIds.length > 0) {
       valueChainCount.current += 1;
       if (valueChainCount.current >= 10 && !valueChainWarned.current) {
         valueChainWarned.current = true;
@@ -231,7 +352,8 @@ export const DynamicFormRenderer = forwardRef<
           valueOf={valueOf}
           formData={vals}
           errors={errors}
-          onChange={onChange}
+          onChange={handleFieldChange}
+          onBlur={handleFieldBlur}
           effState={effState}
           statusOf={statusOf}
           forceDisabled={disabled}
@@ -247,7 +369,8 @@ export const DynamicFormRenderer = forwardRef<
           valueOf={valueOf}
           formData={vals}
           errors={errors}
-          onChange={onChange}
+          onChange={handleFieldChange}
+          onBlur={handleFieldBlur}
           effState={effState}
           statusOf={statusOf}
           forceDisabled={disabled}
@@ -266,6 +389,7 @@ function RendererGroup({
   formData,
   errors,
   onChange,
+  onBlur,
   effState,
   statusOf,
   forceDisabled,
@@ -278,6 +402,7 @@ function RendererGroup({
   formData: Record<string, unknown>;
   errors: Record<string, string>;
   onChange: (fieldId: string, v: unknown) => void;
+  onBlur: (fieldId: string) => void;
   effState: Map<string, EffectiveFieldState>;
   statusOf: (fieldId: string) => RemoteStatus;
   forceDisabled?: boolean;
@@ -318,6 +443,7 @@ function RendererGroup({
             formData={formData}
             error={errors[f.fieldId]}
             onChange={(v) => onChange(f.fieldId, v)}
+            onBlur={() => onBlur(f.fieldId)}
             formDisabled={forceDisabled}
             fieldDisabled={st.disabled}
             sourceError={status === "error"}
@@ -366,6 +492,7 @@ function RendererField({
   formData,
   error,
   onChange,
+  onBlur,
   formDisabled,
   fieldDisabled,
   sourceError,
@@ -376,6 +503,7 @@ function RendererField({
   formData: Record<string, unknown>;
   error?: string;
   onChange: (v: unknown) => void;
+  onBlur: () => void;
   formDisabled?: boolean;
   fieldDisabled?: boolean;
   sourceError?: boolean;
@@ -385,6 +513,7 @@ function RendererField({
   const span = field.span ?? 24;
   const Control = meta?.Control;
   const effectiveDisabled = Boolean(formDisabled || fieldDisabled);
+  const enableBlurValidate = !effectiveDisabled && BLUR_VALIDATE_TYPES.has(field.type);
   // 锁图标规则：整表只读态不显示锁图标；仅可编辑态中存在单个只读字段时才显示轻量锁标。
   const showFieldLock = !formDisabled && Boolean(fieldDisabled) && !sourceError;
 
@@ -423,7 +552,7 @@ function RendererField({
           </span>
         )}
       </Label>
-      <div className="min-w-0">
+      <div className="min-w-0" onBlur={enableBlurValidate ? onBlur : undefined}>
         {Control ? (
           <Control
             field={field}

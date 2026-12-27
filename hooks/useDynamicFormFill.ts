@@ -79,12 +79,6 @@ export function useDynamicFormFill(formId: string | null, version: string | null
 
   const setValue = useCallback((fieldId: string, v: unknown) => {
     setValues((prev) => ({ ...prev, [fieldId]: v }));
-    setErrors((prev) => {
-      if (!(fieldId in prev)) return prev;
-      const next = { ...prev };
-      delete next[fieldId];
-      return next;
-    });
   }, []);
 
   // validate/collect/scrollToFirstError 由页面从渲染器 handle 传入；
@@ -145,6 +139,7 @@ export function useDynamicFormFill(formId: string | null, version: string | null
     loadError,
     values,
     errors,
+    setErrors,
     submittedAt,
     setValue,
     submit,

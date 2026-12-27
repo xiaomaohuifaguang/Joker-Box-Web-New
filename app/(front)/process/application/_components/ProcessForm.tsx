@@ -124,6 +124,7 @@ export function ProcessFormFields({
   values,
   errors,
   onChange,
+  onErrorsChange,
   rendererRef,
 }: {
   form: TaskFormVO;
@@ -132,6 +133,7 @@ export function ProcessFormFields({
   values: Record<string, unknown>;
   errors: Record<string, string>;
   onChange: (fieldId: string, v: unknown) => void;
+  onErrorsChange?: (updater: (prev: Record<string, string>) => Record<string, string>) => void;
   rendererRef?: Ref<DynamicFormRendererHandle>;
 }) {
   const g = form.globalForm;
@@ -154,6 +156,7 @@ export function ProcessFormFields({
       values={values}
       errors={readOnly ? {} : errors}
       onChange={readOnly ? () => {} : onChange}
+      onErrorsChange={readOnly ? undefined : onErrorsChange}
       disabled={readOnly}
     />
   );
