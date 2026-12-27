@@ -68,7 +68,7 @@ export default function MenuManagerPage() {
         }),
       ),
     );
-    refresh();
+    await refresh(true);
   }
 
   async function confirmDelete() {
@@ -116,6 +116,8 @@ export default function MenuManagerPage() {
       />
 
       <MenuTreeTable
+        key={menuType}
+        rootParentId={menuType}
         tree={tree}
         loading={loading}
         onEdit={openEdit}
