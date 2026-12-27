@@ -381,13 +381,8 @@ export function HandleView({
                 errors={errors}
                 onChange={(id, v) => {
                   setValues((s) => ({ ...s, [id]: v }));
-                  setErrors((e) => {
-                    if (!(id in e)) return e;
-                    const next = { ...e };
-                    delete next[id];
-                    return next;
-                  });
                 }}
+                onErrorsChange={setErrors}
                 rendererRef={rendererRef}
               />
             )}

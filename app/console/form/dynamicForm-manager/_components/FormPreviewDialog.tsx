@@ -149,12 +149,6 @@ export function FormPreviewDialog({
 
   function setValue(fieldId: string, v: unknown) {
     setValues((prev) => ({ ...prev, [fieldId]: v }));
-    setErrors((prev) => {
-      if (!(fieldId in prev)) return prev;
-      const next = { ...prev };
-      delete next[fieldId];
-      return next;
-    });
   }
 
   function submit() {
@@ -214,6 +208,7 @@ export function FormPreviewDialog({
                 values={values}
                 errors={errors}
                 onChange={setValue}
+                onErrorsChange={setErrors}
                 scene="preview"
               />
             )}
