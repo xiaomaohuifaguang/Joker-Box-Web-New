@@ -38,7 +38,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
     <div ref={rootRef} className="relative">
       {/* 触发框：已选 tag 平铺，可单个移除。 */}
       <div
-        data-df-control="input"
+        data-df-control="picker"
         role="button"
         tabIndex={isBlocked ? -1 : 0}
         aria-disabled={isBlocked || undefined}
@@ -98,7 +98,7 @@ export function MultiSelectControl({ field, value, onChange, disabled }: FieldCo
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 self-center opacity-50" />
+          <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 self-center text-muted-foreground" />
         )}
       </div>
 

@@ -237,7 +237,7 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
   if (field.props?.__sourceError === true) {
     return (
       <Button
-        data-df-control="input"
+        data-df-control="picker"
         variant="outline"
         disabled
         className="w-full justify-start font-normal text-muted-foreground"
@@ -253,10 +253,16 @@ function SelectControl({ value, onChange, disabled, field }: FieldControlProps) 
   return (
     <Clearable show={clearable} onClear={() => onChange(undefined)}>
       <Select value={str} onValueChange={onChange} disabled={disabled || loading}>
-        {/* 隐藏 Radix 自带 chevron；末尾位互斥——有值由 Clearable 显 ×，无值自绘 chevron。 */}
-        <SelectTrigger data-df-control="input" className="w-full [&>svg]:hidden">
+        {/* 末尾位互斥：可清空时由 Clearable 显 × 并隐藏 Radix 内置 chevron；否则直接展示内置 chevron。 */}
+        <SelectTrigger
+          data-df-control="picker"
+          className={cn(
+            "w-full [&>svg]:text-muted-foreground [&>svg]:opacity-85",
+            (clearable || disabled) && "[&>svg]:hidden",
+            clearable && "pr-7",
+          )}
+        >
           <SelectValue placeholder={disabled ? "—" : loading ? "加载中…" : (field.placeholder ?? "请选择")} />
-          {!clearable && <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 opacity-50" />}
         </SelectTrigger>
         {/* position=popper：锚定触发器正下方。默认 item-aligned 在仅禁用占位项（空选项）时对齐计算会跑飞到页面左上角。 */}
         <SelectContent position="popper">
@@ -411,16 +417,20 @@ function DateControl({ value, onChange, disabled, field }: FieldControlProps) {
       <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
-          data-df-control="input"
+          data-df-control="picker"
           variant="outline"
           disabled={disabled}
           className={cn(
             "w-full justify-start font-normal",
+            !disabled && str !== "" && "pr-7",
             str ? "font-mono tabular-nums" : "text-muted-foreground",
           )}
         >
           <CalendarIcon className="mr-2 size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{str || (disabled ? "—" : field.placeholder || "选择日期")}</span>
+          {!disabled && str === "" && (
+            <ChevronDown className="df-chevron ml-auto size-4 shrink-0 text-muted-foreground" />
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">

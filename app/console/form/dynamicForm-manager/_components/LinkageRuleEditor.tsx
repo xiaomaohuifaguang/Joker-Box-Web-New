@@ -334,6 +334,7 @@ export function LinkageRuleEditor({
   fields,
   fieldGroups,
   initial,
+  defaultTriggerFieldId = null,
   onSave,
 }: {
   open: boolean;
@@ -341,15 +342,51 @@ export function LinkageRuleEditor({
   fields: DynamicFormField[];
   fieldGroups: LinkageFieldGroup[];
   initial: { index: number; rule: DynamicFormLinkageRule } | null;
+  defaultTriggerFieldId?: string | null;
   onSave: (index: number | null, rule: DynamicFormLinkageRule) => void;
 }) {
   const { descriptors } = useDynamicFormFieldTypes(open);
   const [rule, setRule] = useState<DynamicFormLinkageRule>(() => initial?.rule ?? emptyRule());
-  const openKey = open ? (initial ? `edit:${initial.index}` : "new") : null;
+  const openKey = open
+    ? initial
+      ? `edit:${initial.index}`
+      : `new:${defaultTriggerFieldId ?? ""}`
+    : null;
   const [prevOpenKey, setPrevOpenKey] = useState<string | null>(openKey);
   if (openKey !== prevOpenKey) {
     setPrevOpenKey(openKey);
-    if (open) setRule(initial?.rule ?? emptyRule());
+    if (open) {
+      if (initial?.rule) {
+        setRule(initial.rule);
+      } else if (defaultTriggerFieldId) {
+        const trigger = fields.find((f) => f.fieldId === defaultTriggerFieldId);
+        if (trigger) {
+          const dims = getFieldDimensions(trigger, descriptors);
+          const dim = defaultDimensionOf(dims);
+          const op = dim?.operators[0] ?? "EQ";
+          setRule({
+            ...emptyRule(),
+            conditionTree: [
+              {
+                nodeType: "AND",
+                children: [
+                  {
+                    nodeType: "CONDITION",
+                    triggerFieldId: joinFieldPath(trigger.fieldId, dim?.subKey),
+                    triggerCondition: op,
+                    triggerValue: NO_VALUE_CONDS.includes(op) ? undefined : "",
+                  },
+                ],
+              },
+            ],
+          });
+        } else {
+          setRule(emptyRule());
+        }
+      } else {
+        setRule(emptyRule());
+      }
+    }
   }
 
   const fieldOf = (id?: string) => fields.find((f) => f.fieldId === id);

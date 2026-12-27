@@ -90,7 +90,7 @@ export default function DateRangeControl({ value, onChange, disabled, field }: F
   if (disabled) {
     return (
       <div
-        data-df-control="input"
+        data-df-control="picker"
         className="flex min-h-9 items-center gap-2 border-b border-transparent py-1.5 font-mono text-sm tabular-nums text-foreground"
       >
         <CalendarIcon className="size-3.5 shrink-0 text-muted-foreground" />
@@ -103,7 +103,7 @@ export default function DateRangeControl({ value, onChange, disabled, field }: F
 
   return (
     <div
-      data-df-control="input"
+      data-df-control="picker"
       className="flex min-h-9 w-full items-center gap-1 rounded-md border border-input bg-background px-2.5 text-sm shadow-2xs transition-colors"
     >
       <CalendarIcon className="size-3.5 shrink-0 text-muted-foreground" />

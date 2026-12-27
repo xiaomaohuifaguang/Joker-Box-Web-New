@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { useMemo, useState } from "react";
+import { GitBranch, Pencil, Plus, Trash2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -31,7 +32,6 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
-import { Separator } from "@/components/ui/separator";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type {
   DynamicFormField,
@@ -47,6 +47,9 @@ import { cn, randomId } from "@/lib/utils";
 import { FIELD_REGISTRY, getFieldTypeLabel } from "./fields/registry";
 import { renderCustomFieldConfigPanel } from "./fields/custom/registry";
 import { ruleReferencesField } from "./designer-state";
+import { FieldTypeIcon, extractRuleTriggerFieldIds } from "./FieldTypeMeta";
+import { ruleSummary } from "./LinkageRuleEditor";
+import { useLinkageEntityLabels } from "./LinkagePanel";
 import {
   CascaderInline,
   MultiCascaderInline,
@@ -54,20 +57,119 @@ import {
 } from "./fields/CascaderControl";
 import { OptionsEditor } from "./OptionsEditor";
 
-// 右侧配置面板：按选中字段的 type 动态显示通用属性 + 校验属性 + 选项编辑。
-// allFields = 全部字段（未分组 + 分组内），供远程选项 params 的「插入字段引用」下拉用。
+const SPAN_PRESETS = [4, 6, 8, 12, 16, 24] as const;
+
+export interface RelatedLinkageHandlers {
+  readOnly?: boolean;
+  onOpenAll: () => void;
+  onToggleRule: (index: number) => void;
+  onEditRule: (index: number) => void;
+  onCreateForField: (fieldId: string) => void;
+}
+
+// 表单设置检查器（方案 A1）：画布未选中字段时右栏显示此视图，消除冷空白。
+export function FormMetaInspector({
+  name,
+  description,
+  fieldCount,
+  groupCount,
+  ruleCount,
+  readOnly = false,
+  onChangeName,
+  onChangeDescription,
+  onOpenLinkage,
+}: {
+  name: string;
+  description: string;
+  fieldCount: number;
+  groupCount: number;
+  ruleCount: number;
+  readOnly?: boolean;
+  onChangeName: (v: string) => void;
+  onChangeDescription: (v: string) => void;
+  onOpenLinkage: () => void;
+}) {
+  return (
+    <div className="space-y-4 p-3.5">
+      <fieldset disabled={readOnly} className="min-w-0 space-y-4">
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">表单名称</Label>
+          <Input
+            value={name}
+            onChange={(e) => onChangeName(e.target.value)}
+            placeholder="未命名表单"
+            className="h-8 text-xs"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">表单说明</Label>
+          <Textarea
+            value={description}
+            onChange={(e) => onChangeDescription(e.target.value)}
+            placeholder={readOnly ? "暂无表单说明" : "描述该表单的用途与填写提示"}
+            className="field-sizing-fixed h-20 resize-none text-xs"
+          />
+        </div>
+      </fieldset>
+      <div className="grid grid-cols-3 gap-2 rounded-lg border bg-background p-3 text-center">
+        <div>
+          <div className="text-base font-semibold tabular-nums text-foreground">{fieldCount}</div>
+          <div className="text-[10px] text-muted-foreground">字段</div>
+        </div>
+        <div>
+          <div className="text-base font-semibold tabular-nums text-foreground">{groupCount}</div>
+          <div className="text-[10px] text-muted-foreground">分组</div>
+        </div>
+        <div>
+          <div className="text-base font-semibold tabular-nums text-foreground">{ruleCount}</div>
+          <div className="text-[10px] text-muted-foreground">联动</div>
+        </div>
+      </div>
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        className="w-full text-xs"
+        onClick={onOpenLinkage}
+      >
+        <GitBranch className="size-3.5" />
+        {readOnly ? "查看全部联动规则" : "管理全部联动规则"}
+      </Button>
+    </div>
+  );
+}
+
+// 右侧配置面板（方案 A1 分节检查器）：按选中字段的 type 动态显示属性 + 选项 + 校验 + 可选关联联动。
+// allFields = 全部字段（未分组 + 分组内），供远程选项 params 的「插入字段引用」下拉与关联联动摘要用。
+// 保持 relatedLinkage 可选，确保字段模板与字段组合模板弹窗零破坏复用。
 export function FieldConfigPanel({
   field,
   allFields = [],
   linkageRules = [],
   onChange,
+  relatedLinkage,
+  readOnly = false,
 }: {
   field: DynamicFormField | null;
   allFields?: DynamicFormField[];
   linkageRules?: DynamicFormLinkageRule[];
   onChange: (patch: Partial<DynamicFormField>) => void;
+  relatedLinkage?: RelatedLinkageHandlers;
+  readOnly?: boolean;
 }) {
   const { descriptors } = useDynamicFormFieldTypes();
+  const hasRelatedLinkage = Boolean(relatedLinkage);
+  const relatedRules = useMemo(
+    () =>
+      field && hasRelatedLinkage
+        ? linkageRules
+            .map((rule, index) => ({ rule, index }))
+            .filter(({ rule }) => ruleReferencesField(rule, field.fieldId))
+        : [],
+    [field, hasRelatedLinkage, linkageRules],
+  );
+  const relatedRuleObjects = useMemo(() => relatedRules.map((x) => x.rule), [relatedRules]);
+  const entityLabels = useLinkageEntityLabels(relatedRuleObjects, allFields, descriptors);
   if (!field) {
     return (
       <div className="flex h-full items-center justify-center p-4 text-center text-sm text-muted-foreground">
@@ -88,209 +190,338 @@ export function FieldConfigPanel({
       (field.customType === "ORG_SELECTOR" ||
         field.customType === "USER_SELECTOR" ||
         field.customType === "DEMO_COMPANY_CARD"));
-  // checkStrictly 存 props.checkStrictly（true=可任选层级，默认 false=仅叶子）。
   const checkStrictly = field.props?.checkStrictly === true;
+  const span = field.span ?? 24;
+  const hasValidation = Boolean(meta?.hasLength || meta?.hasMinMax || meta?.hasPattern);
+  const hasDataSection = Boolean(
+    isCustom || meta?.hasOptions || isCascader || isTable || isDateRange || isUpload,
+  );
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-y-auto p-3">
-      <div className="text-sm font-medium">
-        {getFieldTypeLabel(field, descriptors)}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">
-          {isCustom && field.customType ? `${field.type} · ${field.customType}` : field.type}
-        </span>
+    <div className="h-full overflow-y-auto">
+      <div className="divide-y divide-border/70">
+        {/* 类型标识头 */}
+        <div className="p-3.5">
+          <div className="flex items-center gap-2.5">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-brand/10 text-brand">
+              <FieldTypeIcon type={field.type} customType={field.customType} className="size-4" />
+            </span>
+            <div className="min-w-0">
+              <div className="truncate text-sm font-semibold text-foreground">
+                {getFieldTypeLabel(field, descriptors)}
+              </div>
+              <div className="truncate font-mono text-[11px] text-muted-foreground">
+                {isCustom && field.customType ? `${field.type} · ${field.customType}` : field.type}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <fieldset disabled={readOnly} className="min-w-0 divide-y divide-border/70">
+        {/* 基础信息 */}
+        <div className="space-y-3 p-3.5">
+          <div className="text-[11px] font-medium text-muted-foreground">基础信息</div>
+          <Field label="标题">
+            <Input
+              value={field.title}
+              onChange={(e) => onChange({ title: e.target.value })}
+              className="h-8 text-xs"
+            />
+          </Field>
+          {showPlaceholder && (
+            <Field label="占位提示">
+              <Input
+                value={field.placeholder ?? ""}
+                onChange={(e) => onChange({ placeholder: e.target.value })}
+                className="h-8 text-xs"
+              />
+            </Field>
+          )}
+          {!isCustom && (
+            <Field label="默认值">
+              <DefaultValueEditor field={field} onChange={(defaultValue) => onChange({ defaultValue })} />
+            </Field>
+          )}
+        </div>
+
+        {/* 布局与状态 */}
+        <div className="space-y-3 p-3.5">
+          <div className="text-[11px] font-medium text-muted-foreground">布局与状态</div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs text-muted-foreground">栅格宽度</Label>
+              <span className="font-mono text-xs tabular-nums text-foreground">{span}/24</span>
+            </div>
+            <div className="grid grid-cols-6 gap-1">
+              {SPAN_PRESETS.map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => onChange({ span: s })}
+                  className={cn(
+                    "rounded-md border py-1 font-mono text-[11px] transition-colors",
+                    span === s
+                      ? "border-brand bg-brand/10 font-semibold text-brand"
+                      : "border-border bg-background text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            <Slider
+              value={[span]}
+              min={1}
+              max={24}
+              step={1}
+              onValueChange={([v]) => onChange({ span: v })}
+            />
+          </div>
+          <div className="flex items-center justify-between pt-0.5">
+            <Label className="text-xs text-foreground/85">必填字段</Label>
+            <Switch
+              checked={field.required === "1"}
+              onCheckedChange={(c) => onChange({ required: c ? "1" : "0" })}
+            />
+          </div>
+          <div className="flex items-center justify-between">
+            <div className="flex flex-col">
+              <Label className="text-xs text-foreground/85">默认显示</Label>
+              {field.visible === false && (
+                <span className="text-[10px] text-muted-foreground">隐藏（可被联动显示）</span>
+              )}
+            </div>
+            <Switch
+              checked={field.visible !== false}
+              onCheckedChange={(c) => onChange({ visible: c })}
+            />
+          </div>
+        </div>
+
+        {/* 数据与选项 / 类型专属属性 */}
+        {hasDataSection && (
+          <div className="space-y-3 p-3.5">
+            <div className="text-[11px] font-medium text-muted-foreground">数据与选项</div>
+            {isCustom && renderCustomFieldConfigPanel({ field, onChange })}
+
+            {meta?.hasOptions && (
+              <Field label={isCascader ? "选项（可嵌套子级）" : "选项"}>
+                <OptionsDialog
+                  cascade={isCascader}
+                  field={field}
+                  allFields={allFields}
+                  linkageRules={linkageRules}
+                  onChange={onChange}
+                />
+              </Field>
+            )}
+
+            {isCascader && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col">
+                  <Label className="text-xs text-foreground/85">任选层级</Label>
+                  <span className="text-[10px] text-muted-foreground">
+                    {checkStrictly ? "可选任意层级" : "仅可选叶子节点"}
+                  </span>
+                </div>
+                <Switch
+                  checked={checkStrictly}
+                  onCheckedChange={(c) => onChange({ props: { ...field.props, checkStrictly: c } })}
+                />
+              </div>
+            )}
+
+            {isTable && (
+              <Field label="表格列">
+                <TableColumnsDialog
+                  columns={field.columns ?? []}
+                  onChange={(columns) => onChange({ columns })}
+                />
+              </Field>
+            )}
+
+            {isDateRange && (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-col">
+                  <Label className="text-xs text-foreground/85">包含时间</Label>
+                  <span className="text-[10px] text-muted-foreground">
+                    {field.props?.withTime === true ? "精确到时分" : "仅日期"}
+                  </span>
+                </div>
+                <Switch
+                  checked={field.props?.withTime === true}
+                  onCheckedChange={(c) => onChange({ props: { ...field.props, withTime: c } })}
+                />
+              </div>
+            )}
+
+            {isUpload && (
+              <Field label="最大上传数量">
+                <Input
+                  type="number"
+                  min={1}
+                  value={field.max ?? 1}
+                  onChange={(e) => onChange({ max: Math.max(1, Number(e.target.value) || 1) })}
+                  className="h-8 text-xs"
+                />
+              </Field>
+            )}
+          </div>
+        )}
+
+        {/* 校验 */}
+        {hasValidation && (
+          <div className="space-y-3 p-3.5">
+            <div className="text-[11px] font-medium text-muted-foreground">校验</div>
+            {meta?.hasLength && (
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="最小长度">
+                  <Input
+                    type="number"
+                    value={field.minLength ?? ""}
+                    onChange={(e) => onChange({ minLength: num(e.target.value) })}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+                <Field label="最大长度">
+                  <Input
+                    type="number"
+                    value={field.maxLength ?? ""}
+                    onChange={(e) => onChange({ maxLength: num(e.target.value) })}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+              </div>
+            )}
+
+            {meta?.hasMinMax && (
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="最小值">
+                  <Input
+                    type="number"
+                    value={field.min ?? ""}
+                    onChange={(e) => onChange({ min: num(e.target.value) })}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+                <Field label="最大值">
+                  <Input
+                    type="number"
+                    value={field.max ?? ""}
+                    onChange={(e) => onChange({ max: num(e.target.value) })}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+              </div>
+            )}
+
+            {meta?.hasPattern && (
+              <>
+                <Field label="正则校验">
+                  <Input
+                    value={field.pattern ?? ""}
+                    onChange={(e) => onChange({ pattern: e.target.value })}
+                    placeholder="^\\d+$"
+                    className="h-8 font-mono text-xs"
+                  />
+                </Field>
+                <Field label="校验失败提示">
+                  <Input
+                    value={field.patternTips ?? ""}
+                    onChange={(e) => onChange({ patternTips: e.target.value })}
+                    className="h-8 text-xs"
+                  />
+                </Field>
+              </>
+            )}
+          </div>
+        )}
+
+        </fieldset>
+
+        {/* 上下文关联联动（方案 A1：不再与字段配置割裂成两个 Tab；置于 fieldset 外确保只读态可点击查看全部） */}
+        {relatedLinkage && (
+          <div className="space-y-2.5 p-3.5">
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground">
+                <GitBranch className="size-3.5 text-brand" />
+                关联联动（{relatedRules.length}）
+              </span>
+              <button
+                type="button"
+                onClick={relatedLinkage.onOpenAll}
+                className="text-[11px] font-medium text-brand hover:underline"
+              >
+                {relatedLinkage.readOnly ? "查看全部" : "管理全部"}
+              </button>
+            </div>
+
+            {relatedRules.length === 0 ? (
+              <p className="rounded-md border border-dashed px-2.5 py-2.5 text-[11px] text-muted-foreground">
+                当前字段暂未参与任何联动规则。
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {relatedRules.map(({ rule, index }) => {
+                  const isTrigger = extractRuleTriggerFieldIds(rule).has(field.fieldId);
+                  return (
+                    <div
+                      key={rule.id ?? index}
+                      className={cn(
+                        "rounded-md border bg-background px-2.5 py-2 text-[11px] transition-colors hover:border-brand/40",
+                        !rule.enable && "opacity-60",
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={cn(
+                            "rounded px-1 py-0.5 text-[10px] font-medium",
+                            isTrigger ? "bg-info/12 text-info" : "bg-brand/12 text-brand",
+                          )}
+                        >
+                          {isTrigger ? "作为触发" : "作为目标"}
+                        </span>
+                        <Switch
+                          checked={rule.enable}
+                          disabled={relatedLinkage.readOnly}
+                          onCheckedChange={() => relatedLinkage.onToggleRule(index)}
+                          aria-label="启停联动规则"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        disabled={relatedLinkage.readOnly}
+                        onClick={() => relatedLinkage.onEditRule(index)}
+                        className="mt-1 block w-full text-left disabled:cursor-default"
+                      >
+                        <div className="truncate font-medium text-foreground">
+                          {rule.name || "未命名规则"}
+                        </div>
+                        <div className="mt-0.5 line-clamp-2 text-muted-foreground">
+                          {ruleSummary(rule, allFields, descriptors, entityLabels)}
+                        </div>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {!relatedLinkage.readOnly && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 w-full text-[11px]"
+                onClick={() => relatedLinkage.onCreateForField(field.fieldId)}
+              >
+                <Plus className="size-3" />
+                以此字段创建联动
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      <Separator />
-
-      <Field label="标题">
-        <Input value={field.title} onChange={(e) => onChange({ title: e.target.value })} className="h-8" />
-      </Field>
-
-      <Field label="必填">
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={field.required === "1"}
-            onCheckedChange={(c) => onChange({ required: c ? "1" : "0" })}
-          />
-          <span className="text-xs text-muted-foreground">{field.required === "1" ? "必填" : "选填"}</span>
-        </div>
-      </Field>
-
-      {/* 默认显隐：false=默认隐藏，配合联动 SHOW 满足条件时才显示（SHOW/HIDE 不满足回此配置）。 */}
-      <Field label="默认显示">
-        <div className="flex items-center gap-2">
-          <Switch
-            checked={field.visible !== false}
-            onCheckedChange={(c) => onChange({ visible: c })}
-          />
-          <span className="text-xs text-muted-foreground">{field.visible !== false ? "显示" : "隐藏（可被联动显示）"}</span>
-        </div>
-      </Field>
-
-      {showPlaceholder && (
-        <Field label="占位提示">
-          <Input
-            value={field.placeholder ?? ""}
-            onChange={(e) => onChange({ placeholder: e.target.value })}
-            className="h-8"
-          />
-        </Field>
-      )}
-
-      <Field label={`宽度（${field.span ?? 24}/24）`}>
-        <Slider
-          value={[field.span ?? 24]}
-          min={1}
-          max={24}
-          step={1}
-          onValueChange={([v]) => onChange({ span: v })}
-        />
-      </Field>
-
-      {/* 自定义组件：使用专用属性面板（含默认值模式与静态默认值编辑器）。 */}
-      {isCustom ? (
-        renderCustomFieldConfigPanel({ field, onChange })
-      ) : (
-        <Field label="默认值">
-          <DefaultValueEditor field={field} onChange={(defaultValue) => onChange({ defaultValue })} />
-        </Field>
-      )}
-
-      {meta?.hasOptions && (
-        <Field label={isCascader ? "选项（可嵌套子级）" : "选项"}>
-          {/* 选项统一弹窗编辑：窄面板内联编辑拥挤，单开宽 Dialog 配置（级联带嵌套子级）。 */}
-          <OptionsDialog
-            cascade={isCascader}
-            field={field}
-            allFields={allFields}
-            linkageRules={linkageRules}
-            onChange={onChange}
-          />
-        </Field>
-      )}
-
-      {/* 级联专属：checkStrictly（任选层级 vs 仅叶子）。 */}
-      {isCascader && (
-        <Field label="任选层级（checkStrictly）">
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={checkStrictly}
-              onCheckedChange={(c) =>
-                onChange({ props: { ...field.props, checkStrictly: c } })
-              }
-            />
-            <span className="text-xs text-muted-foreground">
-              {checkStrictly ? "可选任意层级" : "仅可选叶子节点"}
-            </span>
-          </div>
-        </Field>
-      )}
-
-      {/* 动态表格专属：列定义（key/title 列表，弹窗编辑）。 */}
-      {isTable && (
-        <Field label="表格列">
-          <TableColumnsDialog
-            columns={field.columns ?? []}
-            onChange={(columns) => onChange({ columns })}
-          />
-        </Field>
-      )}
-
-      {/* 日期范围专属：withTime（值带时分 vs 仅日期）。 */}
-      {isDateRange && (
-        <Field label="包含时间">
-          <div className="flex items-center gap-2">
-            <Switch
-              checked={field.props?.withTime === true}
-              onCheckedChange={(c) =>
-                onChange({ props: { ...field.props, withTime: c } })
-              }
-            />
-            <span className="text-xs text-muted-foreground">
-              {field.props?.withTime === true ? "精确到时分" : "仅日期"}
-            </span>
-          </div>
-        </Field>
-      )}
-
-      {/* 上传专属：最大数量（用 max 字段）。 */}
-      {isUpload && (
-        <Field label="最大上传数量">
-          <Input
-            type="number"
-            min={1}
-            value={field.max ?? 1}
-            onChange={(e) => onChange({ max: Math.max(1, Number(e.target.value) || 1) })}
-            className="h-8"
-          />
-        </Field>
-      )}
-
-      {(meta?.hasLength || meta?.hasMinMax || meta?.hasPattern) && <Separator />}
-      {(meta?.hasLength || meta?.hasMinMax || meta?.hasPattern) && (
-        <div className="text-xs font-medium text-muted-foreground">校验</div>
-      )}
-
-      {meta?.hasLength && (
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="最小长度">
-            <Input
-              type="number"
-              value={field.minLength ?? ""}
-              onChange={(e) => onChange({ minLength: num(e.target.value) })}
-              className="h-8"
-            />
-          </Field>
-          <Field label="最大长度">
-            <Input
-              type="number"
-              value={field.maxLength ?? ""}
-              onChange={(e) => onChange({ maxLength: num(e.target.value) })}
-              className="h-8"
-            />
-          </Field>
-        </div>
-      )}
-
-      {meta?.hasMinMax && (
-        <div className="grid grid-cols-2 gap-2">
-          <Field label="最小值">
-            <Input
-              type="number"
-              value={field.min ?? ""}
-              onChange={(e) => onChange({ min: num(e.target.value) })}
-              className="h-8"
-            />
-          </Field>
-          <Field label="最大值">
-            <Input
-              type="number"
-              value={field.max ?? ""}
-              onChange={(e) => onChange({ max: num(e.target.value) })}
-              className="h-8"
-            />
-          </Field>
-        </div>
-      )}
-
-      {meta?.hasPattern && (
-        <>
-          <Field label="正则校验">
-            <Input
-              value={field.pattern ?? ""}
-              onChange={(e) => onChange({ pattern: e.target.value })}
-              placeholder="^\\d+$"
-              className="h-8 font-mono"
-            />
-          </Field>
-          <Field label="校验失败提示">
-            <Input
-              value={field.patternTips ?? ""}
-              onChange={(e) => onChange({ patternTips: e.target.value })}
-              className="h-8"
-            />
-          </Field>
-        </>
-      )}
     </div>
   );
 }

@@ -264,7 +264,7 @@ export function OrgPicker({
   return (
     <div ref={rootRef} className="relative w-full">
       <div
-        data-df-control="input"
+        data-df-control="picker"
         role="button"
         tabIndex={disabled ? -1 : 0}
         aria-disabled={disabled}
@@ -332,7 +332,7 @@ export function OrgPicker({
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="df-chevron h-4 w-4 shrink-0 text-muted-foreground/70" />
+          <ChevronDown className="df-chevron h-4 w-4 shrink-0 text-muted-foreground" />
         )}
       </div>
 

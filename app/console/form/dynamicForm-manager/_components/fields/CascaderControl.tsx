@@ -205,7 +205,7 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
   return (
     <div ref={rootRef} className="relative">
       <div
-        data-df-control="input"
+        data-df-control="picker"
         role="button"
         tabIndex={isBlocked ? -1 : 0}
         aria-disabled={isBlocked || undefined}
@@ -244,7 +244,7 @@ export function CascaderControl({ field, value, onChange, disabled }: FieldContr
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="df-chevron h-4 w-4 shrink-0 opacity-50" />
+          <ChevronDown className="df-chevron h-4 w-4 shrink-0 text-muted-foreground" />
         )}
       </div>
       {open && !isBlocked && (
@@ -302,7 +302,7 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
     <div ref={rootRef} className="relative">
       {/* 触发框：已选项直接填进框内（多选 tag 平铺，可单个移除）。 */}
       <div
-        data-df-control="input"
+        data-df-control="picker"
         role="button"
         tabIndex={isBlocked ? -1 : 0}
         aria-disabled={isBlocked || undefined}
@@ -363,7 +363,7 @@ export function MultiCascaderControl({ field, value, onChange, disabled }: Field
             <X className="h-3.5 w-3.5" />
           </button>
         ) : (
-          <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 self-center opacity-50" />
+          <ChevronDown className="df-chevron ml-auto h-4 w-4 shrink-0 self-center text-muted-foreground" />
         )}
       </div>
 
