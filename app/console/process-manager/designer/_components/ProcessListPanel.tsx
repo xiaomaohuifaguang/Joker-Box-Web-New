@@ -2,11 +2,30 @@
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { AlertCircle, AlertTriangle, Ban, Copy, Eye, GitBranch, History, Pencil, Plus, RotateCcw, Search, Send, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Ban,
+  ChevronRight,
+  Copy,
+  Eye,
+  GitBranch,
+  History,
+  Pencil,
+  PencilRuler,
+  Plus,
+  RotateCcw,
+  Search,
+  Send,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
+import { DataPagination } from "@/components/DataPagination";
+import { TableEmptyRow } from "@/components/TableEmptyRow";
 import { notifyApiError } from "@/lib/api";
 import {
   deployProcessDefinition,
@@ -18,6 +37,7 @@ import { useProcessDefinitionPage } from "@/hooks/useProcessDefinitionPage";
 import { PROCESS_TYPES } from "@/lib/process-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -29,9 +49,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Dialog } from "@/components/ui/dialog";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import type { ProcessDefinition, ProcessValidationIssue } from "@/types";
-import { DataPagination } from "@/components/DataPagination";
 import { ProcessVersionsDialog } from "./ProcessVersionsDialog";
 import { ProcessValidationIssuesList } from "./ProcessValidationPanel";
 
@@ -47,8 +71,44 @@ function categoryLabel(c?: string): string {
   return PROCESS_TYPES.find((t) => t.type === c)?.name ?? c;
 }
 
-// 流程定义列表：标题 + 搜索 + 表格 + 分页。布局对齐其它后台页（h1 + flex h-full flex-col gap-4）。
-// 操作列：查看（全状态）；版本历史/回滚（已发布过）；编辑（草稿/已停用）；删除（仅草稿且 deletable!==false）；停用（已发布）；发布（草稿/已停用）。
+// 版本号仅对纯数字（含小数点）补 v 前缀；DRAFT 等非数字占位值原样展示，避免出现 vDRAFT。
+function formatVersion(v?: string): string {
+  if (!v) return "-";
+  return /^\d+(\.\d+)*$/.test(v) ? `v${v}` : v;
+}
+
+// 列表操作列次要图标按钮（统一 Tooltip、尺寸与悬停态）。
+function RowIconAction({
+  icon: Icon,
+  label,
+  className,
+  onClick,
+}: {
+  icon: LucideIcon;
+  label: string;
+  className?: string;
+  onClick: () => void;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          className={className ?? "h-7 w-7 text-muted-foreground hover:text-foreground"}
+          onClick={onClick}
+          aria-label={label}
+        >
+          <Icon className="h-4 w-4" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="top">{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+// 流程定义列表：方案 C 操作列（双文字钮 + 竖分隔线 + 图标组）+ 名称可点击直进 + Tooltip。
+// 操作：草稿/停用=[设计][发布] | 查看 / 历史(曾发布) / 删除(未发布草稿)；已发布=[查看] | 历史 / 停用。
 export function ProcessListPanel({
   onDesign,
   onView,
@@ -201,167 +261,192 @@ export function ProcessListPanel({
           />
         }
       >
-        <Table>
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead>名称</TableHead>
-              <TableHead className="hidden lg:table-cell">分类</TableHead>
-              <TableHead className="hidden lg:table-cell">描述</TableHead>
-              <TableHead>版本</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead className="hidden lg:table-cell">更新时间</TableHead>
-              <TableHead className="w-40 text-right">操作</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {loading ? (
-              Array.from({ length: 5 }).map((_, i) => (
-                <TableRow key={i}>
-                  {Array.from({ length: 7 }).map((_, j) => (
-                    <TableCell key={j} className={j === 1 || j === 2 || j === 5 ? "hidden lg:table-cell" : ""}>
-                      <Skeleton className="h-6 w-full" />
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
-            ) : records.length === 0 ? (
+        <TooltipProvider delayDuration={220}>
+          <Table>
+            <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={7} className="h-40 text-center text-sm text-muted-foreground">
-                  {search || category
-                    ? "没有匹配的流程，试试调整分类或搜索词"
-                    : "还没有流程，点右上角「新增流程」开始"}
-                </TableCell>
+                <TableHead>名称</TableHead>
+                <TableHead className="hidden lg:table-cell">分类</TableHead>
+                <TableHead className="hidden xl:table-cell">描述</TableHead>
+                <TableHead>版本</TableHead>
+                <TableHead>状态</TableHead>
+                <TableHead className="hidden lg:table-cell">更新时间</TableHead>
+                <TableHead className="w-56 text-right">操作</TableHead>
               </TableRow>
-            ) : (
-              records.map((p) => {
-                const status = p.status ?? "0";
-                return (
-                  <TableRow key={p.id} className="group">
-                    <TableCell className="max-w-64">
-                      <div className="truncate text-sm font-medium">{p.processName || "-"}</div>
-                      {p.processKey && (
-                        <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
-                          <span title={p.processKey} className="truncate font-mono">
-                            {p.processKey}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              navigator.clipboard
-                                .writeText(p.processKey!)
-                                .then(() => toast.success("已复制流程 Key"))
-                                .catch(() => toast.error("复制失败"))
-                            }
-                            aria-label="复制流程 Key"
-                            title="复制流程 Key"
-                            className="shrink-0 rounded p-0.5 opacity-60 transition-opacity hover:bg-accent hover:text-foreground hover:opacity-100"
-                          >
-                            <Copy className="h-3 w-3" />
-                          </button>
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell className="hidden max-w-40 truncate text-xs text-muted-foreground lg:table-cell">
-                      {categoryLabel(p.processCategory)}
-                    </TableCell>
-                    <TableCell className="hidden max-w-64 truncate text-xs text-muted-foreground lg:table-cell">
-                      {p.processDescription || "-"}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs text-muted-foreground">{p.version || "-"}</TableCell>
-                    <TableCell>
-                      <Badge variant={STATUS[status]?.variant ?? "secondary"}>
-                        {STATUS[status]?.label ?? status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="hidden text-xs text-muted-foreground lg:table-cell tabular-nums">
-                      {p.updateTime || "-"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                        {/* 查看：全状态可看（只读视图） */}
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => p.id != null && onView(p.id)}
-                          aria-label="查看"
-                          title="查看"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </Button>
-                        {/* 版本历史/回滚：已发布过（非纯新建草稿） */}
-                        {(status !== "0" || p.deletable === false) && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => setVersionsFor(p)}
-                            aria-label="版本历史"
-                            title="版本历史"
-                          >
-                            <History className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {/* 编辑：草稿 / 已停用 */}
-                        {(status === "0" || status === "-1") && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => p.id != null && onDesign(p.id)}
-                            aria-label="编辑"
-                            title="编辑"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {/* 删除：仅从未发布过的草稿（按 deletable 判定，缺省兼容旧数据） */}
-                        {status === "0" && p.deletable !== false && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeleting(p)}
-                            aria-label="删除"
-                            title="删除"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {/* 停用：仅已发布 */}
-                        {status === "1" && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => setStopping(p)}
-                            aria-label="停用"
-                            title="停用"
-                          >
-                            <Ban className="h-4 w-4" />
-                          </Button>
-                        )}
-                        {/* 发布：草稿 / 已停用 */}
-                        {(status === "0" || status === "-1") && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => setPublishing(p)}
-                            aria-label="发布"
-                            title="发布"
-                          >
-                            <Send className="h-4 w-4" />
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                Array.from({ length: 5 }).map((_, i) => (
+                  <TableRow key={i}>
+                    {Array.from({ length: 7 }).map((_, j) => (
+                      <TableCell
+                        key={j}
+                        className={
+                          j === 2
+                            ? "hidden xl:table-cell"
+                            : j === 1 || j === 5
+                              ? "hidden lg:table-cell"
+                              : ""
+                        }
+                      >
+                        <Skeleton className="h-6 w-full" />
+                      </TableCell>
+                    ))}
                   </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
+                ))
+              ) : records.length === 0 ? (
+                <TableEmptyRow
+                  colSpan={7}
+                  title={search || category ? "没有匹配的流程" : "还没有流程"}
+                  description={
+                    search || category
+                      ? "试试调整分类或搜索词。"
+                      : "点右上角「新增流程」开始设计。"
+                  }
+                />
+              ) : (
+                records.map((p) => {
+                  const status = p.status ?? "0";
+                  const isPublished = status === "1";
+                  const canEdit = status === "0" || status === "-1";
+                  const hasHistory = status !== "0" || p.deletable === false;
+                  const canDelete = status === "0" && p.deletable !== false;
+                  return (
+                    <TableRow key={p.id} className="group">
+                      <TableCell className="max-w-64">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (p.id == null) return;
+                            if (canEdit) onDesign(p.id);
+                            else onView(p.id);
+                          }}
+                          className="group/name inline-flex max-w-full items-center gap-1 text-left text-sm font-medium transition-colors hover:text-brand"
+                        >
+                          <span className="truncate">{p.processName || "-"}</span>
+                          <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/60 transition-transform group-hover/name:translate-x-0.5 group-hover/name:text-brand" />
+                        </button>
+                        {p.processKey && (
+                          <div className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+                            <span title={p.processKey} className="truncate font-mono">
+                              {p.processKey}
+                            </span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    navigator.clipboard
+                                      .writeText(p.processKey!)
+                                      .then(() => toast.success("已复制流程 Key"))
+                                      .catch(() => toast.error("复制失败"))
+                                  }
+                                  aria-label="复制流程 Key"
+                                  className="shrink-0 rounded p-0.5 text-muted-foreground/80 transition-colors hover:bg-accent hover:text-foreground"
+                                >
+                                  <Copy className="h-3 w-3" />
+                                </button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top">复制流程 Key</TooltipContent>
+                            </Tooltip>
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden max-w-36 truncate text-xs text-muted-foreground lg:table-cell">
+                        {categoryLabel(p.processCategory)}
+                      </TableCell>
+                      <TableCell className="hidden max-w-64 truncate text-xs text-muted-foreground xl:table-cell">
+                        {p.processDescription || "-"}
+                      </TableCell>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        {formatVersion(p.version)}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={STATUS[status]?.variant ?? "secondary"}>
+                          {STATUS[status]?.label ?? status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="hidden text-xs tabular-nums text-muted-foreground lg:table-cell">
+                        {p.updateTime || "-"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <div className="flex items-center gap-1">
+                            {canEdit ? (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 shrink-0 gap-1 border-brand/30 bg-brand/5 px-2.5 text-xs font-medium text-brand hover:border-brand/50 hover:bg-brand/12 hover:text-brand"
+                                  onClick={() => p.id != null && onDesign(p.id)}
+                                >
+                                  <PencilRuler className="size-3.5" />
+                                  设计
+                                </Button>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 shrink-0 gap-1 px-2.5 text-xs hover:border-success/50 hover:bg-success/10 hover:text-success"
+                                  onClick={() => setPublishing(p)}
+                                >
+                                  <Send className="size-3.5" />
+                                  发布
+                                </Button>
+                              </>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 shrink-0 gap-1 border-brand/30 bg-brand/5 px-2.5 text-xs font-medium text-brand hover:border-brand/50 hover:bg-brand/12 hover:text-brand"
+                                onClick={() => p.id != null && onView(p.id)}
+                              >
+                                <Eye className="size-3.5" />
+                                查看
+                              </Button>
+                            )}
+                          </div>
+                          <span className="h-4 w-px bg-border/80" aria-hidden />
+                          <div className="flex items-center gap-0.5">
+                            {canEdit && (
+                              <RowIconAction
+                                icon={Eye}
+                                label="只读查看"
+                                onClick={() => p.id != null && onView(p.id)}
+                              />
+                            )}
+                            {hasHistory && (
+                              <RowIconAction
+                                icon={History}
+                                label="版本历史"
+                                onClick={() => setVersionsFor(p)}
+                              />
+                            )}
+                            {isPublished && (
+                              <RowIconAction
+                                icon={Ban}
+                                label="停用流程"
+                                className="h-7 w-7 text-muted-foreground hover:text-warning"
+                                onClick={() => setStopping(p)}
+                              />
+                            )}
+                            {canDelete && (
+                              <RowIconAction
+                                icon={Trash2}
+                                label="删除流程"
+                                className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                onClick={() => setDeleting(p)}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })
+              )}
+            </TableBody>
+          </Table>
+        </TooltipProvider>
       </ConsoleTableCard>
 
       <ObsidianConfirmDialog

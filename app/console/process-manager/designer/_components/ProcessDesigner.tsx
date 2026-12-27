@@ -128,6 +128,7 @@ const initialNodes: ProcessFlowNode[] = [
   { id: "end", type: "endEvent", position: { x: 560, y: 140 }, data: { label: "结束" } },
 ];
 const initialEdges: Edge[] = [];
+const EMPTY_PAYLOAD: Record<string, unknown> = {};
 
 // 生成节点 id 后缀：randomId() 去连字符；crypto.randomUUID 是安全上下文(Secure Context)限定 API，
 // nginx 部署后走 http://<内网IP/域名> 非安全上下文时没有它（randomId 内已兜底时间戳+随机数）。结果仍以 n_ 字母开头、仅字母数字，符合 NCName。
@@ -1695,7 +1696,11 @@ function DesignerInner({
         </ContextMenuContent>
       </ContextMenu>
 
-      <ProcessDataDialog open={dataOpen} onOpenChange={setDataOpen} data={buildPayload()} />
+      <ProcessDataDialog
+        open={dataOpen}
+        onOpenChange={setDataOpen}
+        data={dataOpen ? buildPayload() : EMPTY_PAYLOAD}
+      />
     </div>
   );
 }
