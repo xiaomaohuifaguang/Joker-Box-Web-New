@@ -4,7 +4,12 @@ import { useEffect, useState } from "react";
 import { Layers } from "lucide-react";
 import { toast } from "sonner";
 import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
-import { addMenu, getMenuApiPathTree, saveMenuWithApi } from "@/lib/api/menuManage";
+import {
+  addMenu,
+  getMenuApiPathTree,
+  getMenuInfo,
+  saveMenuWithApi,
+} from "@/lib/api/menuManage";
 import { notifyApiError } from "@/lib/api";
 import { apiPathKey, menuTypeLabel } from "@/types";
 import type { MenuApiPathServer, MenuNode } from "@/types";
@@ -12,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   Select,
@@ -113,13 +119,19 @@ export function MenuFormDialog({
   const isEdit = !!editing;
   const [form, setForm] = useState<FormState>(EMPTY);
   const [busy, setBusy] = useState(false);
+  const [infoLoading, setInfoLoading] = useState(false);
+  const [infoError, setInfoError] = useState(false);
+  const [infoReloadKey, setInfoReloadKey] = useState(0);
   const [apiTree, setApiTree] = useState<MenuApiPathServer[] | null>(null);
   const [apiLoading, setApiLoading] = useState(false);
+  const [apiError, setApiError] = useState(false);
+  const [apiReloadKey, setApiReloadKey] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [initialSelected, setInitialSelected] = useState<Set<string>>(new Set());
   const [tab, setTab] = useState<MenuEditTab>("basic");
 
-  // 打开/换菜单时回填字段 + 重置 api 绑定状态（render 期内条件 setState，避免 effect 内 sync setState）。
+  // 打开/换菜单时重置状态（render 期内条件 setState，避免 effect 内 sync setState）。
+  // 编辑模式下先置 loading（清旧值防闪现），由两个 effect 并发拉取 /menu/info 与关联 api 树。
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
     open: false,
@@ -129,38 +141,64 @@ export function MenuFormDialog({
     setPrev({ open, id: editingId });
     if (open) {
       setTab("basic");
-      setForm(
-        editing
-          ? {
-              name: editing.name,
-              path: editing.path,
-              parentId: editing.parentId < 0 ? menuType : editing.parentId,
-              icon: editing.icon,
-              sort: editing.sort,
-              whiteList: editing.whiteList,
-              description: editing.description ?? "",
-            }
-          : { ...EMPTY, parentId: defaultParentId, sort: defaultSort },
-      );
       if (editing) {
+        setForm(EMPTY);
+        setInfoLoading(true);
+        setInfoError(false);
         setApiLoading(true);
+        setApiError(false);
         setApiTree(null);
         setSelected(new Set());
         setInitialSelected(new Set());
       } else {
+        setForm({ ...EMPTY, parentId: defaultParentId, sort: defaultSort });
+        setInfoLoading(false);
+        setInfoError(false);
         setApiTree(null);
         setApiLoading(false);
+        setApiError(false);
         setSelected(new Set());
         setInitialSelected(new Set());
       }
     }
   }
 
+  // 编辑时拉取最新菜单详情（GET /menu/info?id=）回填表单，避免列表 DTO 缺字段或数据陈旧。
+  useEffect(() => {
+    if (!open || editingId == null) return;
+    let cancelled = false;
+    getMenuInfo(editingId)
+      .then((d) => {
+        if (cancelled) return;
+        setForm({
+          name: d.name ?? "",
+          path: d.path ?? "",
+          parentId: d.parentId == null || d.parentId < 0 ? menuType : d.parentId,
+          icon: d.icon ?? "",
+          sort: d.sort ?? 0,
+          whiteList: d.whiteList ?? "0",
+          description: d.description ?? "",
+        });
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          notifyApiError(err, "加载菜单详情失败");
+          setInfoError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setInfoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingId, menuType, infoReloadKey]);
+
   // 编辑时加载关联 api 树 + 初始化选中（roleBind=true）。effect 内只在异步回调 setState。
   useEffect(() => {
-    if (!open || !editing) return;
+    if (!open || editingId == null) return;
     let cancelled = false;
-    getMenuApiPathTree(String(editing.id))
+    getMenuApiPathTree(String(editingId))
       .then((t) => {
         if (cancelled) return;
         setApiTree(t);
@@ -172,8 +210,11 @@ export function MenuFormDialog({
         setSelected(init);
         setInitialSelected(new Set(init));
       })
-      .catch(() => {
-        if (!cancelled) setApiTree([]);
+      .catch((err) => {
+        if (!cancelled) {
+          notifyApiError(err, "加载关联 API 失败");
+          setApiError(true);
+        }
       })
       .finally(() => {
         if (!cancelled) setApiLoading(false);
@@ -181,7 +222,7 @@ export function MenuFormDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, editing]);
+  }, [open, editingId, apiReloadKey]);
 
   const excludeIds = isEdit && editing ? collectSubtreeIds(editing) : new Set<number>();
   const parentOptions = flattenMenuOptions(tree, 0, [], excludeIds);
@@ -256,7 +297,11 @@ export function MenuFormDialog({
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
               取消
             </Button>
-            <Button size="sm" onClick={submit} disabled={busy}>
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={busy || (isEdit && (infoLoading || infoError || apiLoading || apiError))}
+            >
               {busy ? "保存中…" : "保存"}
             </Button>
           </>
@@ -283,117 +328,147 @@ export function MenuFormDialog({
                   forceMount
                   className="mt-0 h-full data-[state=inactive]:hidden"
                 >
-                  <div className="grid max-w-3xl grid-cols-1 gap-x-8 gap-y-4 pt-2 sm:grid-cols-2">
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-sm text-muted-foreground">
-                        菜单名称
-                      </Label>
-                      <Input
-                        value={form.name}
-                        onChange={(e) => set("name", e.target.value)}
-                        placeholder="如 机构管理"
-                      />
+                  {infoLoading ? (
+                    <div className="grid max-w-3xl grid-cols-1 gap-x-8 gap-y-4 pt-2 sm:grid-cols-2">
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full sm:col-span-2" />
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-32" />
+                      <Skeleton className="h-9 w-full" />
+                      <Skeleton className="h-9 w-full sm:col-span-2" />
                     </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-sm text-muted-foreground">
-                        类型
-                      </Label>
-                      <div className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium">
-                        {typeLabel}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                      <Label className="text-sm text-muted-foreground">
-                        路径
-                      </Label>
-                      <Input
-                        value={form.path}
-                        onChange={(e) => set("path", e.target.value)}
-                        placeholder="/console/authority/org-manager"
-                        className="font-mono text-sm"
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-sm text-muted-foreground">
-                        父级菜单
-                      </Label>
-                      <Select
-                        value={String(form.parentId)}
-                        onValueChange={(v) => {
-                          const pid = Number(v);
-                          setForm((f) => ({ ...f, parentId: pid }));
+                  ) : infoError ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-3">
+                      <p className="text-sm text-muted-foreground">
+                        加载菜单详情失败
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setInfoError(false);
+                          setInfoLoading(true);
+                          setInfoReloadKey((k) => k + 1);
                         }}
                       >
-                        <SelectTrigger>
-                          <SelectValue placeholder="选择父级" />
-                        </SelectTrigger>
-                        <SelectContent position="popper">
-                          <SelectItem value={String(menuType)}>
-                            （顶级）
-                          </SelectItem>
-                          {parentOptions.map((o) => (
-                            <SelectItem key={o.id} value={String(o.id)}>
-                              {o.label}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                        重试
+                      </Button>
                     </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-sm text-muted-foreground">
-                        图标
-                      </Label>
-                      <IconPicker
-                        value={form.icon}
-                        onChange={(v) => set("icon", v)}
-                        disabled={busy}
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-sm text-muted-foreground">
-                        排序
-                      </Label>
-                      <Input
-                        type="number"
-                        value={form.sort}
-                        onChange={(e) => set("sort", Number(e.target.value))}
-                        className="w-32"
-                      />
-                    </div>
-
-                    <div className="flex flex-col gap-1.5">
-                      <Label className="text-sm text-muted-foreground">
-                        白名单
-                      </Label>
-                      <div className="flex h-9 items-center gap-2.5">
-                        <Switch
-                          checked={form.whiteList === "1"}
-                          onCheckedChange={(c) =>
-                            set("whiteList", c ? "1" : "0")
-                          }
+                  ) : (
+                    <div className="grid max-w-3xl grid-cols-1 gap-x-8 gap-y-4 pt-2 sm:grid-cols-2">
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm text-muted-foreground">
+                          菜单名称
+                        </Label>
+                        <Input
+                          value={form.name}
+                          onChange={(e) => set("name", e.target.value)}
+                          placeholder="如 机构管理"
                         />
-                        <span className="text-xs text-muted-foreground">
-                          白名单菜单无需鉴权（未登录可见）
-                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm text-muted-foreground">
+                          类型
+                        </Label>
+                        <div className="flex h-9 items-center rounded-md border bg-muted/30 px-3 text-sm font-medium">
+                          {typeLabel}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5 sm:col-span-2">
+                        <Label className="text-sm text-muted-foreground">
+                          路径
+                        </Label>
+                        <Input
+                          value={form.path}
+                          onChange={(e) => set("path", e.target.value)}
+                          placeholder="/console/authority/org-manager"
+                          className="font-mono text-sm"
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm text-muted-foreground">
+                          父级菜单
+                        </Label>
+                        <Select
+                          value={String(form.parentId)}
+                          onValueChange={(v) => {
+                            const pid = Number(v);
+                            setForm((f) => ({ ...f, parentId: pid }));
+                          }}
+                        >
+                          <SelectTrigger>
+                            <SelectValue placeholder="选择父级" />
+                          </SelectTrigger>
+                          <SelectContent position="popper">
+                            <SelectItem value={String(menuType)}>
+                              （顶级）
+                            </SelectItem>
+                            {parentOptions.map((o) => (
+                              <SelectItem key={o.id} value={String(o.id)}>
+                                {o.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm text-muted-foreground">
+                          图标
+                        </Label>
+                        <IconPicker
+                          value={form.icon}
+                          onChange={(v) => set("icon", v)}
+                          disabled={busy}
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm text-muted-foreground">
+                          排序
+                        </Label>
+                        <Input
+                          type="number"
+                          value={form.sort}
+                          onChange={(e) => set("sort", Number(e.target.value))}
+                          className="w-32"
+                        />
+                      </div>
+
+                      <div className="flex flex-col gap-1.5">
+                        <Label className="text-sm text-muted-foreground">
+                          白名单
+                        </Label>
+                        <div className="flex h-9 items-center gap-2.5">
+                          <Switch
+                            checked={form.whiteList === "1"}
+                            onCheckedChange={(c) =>
+                              set("whiteList", c ? "1" : "0")
+                            }
+                          />
+                          <span className="text-xs text-muted-foreground">
+                            白名单菜单无需鉴权（未登录可见）
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1.5 sm:col-span-2">
+                        <Label className="text-sm text-muted-foreground">
+                          描述
+                        </Label>
+                        <Input
+                          value={form.description}
+                          onChange={(e) => set("description", e.target.value)}
+                          placeholder="选填，配置后优先作为页面描述展示"
+                        />
                       </div>
                     </div>
-
-                    <div className="flex flex-col gap-1.5 sm:col-span-2">
-                      <Label className="text-sm text-muted-foreground">
-                        描述
-                      </Label>
-                      <Input
-                        value={form.description}
-                        onChange={(e) => set("description", e.target.value)}
-                        placeholder="选填，配置后优先作为页面描述展示"
-                      />
-                    </div>
-                  </div>
+                  )}
                 </TabsContent>
 
                 {/* 关联 api：双栏 Master-Detail 绑定树 */}
@@ -402,15 +477,34 @@ export function MenuFormDialog({
                   forceMount
                   className="mt-0 h-full data-[state=inactive]:hidden"
                 >
-                  <ApiPathBindingTree
-                    key={editing.id}
-                    tree={apiTree}
-                    loading={apiLoading}
-                    selected={selected}
-                    initialSelected={initialSelected}
-                    onSelectedChange={setSelected}
-                    className="h-full"
-                  />
+                  {apiError ? (
+                    <div className="flex h-full flex-col items-center justify-center gap-3">
+                      <p className="text-sm text-muted-foreground">
+                        加载关联 API 失败
+                      </p>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setApiError(false);
+                          setApiLoading(true);
+                          setApiReloadKey((k) => k + 1);
+                        }}
+                      >
+                        重试
+                      </Button>
+                    </div>
+                  ) : (
+                    <ApiPathBindingTree
+                      key={editing.id}
+                      tree={apiTree}
+                      loading={apiLoading}
+                      selected={selected}
+                      initialSelected={initialSelected}
+                      onSelectedChange={setSelected}
+                      className="h-full"
+                    />
+                  )}
                 </TabsContent>
               </div>
             </Tabs>

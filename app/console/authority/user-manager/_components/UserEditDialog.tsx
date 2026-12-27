@@ -64,6 +64,8 @@ export function UserEditDialog({
   const [roles, setRoles] = useState<UserRole[]>([]);
   const [orgs, setOrgs] = useState<UserOrgItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [busy, setBusy] = useState(false);
   // 添加 picker 用 key 控制：选后 bump key 重挂载，复位到 placeholder（非受控 Select 无 value 状态）。
   const [rolePickerKey, setRolePickerKey] = useState(0);
@@ -78,6 +80,7 @@ export function UserEditDialog({
     setPrevTarget(target);
     if (target) {
       setLoading(true);
+      setLoadError(false);
       setDetail(null);
       setRoles([]);
       setOrgs([]);
@@ -99,9 +102,10 @@ export function UserEditDialog({
         setRoles(r ?? []);
         setOrgs(o ?? []);
       })
-      .catch(() => {
-        if (!cancelled) return;
-        toast.error("加载用户信息失败");
+      .catch((err) => {
+        if (cancelled) return;
+        notifyApiError(err, "加载用户信息失败");
+        setLoadError(true);
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -109,7 +113,7 @@ export function UserEditDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, userId]);
+  }, [open, userId, reloadKey]);
 
   const availableRoles = useMemo(
     () => roleOptions.filter((r) => !roles.some((b) => String(b.id) === r.key)),
@@ -207,11 +211,26 @@ export function UserEditDialog({
           </Button>
         }
       >
-        {loading || !detail ? (
+        {loading ? (
           <div className="flex flex-col gap-2">
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-16 w-full" />
             <Skeleton className="h-16 w-full" />
+          </div>
+        ) : loadError || !detail ? (
+          <div className="flex flex-col items-center gap-3 py-8">
+            <p className="text-sm text-muted-foreground">加载用户信息失败</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoadError(false);
+                setLoading(true);
+                setReloadKey((k) => k + 1);
+              }}
+            >
+              重试
+            </Button>
           </div>
         ) : (
           <div className="flex flex-col gap-3.5">

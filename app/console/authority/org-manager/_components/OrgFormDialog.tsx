@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { toast } from "sonner";
-import { addOrg, updateOrg } from "@/lib/api/org";
+import { addOrg, getOrgInfo, updateOrg } from "@/lib/api/org";
 import { notifyApiError } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Building2 } from "lucide-react";
@@ -27,6 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import type { Org, OrgTree } from "@/types";
 
 const schema = z.object({
@@ -65,22 +66,58 @@ export function OrgFormDialog({
   onSuccess: () => void;
 }) {
   const isEdit = !!editing;
+  const editingId = editing?.id ?? null;
   const options = useMemo(() => flatten(tree), [tree]);
+  const [infoLoading, setInfoLoading] = useState(false);
+  const [infoError, setInfoError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: { parentId: -1, name: "" },
   });
 
-  // 打开时回填：编辑用行数据，新增用 defaultParentId（未选节点时为虚拟根 -1）。
+  // 打开/切换编辑行时重置加载态（render 期内条件 setState，避免 effect 内同步 setState）。
+  const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
+    open: false,
+    id: null,
+  });
+  if (prev.open !== open || prev.id !== editingId) {
+    setPrev({ open, id: editingId });
+    if (open) {
+      setInfoLoading(!!editing);
+      setInfoError(false);
+    }
+  }
+
+  // 打开时回填：编辑调用 GET /org/info?id= 拉最新详情，新增用 defaultParentId。
   useEffect(() => {
     if (!open) return;
-    if (editing) {
-      form.reset({ parentId: editing.parentId, name: editing.name });
-    } else {
+    if (editingId == null) {
       form.reset({ parentId: defaultParentId ?? -1, name: "" });
+      return;
     }
-  }, [open, editing, defaultParentId, form]);
+    let cancelled = false;
+    form.reset({ parentId: -1, name: "" });
+    getOrgInfo(editingId)
+      .then((d) => {
+        if (!cancelled) {
+          form.reset({ parentId: d.parentId ?? -1, name: d.name ?? "" });
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          notifyApiError(err, "加载机构详情失败");
+          setInfoError(true);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setInfoLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, editingId, defaultParentId, form, reloadKey]);
 
   async function onSubmit(values: FormValues) {
     try {
@@ -118,13 +155,34 @@ export function OrgFormDialog({
               type="submit"
               form="org-form"
               size="sm"
-              disabled={form.formState.isSubmitting}
+              disabled={form.formState.isSubmitting || (isEdit && (infoLoading || infoError))}
             >
               {form.formState.isSubmitting ? "提交中…" : "保存"}
             </Button>
           </>
         }
       >
+        {isEdit && infoLoading ? (
+          <div className="flex flex-col gap-4">
+            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-9 w-full" />
+          </div>
+        ) : isEdit && infoError ? (
+          <div className="flex flex-col items-center gap-3 py-6">
+            <p className="text-sm text-muted-foreground">加载机构详情失败</p>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setInfoError(false);
+                setInfoLoading(true);
+                setReloadKey((k) => k + 1);
+              }}
+            >
+              重试
+            </Button>
+          </div>
+        ) : (
         <Form {...form}>
           <form
             id="org-form"
@@ -180,6 +238,7 @@ export function OrgFormDialog({
             />
           </form>
         </Form>
+        )}
       </ObsidianDialogContent>
     </Dialog>
   );
