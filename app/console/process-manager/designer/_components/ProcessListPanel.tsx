@@ -144,7 +144,7 @@ export function ProcessListPanel({
       <ConsolePageHeader
         defaultTitle="流程设计"
         icon={GitBranch}
-        subtitle={`共 ${total.toLocaleString()} 条流程定义 · 支持版本回滚与发布预校验`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条流程定义 · 支持版本回滚与发布预校验`}
         actions={
           <Button onClick={() => onDesign(null)} size="sm" className="h-8">
             <Plus className="size-3.5" />

@@ -88,7 +88,7 @@ export default function MenuManagerPage() {
       <ConsolePageHeader
         defaultTitle="菜单管理"
         icon={Layers}
-        subtitle={`当前共 ${tree?.length ?? 0} 个顶级节点 · 支持拖拽排序与改挂`}
+        defaultSubtitle={`当前共 ${tree?.length ?? 0} 个顶级节点 · 支持拖拽排序与改挂`}
         actions={
           <>
             <ToggleGroup

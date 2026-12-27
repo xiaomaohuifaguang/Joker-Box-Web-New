@@ -121,7 +121,7 @@ export function CodeTableListPanel({
       <ConsolePageHeader
         defaultTitle="码表管理"
         icon={BookText}
-        subtitle={`共 ${total.toLocaleString()} 套字典 · 支持扁平与树形结构`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 套字典 · 支持扁平与树形结构`}
         actions={
           <Button onClick={openAdd} size="sm" className="h-8">
             <Plus className="size-3.5" />

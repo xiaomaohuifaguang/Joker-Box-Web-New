@@ -113,7 +113,7 @@ export default function ${entityName}ManagerPage() {
     <div className="flex h-full flex-col gap-4">
       <ConsolePageHeader
         defaultTitle="${tableComment}"
-        subtitle={`共 ${r"${total.toLocaleString()}"} 条记录`}
+        defaultSubtitle={`共 ${r"${total.toLocaleString()}"} 条记录`}
         actions={
           <Button onClick={openAdd} size="sm" className="h-8">
             <Plus className="size-3.5" />

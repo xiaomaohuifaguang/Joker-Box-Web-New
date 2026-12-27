@@ -34,7 +34,7 @@ export default function DisplayBoardPage() {
       <ConsolePageHeader
         defaultTitle="数据展板"
         icon={LayoutDashboard}
-        subtitle={updatedLabel}
+        defaultSubtitle={updatedLabel}
         actions={
           <Button
             variant="outline"

@@ -390,7 +390,7 @@ export function MenuFormDialog({
                       <Input
                         value={form.description}
                         onChange={(e) => set("description", e.target.value)}
-                        placeholder="选填"
+                        placeholder="选填，配置后优先作为页面描述展示"
                       />
                     </div>
                   </div>
@@ -491,7 +491,7 @@ export function MenuFormDialog({
             <Input
               value={form.description}
               onChange={(e) => set("description", e.target.value)}
-              placeholder="选填"
+              placeholder="选填，配置后优先作为页面描述展示"
             />
           </div>
         )}

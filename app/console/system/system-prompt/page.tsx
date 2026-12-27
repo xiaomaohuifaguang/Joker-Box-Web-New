@@ -108,7 +108,7 @@ export default function SystemPromptPage() {
       <ConsolePageHeader
         defaultTitle="系统提示"
         icon={Megaphone}
-        subtitle={`共 ${total.toLocaleString()} 条公告 · 到期自动下线`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条公告 · 到期自动下线`}
         actions={
           <Button onClick={openAdd} size="sm" className="h-8">
             <Plus className="size-3.5" />

@@ -99,7 +99,7 @@ export default function DynamicFormFieldGroupTemplatePage() {
             <ConsolePageHeader
                 defaultTitle="字段组模板管理"
                 icon={LayoutGrid}
-                subtitle={`共 ${total.toLocaleString()} 个字段组合模板`}
+                defaultSubtitle={`共 ${total.toLocaleString()} 个字段组合模板`}
                 actions={
                     <Button onClick={openAdd} size="sm" className="h-8">
                         <Plus className="size-3.5" />

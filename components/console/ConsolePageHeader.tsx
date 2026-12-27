@@ -19,12 +19,13 @@ const OBSIDIAN_HEADER_SHEEN = {
 };
 
 // 后台曜石冠顶页头（方案 B · 曜石冠顶台）：
-// - 列表页传 defaultTitle：自动跟随当前命中的后台菜单名、图标与描述，未命中时兜底 defaultTitle / icon。
-// - 二级详情页传 title：显式锁定业务对象名，不被菜单名称覆盖。
+// - 列表/工具页传 defaultTitle / defaultSubtitle：自动跟随当前命中的后台菜单名、图标与描述，未命中或未填时兜底默认值。
+// - 二级详情页或动态运行态传 title / subtitle：显式锁定业务对象名/动态摘要，不被菜单配置覆盖。
 export function ConsolePageHeader({
   title,
   defaultTitle,
   subtitle,
+  defaultSubtitle,
   icon: Icon,
   leading,
   actions,
@@ -32,10 +33,12 @@ export function ConsolePageHeader({
 }: {
   /** 显式锁定标题（详情子视图传它，优先级最高） */
   title?: string;
-  /** 默认标题（列表页传它；命中菜单时自动显示菜单名） */
+  /** 默认标题（列表/工具页传它；命中菜单时优先显示 menu.name） */
   defaultTitle?: string;
-  /** 副标题/数据摘要；未传且非锁定标题时兜底读取 menu.description */
+  /** 显式锁定副标题（详情子视图或动态运行态传它，优先级最高，不被 menu.description 覆盖） */
   subtitle?: ReactNode;
+  /** 默认副标题（列表/工具页传它；非锁定标题且命中菜单配了 description 时整条替换为 menu.description） */
+  defaultSubtitle?: ReactNode;
   /** 页面默认图标（未命中菜单或菜单未配图标时使用） */
   icon?: LucideIcon;
   /** 可选前置控件（如详情页返回按钮） */
@@ -45,9 +48,11 @@ export function ConsolePageHeader({
   className?: string;
 }) {
   const activeMenu = useActiveMenu(MENU_TYPE.CONSOLE);
-  const resolvedTitle = title ?? activeMenu?.name ?? defaultTitle ?? "";
+  const menuName = activeMenu?.name?.trim() || undefined;
+  const menuDesc = activeMenu?.description?.trim() || undefined;
+  const resolvedTitle = title ?? menuName ?? defaultTitle ?? "";
   const resolvedSubtitle =
-    subtitle ?? (!title ? activeMenu?.description : undefined);
+    subtitle ?? (!title ? menuDesc : undefined) ?? defaultSubtitle;
   const useMenuIcon = !title && !!activeMenu?.icon;
 
   return (

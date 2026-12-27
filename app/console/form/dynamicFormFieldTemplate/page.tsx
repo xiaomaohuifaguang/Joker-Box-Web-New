@@ -96,7 +96,7 @@ export default function DynamicFormFieldTemplatePage() {
             <ConsolePageHeader
                 defaultTitle="字段模板管理"
                 icon={Component}
-                subtitle={`共 ${total.toLocaleString()} 个可复用字段模板`}
+                defaultSubtitle={`共 ${total.toLocaleString()} 个可复用字段模板`}
                 actions={
                     <Button onClick={openAdd} size="sm" className="h-8">
                         <Plus className="size-3.5" />

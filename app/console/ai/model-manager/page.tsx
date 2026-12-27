@@ -137,7 +137,7 @@ export default function ModelManagerPage() {
       <ConsolePageHeader
         defaultTitle="模型管理"
         icon={Sparkles}
-        subtitle={`共 ${total.toLocaleString()} 个模型 · 支持设置默认对话/向量模型`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 个模型 · 支持设置默认对话/向量模型`}
         actions={
           <>
             <ToggleGroup

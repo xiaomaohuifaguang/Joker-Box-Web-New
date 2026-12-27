@@ -109,7 +109,7 @@ export default function ApiManagerPage() {
       <ConsolePageHeader
         defaultTitle="API 管理"
         icon={Server}
-        subtitle={`共 ${total.toLocaleString()} 条接口 · 支持白名单与服务分组治理`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 条接口 · 支持白名单与服务分组治理`}
         actions={
           <Button
             variant="outline"

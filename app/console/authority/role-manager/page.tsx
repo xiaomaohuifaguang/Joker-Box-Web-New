@@ -115,7 +115,7 @@ export default function RoleManagerPage() {
       <ConsolePageHeader
         defaultTitle="角色管理"
         icon={ShieldCheck}
-        subtitle={`共 ${total.toLocaleString()} 个角色 · 支持复制权限与批量授权`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 个角色 · 支持复制权限与批量授权`}
         actions={
           <Button onClick={openAdd} size="sm" className="h-8">
             <Plus className="size-3.5" />

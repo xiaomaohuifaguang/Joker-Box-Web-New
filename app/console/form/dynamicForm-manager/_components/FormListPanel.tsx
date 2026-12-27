@@ -144,7 +144,7 @@ export function FormListPanel({
       <ConsolePageHeader
         defaultTitle="表单设计"
         icon={FileSpreadsheet}
-        subtitle={`共 ${total.toLocaleString()} 套表单定义 · 支持版本发布与链接分发`}
+        defaultSubtitle={`共 ${total.toLocaleString()} 套表单定义 · 支持版本发布与链接分发`}
         actions={
           <Button onClick={() => onDesign(null)} size="sm" className="h-8">
             <Plus className="size-3.5" />

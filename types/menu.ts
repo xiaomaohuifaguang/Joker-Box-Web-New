@@ -30,7 +30,7 @@ export interface Menu {
   icon?: string;
   /** 子菜单 */
   children?: Menu[];
-  /** 描述（非必填；仅前台子菜单展示，有值才渲染） */
+  /** 描述（非必填；前台子菜单展示，同时优先作为命中路由页面的描述文案，未填时回退页面默认描述） */
   description?: string;
   /** 是否白名单："1" 是（未登录时后端也返回，即未登录可见）/ "0" 否 */
   whiteList: string;
