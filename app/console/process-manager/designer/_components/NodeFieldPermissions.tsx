@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ListChecks } from "lucide-react";
+import { Eye, ListChecks } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -133,18 +133,18 @@ export function NodeFieldPermissions({
 
   return (
     <>
-      {/* 触发按钮：显示已设非默认权限的字段数。 */}
+      {/* 触发按钮：显示已设非默认权限的字段数；只读态仍可点开查看。 */}
       <Button
         type="button"
         variant="outline"
         size="sm"
-        className="w-full justify-start"
+        className="h-8 w-full justify-start text-xs"
         onClick={openDialog}
       >
-        <ListChecks className="h-4 w-4" />
-        配置字段权限
+        {readOnly ? <Eye className="size-3.5 text-brand" /> : <ListChecks className="size-3.5 text-brand" />}
+        {readOnly ? "查看字段权限" : "配置字段权限"}
         {value.length > 0 && (
-          <span className="ml-auto rounded-full bg-primary/10 px-1.5 text-xs font-medium text-primary">
+          <span className="ml-auto rounded-full bg-brand/10 px-1.5 text-xs font-medium text-brand">
             {value.length}
           </span>
         )}

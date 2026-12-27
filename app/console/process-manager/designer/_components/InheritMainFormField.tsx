@@ -39,7 +39,7 @@ export function InheritMainFormField({
 }) {
   const disabled = readOnly || !mainFormBound;
   return (
-    <div className="grid gap-2.5 border-t pt-3">
+    <div className="grid gap-2.5">
       <div
         data-validation-field="inheritMainForm"
         className={cn(
