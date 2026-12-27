@@ -118,7 +118,7 @@ export function UserIdentity() {
             <div className="flex items-start gap-2">
               <Building2 className="mt-0.5 size-3.5 shrink-0 text-(--ink-muted)" />
               {/* 机构可能多且名称长：换行全显，高度封顶可滚动；超长名 title 悬停见全名 */}
-              <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto [scrollbar-width:thin]">
+              <div className="flex max-h-24 flex-wrap gap-1 overflow-y-auto [--scrollbar-thumb:color-mix(in_oklab,var(--ink-brand)_38%,transparent)] [--scrollbar-thumb-hover:color-mix(in_oklab,var(--ink-brand)_78%,var(--ink-fg))] [--scrollbar-thumb-active:var(--ink-brand)]">
                 {user.orgs.map((o) => (
                   <span
                     key={o.id ?? o.name}
