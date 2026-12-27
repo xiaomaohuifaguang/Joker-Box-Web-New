@@ -22,9 +22,9 @@ state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分�
 
 ## 共享件（`_components/`，申请/审批跨目录复用，申请侧放 application/_components）
 
-- `ProcessForm.tsx`：流程表单接入。`hasProcessForm` 判空、`seedProcessFormValues` 回填草稿 value、`ProcessFormFields` 把节点**字段权限 permission**（HIDDEN/READONLY/REQUIRED，优先级高于表单设计配置）映射进字段后用共享 `DynamicFormRenderer` 渲染。readOnly=整表只读（查看态）；linkage=是否引入联动（查看默认不引入，可用「按联动显示」开关切）。
-- `ProcessWorkHeader.tsx`：详情头部（编号/标题/流程名版本/状态徽标）。
-- `NextTaskCandidatePicker.tsx`：下一用户任务候选人选择（审批类型 **7/8/9 上一节点选择**）。仅渲染需选人的节点（type∈{7,8,9} 且有 candidateUsers，候选人后端已给定、只含 id+nickname，不走远程搜索）；每节点一个**选择器**（触发器 + 内联绝对定位下拉面板不 portal、面板带搜索，交互对齐动态表单 `MultiSelectControl`：div role=button + pointerdown 外部收起），7 单选、8/9 多选。值=`Record<nodeId, number[]>`，提交装进 `ProcessHandleParam.nodeCandidateUsersChoose`；`missingChooseNodes()` 校验。**坑**：`nodeId` 是该功能前提（选择器 React key + `nodeCandidateUsersChoose` 的 map key 都用它），后端若不返回会表现为「选项能 hover 但点击无效 + 控制台 duplicate empty key 警告」——选择器 `onChange` 有 `nodeId != null` 守卫会静默吞掉点击。
+- `ProcessForm.tsx`：流程表单接入。`hasProcessForm` 判空、`seedProcessFormValues` 回填草稿 value、`useHasVisibleProcessForm` 实时判断当前权限与联动下是否存在可见字段（驱动 B1 有表双栏 / 无表居中自适应）、`ProcessFormFields` 把节点**字段权限 permission**（HIDDEN/READONLY/REQUIRED，优先级高于表单设计配置）映射进字段后用共享 `DynamicFormRenderer` 渲染。readOnly=整表只读（查看态）；linkage=是否引入联动（查看默认不引入，可用「按联动显示」开关切）。
+- `ProcessWorkHeader.tsx`：详情与无表单居中批办卡头部（№ 钢印编号 + 任务胶囊 + `font-brand` 标题 + 流程名版本 + 微倾斜状态徽标）。
+- `NextTaskCandidatePicker.tsx`：下一用户任务候选人选择（审批类型 **7/8/9 上一节点选择**），支持 `columns`（`1` 窄栏单列 / `2` 居中卡双列 / 默认 `4`）与 `className`。仅渲染需选人的节点（type∈{7,8,9} 且有 candidateUsers，候选人后端已给定、只含 id+nickname，不走远程搜索）；每节点一个**选择器**（触发器 + 内联绝对定位下拉面板不 portal、面板带搜索，交互对齐动态表单 `MultiSelectControl`：div role=button + pointerdown 外部收起），7 单选、8/9 多选。值=`Record<nodeId, number[]>`，提交装进 `ProcessHandleParam.nodeCandidateUsersChoose`；`missingChooseNodes()` 校验。**坑**：`nodeId` 是该功能前提（选择器 React key + `nodeCandidateUsersChoose` 的 map key 都用它），后端若不返回会表现为「选项能 hover 但点击无效 + 控制台 duplicate empty key 警告」——选择器 `onChange` 有 `nodeId != null` 守卫会静默吞掉点击。
 
 ## 表单 + 下一任务选人的提交/校验约定（Start/Edit/Handle 三视图一致）
 
@@ -32,7 +32,12 @@ state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分�
 - 校验时机：**「发起 start / 通过 pass」才强制**——表单必填（`rendererRef.validate()`）+ 7/8/9 选人（`missingChooseNodes`）；**存草稿 saveDraft / 驳回 back / 拒绝 reject 不校验**。
 - `nextUserTaskInfos`：startInfo 与 `processName` 同级、info 与 `processDefinitionName` 同级；**仅 7/8/9 返回 candidateUsers**，其它审批类型不返回、前台不展示。
 
+## 视觉与布局（方案 A 列表 + 方案 B1 自适应工单页）
+
+- **申请中心 / 审批中心列表**（**方案 A · 浮岛签批台**）：通过 `useActiveMenu(MENU_TYPE.FRONT)` 优先带入菜单图标/标题/描述（回退 `${processTypeName(processType)}申请中心` / `审批中心`）。申请中心顶部为快捷发起浮岛网格（`StartProcessSection`，超 6 项出现筛选框）；两中心列表均为圆角浮岛卡 + 胶囊页签 + 圆角搜索框 + 底部分页栏。
+- **四工单视图**（`StartView` / `EditView` / `DetailView` / `HandleView`，**方案 B1 · 自适应居中收束**）：通过 `useHasVisibleProcessForm` 判定当前是否有可见表单字段——有可见字段时走 **8/4 双栏签批台**（左表单单据 / 右粘性工单信息与操作栏，`ProcessFlowButtons` 用 `fullWidth`）；无表单或全部隐藏时自动收束为 **居中 `max-w-2xl` 精致批办卡**，避免左侧大片留白。
+
 ## 各 `_components/`
 
-- 申请：`InstanceListPanel`（tab+搜索+表格+分页；操作列 待处理=处理/草稿=编辑/其他=查看；**行 key=id+taskId 复合**——待处理 tab 同一实例可多任务多行，单 id 撞 key）、`StartProcessSection`（搜索式下拉选已发布流程）、`StartView`（发起）、`EditView`（草稿编辑，body 带 `id`）、`DetailView`（只读详情 + 待认领时「确认认领」）。
-- 审批：`ApprovalListPanel`（tab+列表；操作进 handle/claim/view；行 key 同上做 id+taskId 复合——待办/待认领同一实例多任务多行）、`HandleView`（处理：可编辑表单+联动 + 审批操作 pass/reject/back，点按钮弹确认框可填意见；back 仅 backType=choose 需选目标节点）。
+- 申请：`InstanceListPanel`（浮岛卡+胶囊 tab+搜索+表格+分页；操作列 待处理=处理/草稿=编辑/其他=查看；**行 key=id+taskId 复合**——待处理 tab 同一实例可多任务多行，单 id 撞 key）、`StartProcessSection`（3 列快捷发起浮岛网格）、`StartView`（发起，B1 自适应）、`EditView`（草稿编辑，B1 自适应，body 带 `id`）、`DetailView`（只读详情 + 待认领时「确认认领」，B1 自适应）。
+- 审批：`ApprovalListPanel`（浮岛卡+胶囊 tab+列表；操作进 handle/claim/view；行 key 同上做 id+taskId 复合——待办/待认领同一实例多任务多行）、`HandleView`（处理，B1 自适应：可编辑表单+联动 + 审批操作 pass/reject/back，点按钮弹确认框可填意见；back 仅 backType=choose 需选目标节点）。

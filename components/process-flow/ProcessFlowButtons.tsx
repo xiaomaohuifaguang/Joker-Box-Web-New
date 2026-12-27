@@ -29,6 +29,7 @@ export function ProcessFlowButtons({
   definitionId,
   version,
   track,
+  fullWidth = false,
   className,
 }: {
   /** 流程定义 id（空则不渲染） */
@@ -37,6 +38,8 @@ export function ProcessFlowButtons({
   version?: string;
   /** 流程追踪信息（有则追加「流程追踪」按钮） */
   track?: ProcessTrack;
+  /** 窄栏铺满模式（用于右栏工单信息卡） */
+  fullWidth?: boolean;
   className?: string;
 }) {
   // 弹窗打开来源：null=关闭；preview=纯预览；track=追踪（图例+高亮）。
@@ -119,14 +122,40 @@ export function ProcessFlowButtons({
 
   return (
     <div className={className}>
-      <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => openWith("preview")}>
-          <Workflow className="h-4 w-4" />
+      <div
+        className={
+          fullWidth
+            ? track
+              ? "grid grid-cols-2 gap-2"
+              : "grid grid-cols-1 gap-2"
+            : "flex flex-wrap gap-2"
+        }
+      >
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => openWith("preview")}
+          className={
+            fullWidth
+              ? "w-full rounded-xl border-border/70 bg-background/70 hover:border-brand/45"
+              : "rounded-full border-border/70 bg-surface/90 shadow-2xs hover:border-brand/45"
+          }
+        >
+          <Workflow className="h-4 w-4 text-muted-foreground" />
           流程预览
         </Button>
         {track && (
-          <Button variant="outline" size="sm" onClick={() => openWith("track")}>
-            <Route className="h-4 w-4" />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => openWith("track")}
+            className={
+              fullWidth
+                ? "w-full rounded-xl border-border/70 bg-background/70 hover:border-brand/45"
+                : "rounded-full border-border/70 bg-surface/90 shadow-2xs hover:border-brand/45"
+            }
+          >
+            <Route className="h-4 w-4 text-muted-foreground" />
             流程追踪
           </Button>
         )}

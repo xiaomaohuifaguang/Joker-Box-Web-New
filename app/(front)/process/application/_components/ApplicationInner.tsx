@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { FileText } from "lucide-react";
 import { Container } from "@/components/Container";
+import { MenuIcon } from "@/components/menuIcons";
+import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { processTypeName, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import type { ProcessInstanceType } from "@/types";
+import { MENU_TYPE, type ProcessInstanceType } from "@/types";
 import { InstanceListPanel } from "./InstanceListPanel";
 import { StartProcessSection } from "./StartProcessSection";
 import { DetailView } from "./DetailView";
@@ -86,6 +89,12 @@ export function ApplicationInner({ processType }: { processType?: string }) {
 
   const [activeTab, setActiveTab] = useState<ProcessInstanceType>("1");
   const [refreshKey, setRefreshKey] = useState(0);
+  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const menuTitle =
+    activeMenu?.name?.trim() || `${processTypeName(processType)}申请中心`;
+  const menuDesc =
+    activeMenu?.description?.trim() || "选择流程发起申请，或查看我发起的流程进度。";
+  const menuIcon = activeMenu?.icon;
 
   const go = useCallback(
     (v: View) => {
@@ -157,36 +166,37 @@ export function ApplicationInner({ processType }: { processType?: string }) {
   }
 
   return (
-    <Container className="py-8 md:py-12">
-      <header className="mb-6">
-        <h1 className="text-page-title font-semibold">
-          {processTypeName(processType)}申请中心
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          选择流程发起申请，或查看我发起的流程。
-        </p>
+    <Container className="max-w-6xl flex-1 space-y-5 py-8 md:py-10">
+      <header className="flex flex-wrap items-center gap-3.5 px-1">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand/12 text-foreground ring-1 ring-brand/20">
+          {menuIcon ? (
+            <MenuIcon name={menuIcon} className="size-5" />
+          ) : (
+            <FileText className="size-5" />
+          )}
+        </span>
+        <div className="min-w-0">
+          <h1 className="font-brand text-3xl font-normal tracking-tight text-foreground">
+            {menuTitle}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{menuDesc}</p>
+        </div>
       </header>
 
-      <section className="mb-8">
-        <h2 className="mb-3 text-sm font-medium text-muted-foreground">发起流程</h2>
-        <StartProcessSection
-          processCategory={processCategory}
-          onStart={(id) => go({ name: "start", definitionId: id })}
-        />
-      </section>
+      <StartProcessSection
+        processCategory={processCategory}
+        onStart={(id) => go({ name: "start", definitionId: id })}
+      />
 
-      <section>
-        <h2 className="mb-3 text-sm font-medium text-muted-foreground">我的流程</h2>
-        <InstanceListPanel
-          activeTab={activeTab}
-          onTabChange={setActiveTab}
-          refreshKey={refreshKey}
-          processCategory={processCategory}
-          onView={(id) => go({ name: "detail", instanceId: id })}
-          onEdit={(id) => go({ name: "edit", instanceId: id })}
-          onOpenTask={(id, taskId) => go({ name: "handle", instanceId: id, taskId })}
-        />
-      </section>
+      <InstanceListPanel
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        refreshKey={refreshKey}
+        processCategory={processCategory}
+        onView={(id) => go({ name: "detail", instanceId: id })}
+        onEdit={(id) => go({ name: "edit", instanceId: id })}
+        onOpenTask={(id, taskId) => go({ name: "handle", instanceId: id, taskId })}
+      />
     </Container>
   );
 }

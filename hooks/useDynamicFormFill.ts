@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { format } from "date-fns";
 import { toast } from "sonner";
 import { type ApiError, notifyApiError } from "@/lib/api";
 import {
@@ -20,6 +21,7 @@ export function useDynamicFormFill(formId: string | null, version: string | null
   const [loadError, setLoadError] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submittedAt, setSubmittedAt] = useState<string | null>(null);
   // 竞态守卫：重拉/参数变化时旧响应不覆盖新状态。
   const loadSeq = useRef(0);
 
@@ -32,10 +34,12 @@ export function useDynamicFormFill(formId: string | null, version: string | null
       setStatus("error");
       setLoadError("缺少参数 formId");
       setForm(null);
+      setSubmittedAt(null);
       return false;
     }
     setStatus("loading");
     setLoadError(null);
+    setSubmittedAt(null);
     return true;
   }, [formId]);
 
@@ -107,6 +111,7 @@ export function useDynamicFormFill(formId: string | null, version: string | null
           version: version || form?.version || undefined,
           data: collect(),
         });
+        setSubmittedAt(format(new Date(), "yyyy-MM-dd HH:mm:ss"));
         setStatus("submitted");
       } catch (e) {
         setStatus("filling");
@@ -123,10 +128,27 @@ export function useDynamicFormFill(formId: string | null, version: string | null
     [formId, version, form],
   );
 
+  // 重置当前输入与错误态（不重拉 info）。
+  const reset = useCallback(() => {
+    setValues({});
+    setErrors({});
+  }, []);
+
   // 再填一次：重拉 info 保证一致性（load 内已清 values/errors + 状态回 filling）。
   const refill = useCallback(() => {
     void load();
   }, [load]);
 
-  return { status, form, loadError, values, errors, setValue, submit, refill };
+  return {
+    status,
+    form,
+    loadError,
+    values,
+    errors,
+    submittedAt,
+    setValue,
+    submit,
+    reset,
+    refill,
+  };
 }

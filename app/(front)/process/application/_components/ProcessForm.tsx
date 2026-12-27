@@ -1,10 +1,17 @@
 "use client";
 
-import type { Ref } from "react";
+import { useMemo, type Ref } from "react";
 import {
   DynamicFormRenderer,
   type DynamicFormRendererHandle,
 } from "@/app/console/form/dynamicForm-manager/_components/DynamicFormRenderer";
+import {
+  computeFieldState,
+  rulesUseOrgTree,
+  type LinkageEvalContext,
+} from "@/app/console/form/dynamicForm-manager/_components/linkage";
+import { useDynamicFormFieldTypes } from "@/hooks/useDynamicFormFieldTypes";
+import { useOrgTreeIndex } from "@/lib/org-tree";
 import type {
   DynamicFormField,
   DynamicFormFieldGroup,
@@ -49,6 +56,63 @@ function applyPermission(f: DynamicFormField, readOnly?: boolean): DynamicFormFi
     return { ...f, ...(readOnly ? { visible: true } : {}), required: "1" };
   // VISIBLE / 空 / 未知：不限制。查看态额外把自身 visible=false 放开。
   return readOnly ? { ...f, visible: true } : f;
+}
+
+// 实时计算当前节点是否存在至少一个可见表单字段（兼容字段权限 HIDDEN 与联动规则）。
+// 与 DynamicFormRenderer 共用组织树/字段类型模块级缓存，不产生重复请求。
+export function useHasVisibleProcessForm(
+  form: TaskFormVO | undefined,
+  values: Record<string, unknown>,
+  options?: { readOnly?: boolean; linkage?: boolean },
+): boolean {
+  const readOnly = options?.readOnly;
+  const useLinkage = options?.linkage ?? !readOnly;
+
+  const allFields = useMemo(() => {
+    const g = form?.globalForm;
+    if (!g) return [] as DynamicFormField[];
+    return [
+      ...(g.fields ?? []).map((f) => applyPermission(f, readOnly)),
+      ...(g.groups ?? []).flatMap((gr) =>
+        gr.fields.map((f) => applyPermission(f, readOnly)),
+      ),
+    ];
+  }, [form, readOnly]);
+
+  const linkageRules = useMemo(
+    () => (useLinkage ? (form?.globalForm?.linkageRules ?? []) : []),
+    [form, useLinkage],
+  );
+
+  const needOrgTree = useMemo(
+    () => rulesUseOrgTree(linkageRules),
+    [linkageRules],
+  );
+  const { index: orgIndex } = useOrgTreeIndex(needOrgTree);
+  const needFieldTypes = useMemo(
+    () =>
+      linkageRules.some((r) => r.enable) &&
+      allFields.some((f) => f.type === "CUSTOM"),
+    [linkageRules, allFields],
+  );
+  const { descriptors } = useDynamicFormFieldTypes(needFieldTypes);
+
+  return useMemo(() => {
+    if (allFields.length === 0) return false;
+    const fieldMap = new Map(allFields.map((f) => [f.fieldId, f]));
+    const evalCtx: LinkageEvalContext = {
+      fields: fieldMap,
+      orgParentMap: orgIndex.parentMap,
+      descriptors,
+    };
+    const vals: Record<string, unknown> = {};
+    for (const f of allFields) {
+      vals[f.fieldId] = f.fieldId in values ? values[f.fieldId] : f.defaultValue;
+    }
+    return allFields.some(
+      (f) => computeFieldState(f, linkageRules, vals, evalCtx).visible,
+    );
+  }, [allFields, linkageRules, values, orgIndex.parentMap, descriptors]);
 }
 
 // 流程表单渲染：把 permission 映射进字段后用共享 DynamicFormRenderer。键=fieldId。
