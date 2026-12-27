@@ -11,6 +11,7 @@ import {
   rejectProcessTask,
   backProcessTask,
 } from "@/lib/api/process";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
@@ -42,6 +43,7 @@ import type { DynamicFormRendererHandle } from "@/app/console/form/dynamicForm-m
 import {
   hasProcessForm,
   seedProcessFormValues,
+  useHasVisibleProcessForm,
   ProcessFormFields,
 } from "../../application/_components/ProcessForm";
 import {
@@ -52,12 +54,14 @@ import { ProcessWorkHeader } from "../../application/_components/ProcessWorkHead
 import {
   NEXT_TASK_CHOOSE_TYPES,
   PROCESS_BUTTON_ACTIONS,
+  PROCESS_INSTANCE_STATUS,
+  PROCESS_INSTANCE_STATUS_FALLBACK,
   type ProcessInstance,
 } from "@/types";
 
-// 处理任务视图（待办进入）：可编辑表单 + 始终引入联动（填写态，无「按联动显示」开关）。
-// 审批操作（pass 通过 / reject 拒绝 / back 驳回）点按钮弹确认框（可填审批意见），确认后调对应接口。
-// actionLabels：按动作覆盖按钮文案（如申请中心待处理把 pass 显示为「提交」），缺省用 PROCESS_BUTTON_ACTIONS。
+// 处理任务视图（方案 B1 · 自适应居中收束）：
+// 有可见表单时走 8/4 双栏签批台（左表单 / 右粘性工单信息与签批决策）；
+// 未绑定表单或节点无可见字段时收束为居中 max-w-2xl 精致批办卡，避免左侧大片留白。
 export function HandleView({
   instanceId,
   taskId,
@@ -117,6 +121,11 @@ export function HandleView({
   }, [instanceId, taskId]);
 
   const showForm = hasProcessForm(detail?.taskForm);
+  const hasVisibleForm = useHasVisibleProcessForm(detail?.taskForm, values, {
+    readOnly: false,
+    linkage: true,
+  });
+
   // 可用审批按钮（后端 buttonActions 控制）；未知动作不渲染。
   const actions = (detail?.buttonActions ?? []).filter(
     (a) => PROCESS_BUTTON_ACTIONS[a] != null,
@@ -132,6 +141,16 @@ export function HandleView({
   const directReturnName =
     pendingDirectReturn?.returnToNodeName || pendingDirectReturn?.returnToNodeId || "";
   const isChooseReturnStrategy = backConfig?.backReturnStrategy === "choose_on_back";
+
+  const hasChooseCandidates =
+    pendingDirectReturn?.gatewayGuardEnabled === true &&
+    (detail?.nextUserTaskInfos?.some(
+      (n) =>
+        n.type != null &&
+        (NEXT_TASK_CHOOSE_TYPES as readonly number[]).includes(n.type) &&
+        (n.candidateUsers?.length ?? 0) > 0,
+    ) ??
+      false);
 
   // 点按钮 -> 开确认框（清空意见/节点/重置重提策略）。
   function openConfirm(action: "pass" | "reject" | "back") {
@@ -150,6 +169,7 @@ export function HandleView({
       const errs = rendererRef.current?.validate() ?? {};
       setErrors(errs);
       if (Object.keys(errs).length > 0) {
+        rendererRef.current?.scrollToFirstError(errs);
         toast.error("请完善表单必填项");
         return;
       }
@@ -205,137 +225,298 @@ export function HandleView({
   const confirmMeta =
     confirmAction != null ? PROCESS_BUTTON_ACTIONS[confirmAction] : null;
   const confirmLabel = confirmAction != null ? labelOf(confirmAction) : null;
+  const st =
+    PROCESS_INSTANCE_STATUS[detail?.processStatus ?? ""] ??
+    PROCESS_INSTANCE_STATUS_FALLBACK;
+  const subtitle = `${detail?.processDefinitionName ?? ""}${
+    detail?.processDefinitionVersion ? ` · v${detail.processDefinitionVersion}` : ""
+  }`;
+
+  const directReturnBanner = pendingDirectReturn ? (
+    <div className="flex items-start gap-2.5 rounded-xl border border-info/35 bg-info/10 px-4 py-3 text-xs text-foreground">
+      <CornerUpLeft className="mt-0.5 size-4 shrink-0 text-info" />
+      <p className="leading-relaxed">
+        本任务由「<span className="font-medium">{directReturnName}</span>
+        」驳回，提交后将直接返回「<span className="font-medium">{directReturnName}</span>」
+        {pendingDirectReturn.gatewayGuardEnabled
+          ? "；若修改了分支条件字段，将自动按原流程重新审批。"
+          : "处理。"}
+      </p>
+    </div>
+  ) : null;
+
+  function renderActionButton(
+    action: "pass" | "reject" | "back",
+    full?: boolean,
+  ) {
+    const isBlockedBack = action === "back" && backBlockedReason != null;
+    const cls = cn(
+      "inline-flex items-center justify-center rounded-xl text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
+      full && "w-full",
+      action === "pass"
+        ? "h-10 bg-brand px-5 text-sm text-background shadow-2xs hover:opacity-90"
+        : action === "reject"
+          ? "h-9 border border-destructive/30 bg-destructive/6 px-4 text-destructive hover:bg-destructive/12"
+          : "h-9 border border-border/75 bg-background px-4 text-foreground hover:border-brand/45",
+    );
+    if (isBlockedBack) {
+      return (
+        <Tooltip key={action}>
+          <TooltipTrigger asChild>
+            <span tabIndex={0} className={cn("inline-flex cursor-not-allowed", full && "w-full")}>
+              <button type="button" disabled className={cls}>
+                {labelOf("back")}
+              </button>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            {backBlockedReason}
+          </TooltipContent>
+        </Tooltip>
+      );
+    }
+    return (
+      <button
+        key={action}
+        type="button"
+        onClick={() => openConfirm(action)}
+        className={cls}
+      >
+        {labelOf(action)}
+      </button>
+    );
+  }
+
+  const secondaryActions = actions.filter(
+    (a): a is "reject" | "back" => a === "reject" || a === "back",
+  );
+  const hasPass = actions.includes("pass");
 
   return (
-    <Container className="py-8 md:py-12">
-      <Button variant="ghost" size="sm" onClick={onBack} className="mb-4 -ml-2 text-muted-foreground">
-        <ArrowLeft className="h-4 w-4" />
-        返回
-      </Button>
-      <header className="mb-6">
-        {loading ? (
-          <Skeleton className="h-16 w-72" />
-        ) : (
-          <ProcessWorkHeader
-            code={detail?.code}
-            title={detail?.title}
-            subtitle={`${detail?.processDefinitionName ?? ""}${
-              detail?.processDefinitionVersion
-                ? ` · v${detail.processDefinitionVersion}`
-                : ""
-            }`}
-            processStatus={detail?.processStatus}
-            taskName={detail?.taskName}
-            action={
-              <ProcessFlowButtons
-                definitionId={detail?.processDefinitionId}
-                version={detail?.processDefinitionVersion}
-                track={detail?.processTrack}
-              />
-            }
-          />
-        )}
-      </header>
+    <Container
+      className={cn(
+        "flex-1 py-8 md:py-10",
+        loading || hasVisibleForm ? "max-w-6xl" : "max-w-2xl",
+      )}
+    >
+      <div className="mb-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          返回
+        </Button>
+      </div>
 
       {loading ? (
-        <div className="flex flex-col gap-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Skeleton key={i} className="h-9 w-full" />
-          ))}
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="space-y-4 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm lg:col-span-8">
+            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-9 w-72 max-w-full" />
+            <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-24 w-full rounded-xl sm:col-span-2" />
+            </div>
+          </div>
+          <div className="space-y-4 lg:col-span-4">
+            <Skeleton className="h-40 w-full rounded-2xl" />
+            <Skeleton className="h-44 w-full rounded-2xl" />
+          </div>
         </div>
       ) : detail == null ? (
-        <p className="py-6 text-sm text-muted-foreground">加载失败</p>
-      ) : (
-        <>
-          {pendingDirectReturn && (
-            <div className="mb-6 flex items-start gap-2.5 rounded-lg border border-info/35 bg-info/10 px-3.5 py-2.5 text-sm text-foreground">
-              <CornerUpLeft className="mt-0.5 h-4 w-4 shrink-0 text-info" />
-              <p className="leading-relaxed">
-                本任务由「<span className="font-medium">{directReturnName}</span>
-                」驳回，提交后将直接返回「<span className="font-medium">{directReturnName}</span>」
-                {pendingDirectReturn.gatewayGuardEnabled
-                  ? "；若修改了分支条件字段，将自动按原流程重新审批。"
-                  : "处理。"}
+        <div className="rounded-2xl border border-border/65 bg-surface px-6 py-16 text-center text-sm text-muted-foreground shadow-sm">
+          加载失败，请返回重试。
+        </div>
+      ) : hasVisibleForm ? (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          {/* 左 8 列：表单单据 */}
+          <article className="space-y-6 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-7 lg:col-span-8">
+            <header className="border-b border-border/60 pb-5">
+              <p className="font-mono text-xs tracking-wider text-muted-foreground">
+                <span className="mr-0.5 text-foreground/70">№</span>
+                {detail.code || "—"}
               </p>
-            </div>
-          )}
-          {showForm && detail.taskForm && (
-            <ProcessFormFields
-              form={detail.taskForm}
-              values={values}
-              errors={errors}
-              onChange={(id, v) => {
-                setValues((s) => ({ ...s, [id]: v }));
-                setErrors((e) => {
-                  if (!(id in e)) return e;
-                  const next = { ...e };
-                  delete next[id];
-                  return next;
-                });
-              }}
-              rendererRef={rendererRef}
+              <h1 className="mt-1.5 font-brand text-2xl font-normal tracking-tight text-foreground sm:text-3xl">
+                {detail.title || "未命名流程"}
+              </h1>
+            </header>
+
+            {directReturnBanner}
+
+            {showForm && detail.taskForm && (
+              <ProcessFormFields
+                form={detail.taskForm}
+                values={values}
+                errors={errors}
+                onChange={(id, v) => {
+                  setValues((s) => ({ ...s, [id]: v }));
+                  setErrors((e) => {
+                    if (!(id in e)) return e;
+                    const next = { ...e };
+                    delete next[id];
+                    return next;
+                  });
+                }}
+                rendererRef={rendererRef}
+              />
+            )}
+          </article>
+
+          {/* 右 4 列：粘性工单信息 + 签批决策台 */}
+          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--front-chrome-h,4rem)+1rem)] lg:col-span-4 lg:self-start">
+            <section className="rounded-2xl border border-border/65 bg-surface p-5 shadow-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted-foreground">工单信息</span>
+                <Badge variant={st.variant} className="motion-safe:-rotate-2">
+                  {st.label}
+                </Badge>
+              </div>
+              <dl className="mt-3.5 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="shrink-0 text-muted-foreground">流程</dt>
+                  <dd className="truncate font-medium text-foreground">{subtitle || "-"}</dd>
+                </div>
+                {detail.taskName && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">当前任务</dt>
+                    <dd className="truncate rounded-full bg-brand/12 px-2 py-0.5 font-medium text-foreground">
+                      {detail.taskName}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="shrink-0 text-muted-foreground">更新时间</dt>
+                  <dd className="font-mono text-foreground tabular-nums">
+                    {detail.updateTime || "-"}
+                  </dd>
+                </div>
+              </dl>
+              <ProcessFlowButtons
+                fullWidth
+                className="mt-4"
+                definitionId={detail.processDefinitionId}
+                version={detail.processDefinitionVersion}
+                track={detail.processTrack}
+              />
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-border/65 bg-surface p-5 shadow-sm">
+              <h2 className="text-xs font-medium text-muted-foreground">签批决策</h2>
+
+              <NextTaskCandidatePicker
+                columns={1}
+                className="mt-0"
+                infos={detail.nextUserTaskInfos}
+                value={choose}
+                disabled={submitting}
+                onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
+              />
+
+              {hasChooseCandidates && (
+                <p className="text-xs text-muted-foreground">
+                  直返时无需选人；若本次修改触发条件变更重走流程，将按此处所选人员流转。
+                </p>
+              )}
+
+              {actions.length > 0 && (
+                <TooltipProvider>
+                  <div className="space-y-2 pt-1">
+                    {hasPass && renderActionButton("pass", true)}
+                    {secondaryActions.length > 0 && (
+                      <div
+                        className={cn(
+                          "grid gap-2",
+                          secondaryActions.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                        )}
+                      >
+                        {secondaryActions.map((a) => renderActionButton(a, true))}
+                      </div>
+                    )}
+                    {actions.includes("back") && backBlockedReason && (
+                      <p className="text-xs text-muted-foreground">
+                        当前不可驳回：{backBlockedReason}
+                      </p>
+                    )}
+                  </div>
+                </TooltipProvider>
+              )}
+            </section>
+          </aside>
+        </div>
+      ) : (
+        /* 无可见表单：收束为居中 max-w-2xl 精致批办卡 */
+        <article className="rounded-2xl border border-border/65 bg-surface shadow-sm">
+          <div className="rounded-t-2xl border-b border-border/65 bg-background/40 px-6 py-6 sm:px-7">
+            <ProcessWorkHeader
+              code={detail.code}
+              title={detail.title}
+              subtitle={subtitle}
+              processStatus={detail.processStatus}
+              taskName={detail.taskName}
+              action={
+                <ProcessFlowButtons
+                  definitionId={detail.processDefinitionId}
+                  version={detail.processDefinitionVersion}
+                  track={detail.processTrack}
+                />
+              }
             />
-          )}
-          <NextTaskCandidatePicker
-            infos={detail?.nextUserTaskInfos}
-            value={choose}
-            disabled={submitting}
-            onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
-          />
-          {pendingDirectReturn?.gatewayGuardEnabled &&
-            (detail.nextUserTaskInfos?.some(
-              (n) =>
-                n.type != null &&
-                (NEXT_TASK_CHOOSE_TYPES as readonly number[]).includes(n.type) &&
-                (n.candidateUsers?.length ?? 0) > 0,
-            ) ?? false) && (
-              <p className="mt-2 text-xs text-muted-foreground">
+          </div>
+
+          <div className="space-y-5 p-6 sm:p-7">
+            <dl className="grid grid-cols-1 gap-3 rounded-xl border border-border/60 bg-background/45 p-4 text-xs sm:grid-cols-2">
+              <div>
+                <dt className="text-muted-foreground">创建时间</dt>
+                <dd className="mt-1 font-mono text-foreground tabular-nums">
+                  {detail.createTime || "-"}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">更新时间</dt>
+                <dd className="mt-1 font-mono text-foreground tabular-nums">
+                  {detail.updateTime || "-"}
+                </dd>
+              </div>
+            </dl>
+
+            {directReturnBanner}
+
+            <NextTaskCandidatePicker
+              columns={2}
+              className="mt-0"
+              infos={detail.nextUserTaskInfos}
+              value={choose}
+              disabled={submitting}
+              onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
+            />
+
+            {hasChooseCandidates && (
+              <p className="text-xs text-muted-foreground">
                 直返时无需选人；若本次修改触发条件变更重走流程，将按此处所选人员流转。
               </p>
             )}
+          </div>
+
           {actions.length > 0 && (
-            <div className="mt-8 flex flex-col gap-2">
+            <footer className="flex flex-col gap-2 rounded-b-2xl border-t border-border/70 bg-background/35 px-6 py-4 sm:px-7">
               <TooltipProvider>
-                <div className="flex flex-wrap gap-2">
-                  {actions.map((a) => {
-                    const meta = PROCESS_BUTTON_ACTIONS[a];
-                    const isBlockedBack = a === "back" && backBlockedReason != null;
-                    if (isBlockedBack) {
-                      return (
-                        <Tooltip key={a}>
-                          <TooltipTrigger asChild>
-                            <span tabIndex={0} className="inline-flex cursor-not-allowed">
-                              <Button variant={meta.variant} disabled>
-                                {labelOf("back")}
-                              </Button>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent side="top" className="max-w-xs">
-                            {backBlockedReason}
-                          </TooltipContent>
-                        </Tooltip>
-                      );
-                    }
-                    return (
-                      <Button
-                        key={a}
-                        variant={meta.variant}
-                        onClick={() => openConfirm(a as "pass" | "reject" | "back")}
-                      >
-                        {labelOf(a as "pass" | "reject" | "back")}
-                      </Button>
-                    );
-                  })}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                  {secondaryActions.map((a) => renderActionButton(a))}
+                  {hasPass && renderActionButton("pass")}
                 </div>
               </TooltipProvider>
               {actions.includes("back") && backBlockedReason && (
-                <p className="text-xs text-muted-foreground">
+                <p className="text-right text-xs text-muted-foreground">
                   当前不可驳回：{backBlockedReason}
                 </p>
               )}
-            </div>
+            </footer>
           )}
-        </>
+        </article>
       )}
 
       <AlertDialog
@@ -411,7 +592,7 @@ export function HandleView({
                         className={cn(
                           "rounded-md border px-2.5 py-2 text-left text-xs font-medium transition-colors",
                           active
-                            ? "border-primary bg-primary/10 text-primary"
+                            ? "border-brand/50 bg-brand/12 text-foreground"
                             : "bg-background text-muted-foreground hover:bg-accent",
                         )}
                       >

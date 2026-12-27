@@ -1,23 +1,29 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Check, ChevronsUpDown, Send } from "lucide-react";
+import { ArrowUpRight, Search, X } from "lucide-react";
 import { getDeployList } from "@/lib/api/process";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { DeployedProcessDefinition } from "@/types";
 
-// 发起流程区块：搜索式下拉选择已部署流程 + 「发起」按钮，点击后由调用方跳转发起视图。
+const DEF_TINTS = [
+  "bg-brand/14 ring-brand/22",
+  "bg-info/12 ring-info/22",
+  "bg-success/12 ring-success/22",
+  "bg-warning/14 ring-warning/25",
+  "bg-brand-2/14 ring-brand-2/24",
+] as const;
+
+function tintIndex(seed: string): number {
+  let h = 0;
+  for (let i = 0; i < seed.length; i++) {
+    h = (h * 31 + seed.charCodeAt(i)) | 0;
+  }
+  return Math.abs(h) % DEF_TINTS.length;
+}
+
+// 方案 A · 浮岛签批台：快捷发起流程浮岛网格（3 列卡片直达发起，超过 6 个自动出现搜索框）。
 // processCategory：流程分类（路由 [type]）——deployList 按它过滤；不传=全部。
 export function StartProcessSection({
   processCategory,
@@ -27,9 +33,7 @@ export function StartProcessSection({
   onStart: (definitionId: number) => void;
 }) {
   const [list, setList] = useState<DeployedProcessDefinition[] | null>(null);
-  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [selectedId, setSelectedId] = useState<number | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -45,10 +49,6 @@ export function StartProcessSection({
     };
   }, [processCategory]);
 
-  const selected = useMemo(
-    () => list?.find((d) => d.id === selectedId) ?? null,
-    [list, selectedId],
-  );
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return list ?? [];
@@ -58,75 +58,107 @@ export function StartProcessSection({
   }, [list, query]);
 
   if (list == null) {
-    return <Skeleton className="h-9 w-full max-w-md rounded-md" />;
-  }
-  if (list.length === 0) {
-    return <p className="text-sm text-muted-foreground">暂无已发布的流程可发起。</p>;
+    return (
+      <section className="rounded-2xl border border-border/60 bg-surface/95 p-5 shadow-xs">
+        <div className="mb-3.5 flex items-center justify-between">
+          <Skeleton className="h-5 w-24 rounded" />
+          <Skeleton className="h-4 w-28 rounded" />
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className="h-16 w-full rounded-xl" />
+          ))}
+        </div>
+      </section>
+    );
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            className="w-full max-w-md justify-between font-normal"
-          >
-            <span className="truncate">
-              {selected
-                ? `${selected.processName ?? "未命名流程"}${selected.version ? ` · v${selected.version}` : ""}`
-                : "选择要发起的流程"}
-            </span>
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-          <Command>
-            <CommandInput
-              placeholder="搜索流程名称..."
-              value={query}
-              onValueChange={setQuery}
+    <section className="rounded-2xl border border-border/60 bg-surface/95 p-5 shadow-xs">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2.5">
+          <h2 className="text-sm font-medium text-foreground">发起新流程</h2>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            共 {list.length} 个已发布流程
+          </span>
+        </div>
+
+        {list.length > 6 && (
+          <div className="relative w-56 max-w-full">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
             />
-            <CommandList>
-              <CommandEmpty>无匹配流程</CommandEmpty>
-              <CommandGroup>
-                {filtered.map((d) => (
-                  <CommandItem
-                    key={d.id}
-                    value={`${d.processName ?? ""} ${d.id}`}
-                    onSelect={() => {
-                      setSelectedId(d.id ?? null);
-                      setOpen(false);
-                    }}
-                  >
-                    <Check
-                      className={cn(
-                        "mr-2 h-4 w-4",
-                        selectedId === d.id ? "opacity-100" : "opacity-0",
-                      )}
-                    />
-                    <span className="truncate">{d.processName ?? "未命名流程"}</span>
-                    {d.version && (
-                      <span className="ml-auto font-mono text-xs text-muted-foreground">
-                        v{d.version}
-                      </span>
-                    )}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-      <Button
-        disabled={selected == null}
-        onClick={() => selected?.id != null && onStart(selected.id)}
-      >
-        <Send className="h-4 w-4" />
-        发起
-      </Button>
-    </div>
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="筛选流程名称…"
+              aria-label="筛选可发起流程"
+              className="h-8 w-full rounded-full border border-border bg-background/85 pr-7 pl-8 text-xs outline-none placeholder:text-muted-foreground/75 focus:border-brand/50 focus:ring-2 focus:ring-brand/14"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery("")}
+                aria-label="清除流程筛选"
+                className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="size-3.5" aria-hidden />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {list.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border/70 bg-background/35 py-8 text-center text-sm text-muted-foreground">
+          暂无已发布的流程可发起。
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-border/70 bg-background/35 py-8 text-center text-xs text-muted-foreground">
+          没有匹配“{query.trim()}”的流程
+        </div>
+      ) : (
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3",
+            filtered.length > 9 && "max-h-72 overflow-y-auto pr-1",
+          )}
+        >
+          {filtered.map((d) => {
+            const name = d.processName ?? "未命名流程";
+            const initial = Array.from(name.trim() || "流")[0]?.toUpperCase() ?? "流";
+            const tint = DEF_TINTS[tintIndex(name)];
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => d.id != null && onStart(d.id)}
+                className="group flex items-center gap-3 rounded-xl border border-border/60 bg-background/60 p-3 text-left outline-none transition-all hover:-translate-y-0.5 hover:border-brand/45 hover:bg-surface hover:shadow-xs focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex size-9 shrink-0 items-center justify-center rounded-lg font-brand text-sm font-semibold text-foreground ring-1",
+                    tint,
+                  )}
+                >
+                  {initial}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-foreground">
+                    {name}
+                  </span>
+                  <span className="block font-mono text-[11px] text-muted-foreground">
+                    {d.version ? `v${d.version}` : "最新版"}
+                  </span>
+                </span>
+                <ArrowUpRight className="size-4 shrink-0 text-muted-foreground opacity-45 transition-all group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:opacity-100" />
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </section>
   );
 }

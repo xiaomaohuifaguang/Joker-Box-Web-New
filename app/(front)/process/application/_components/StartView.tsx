@@ -14,10 +14,12 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Container } from "@/components/Container";
 import { ProcessFlowButtons } from "@/components/process-flow/ProcessFlowButtons";
+import { cn } from "@/lib/utils";
 import type { DynamicFormRendererHandle } from "@/app/console/form/dynamicForm-manager/_components/DynamicFormRenderer";
 import {
   hasProcessForm,
   seedProcessFormValues,
+  useHasVisibleProcessForm,
   ProcessFormFields,
 } from "./ProcessForm";
 import {
@@ -26,8 +28,9 @@ import {
 } from "./NextTaskCandidatePicker";
 import type { ProcessStartInfo } from "@/types";
 
-// 发起流程视图：按 definitionId 调 startInfo 取流程名/版本 + 发起表单，填标题后发起/存草稿。
-// 发起时校验表单必填；存草稿不校验，仅收集 globalFormData。
+// 发起流程视图（方案 B1 · 自适应居中收束）：
+// 有可见表单时走 8/4 双栏（左表单 / 右粘性流程信息与发起操作）；
+// 无表单或全隐藏时收束为居中 max-w-2xl 发起卡。
 export function StartView({
   definitionId,
   onBack,
@@ -48,6 +51,10 @@ export function StartView({
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
   const showForm = hasProcessForm(info?.startForm);
+  const hasVisibleForm = useHasVisibleProcessForm(info?.startForm, values, {
+    readOnly: false,
+    linkage: true,
+  });
 
   // definitionId 变化时重新进入加载态（render 期比较；effect 内只在异步回调 setState）。
   const [prevId, setPrevId] = useState(definitionId);
@@ -83,6 +90,7 @@ export function StartView({
       const errs = rendererRef.current?.validate() ?? {};
       setErrors(errs);
       if (Object.keys(errs).length > 0) {
+        rendererRef.current?.scrollToFirstError(errs);
         toast.error("请完善表单必填项");
         return;
       }
@@ -122,81 +130,206 @@ export function StartView({
     }
   }
 
+  const titleInput = (
+    <div className="space-y-1.5">
+      <label className="text-xs font-medium text-foreground">流程标题</label>
+      <Input
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="可留空，由系统自动生成"
+        maxLength={100}
+        className="h-10 rounded-xl bg-background/60"
+      />
+    </div>
+  );
+
   return (
-    <Container className="py-8 md:py-12">
-      <Button variant="ghost" size="sm" onClick={onBack} className="mb-4 -ml-2 text-muted-foreground">
-        <ArrowLeft className="h-4 w-4" />
-        返回
-      </Button>
-      <header className="mb-6">
-        {loading ? (
-          <Skeleton className="h-8 w-64" />
-        ) : (
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <h1 className="text-page-title font-semibold">
-                发起流程{info?.processName ? ` · ${info.processName}` : ""}
+    <Container
+      className={cn(
+        "flex-1 py-8 md:py-10",
+        loading || hasVisibleForm ? "max-w-6xl" : "max-w-2xl",
+      )}
+    >
+      <div className="mb-3">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={onBack}
+          className="-ml-2 rounded-full text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          返回
+        </Button>
+      </div>
+
+      {loading ? (
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
+          <div className="space-y-4 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm lg:col-span-8">
+            <Skeleton className="h-9 w-64 max-w-full" />
+            <Skeleton className="h-10 w-full rounded-xl" />
+            <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+              <Skeleton className="h-14 w-full rounded-xl" />
+              <Skeleton className="h-14 w-full rounded-xl" />
+            </div>
+          </div>
+          <div className="space-y-4 lg:col-span-4">
+            <Skeleton className="h-36 w-full rounded-2xl" />
+            <Skeleton className="h-40 w-full rounded-2xl" />
+          </div>
+        </div>
+      ) : hasVisibleForm ? (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+          {/* 左 8 列：发起表单 */}
+          <article className="space-y-6 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-7 lg:col-span-8">
+            <header className="border-b border-border/60 pb-5">
+              <p className="font-mono text-xs text-muted-foreground">
+                {info?.version ? `v${info.version}` : "发起申请"}
+              </p>
+              <h1 className="mt-1 font-brand text-2xl font-normal tracking-tight text-foreground sm:text-3xl">
+                {info?.processName || "发起流程"}
               </h1>
-              {info?.version && (
-                <p className="mt-1 text-sm text-muted-foreground">v{info.version}</p>
+              {info?.processDescription && (
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  {info.processDescription}
+                </p>
+              )}
+            </header>
+
+            {titleInput}
+
+            {showForm && info?.startForm && (
+              <ProcessFormFields
+                form={info.startForm}
+                values={values}
+                errors={errors}
+                onChange={(id, v) => {
+                  setValues((s) => ({ ...s, [id]: v }));
+                  setErrors((e) => {
+                    if (!(id in e)) return e;
+                    const next = { ...e };
+                    delete next[id];
+                    return next;
+                  });
+                }}
+                rendererRef={rendererRef}
+              />
+            )}
+          </article>
+
+          {/* 右 4 列：流程信息 + 发起操作 */}
+          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--front-chrome-h,4rem)+1rem)] lg:col-span-4 lg:self-start">
+            <section className="rounded-2xl border border-border/65 bg-surface p-5 shadow-xs">
+              <span className="text-xs font-medium text-muted-foreground">流程信息</span>
+              <dl className="mt-3.5 space-y-2.5 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="shrink-0 text-muted-foreground">流程名称</dt>
+                  <dd className="truncate font-medium text-foreground">
+                    {info?.processName || "-"}
+                  </dd>
+                </div>
+                {info?.version && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">版本</dt>
+                    <dd className="font-mono text-foreground">v{info.version}</dd>
+                  </div>
+                )}
+              </dl>
+              <ProcessFlowButtons
+                fullWidth
+                className="mt-4"
+                definitionId={definitionId}
+                version={info?.version}
+              />
+            </section>
+
+            <section className="space-y-4 rounded-2xl border border-border/65 bg-surface p-5 shadow-sm">
+              <h2 className="text-xs font-medium text-muted-foreground">发起操作</h2>
+              <NextTaskCandidatePicker
+                columns={1}
+                className="mt-0"
+                infos={info?.nextUserTaskInfos}
+                value={choose}
+                disabled={submitting != null}
+                onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
+              />
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  disabled={submitting != null}
+                  onClick={() => submit("start")}
+                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-brand text-sm font-medium text-background shadow-2xs transition-opacity hover:opacity-90 disabled:opacity-60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {submitting === "start" && <Loader2 className="size-4 animate-spin" />}
+                  发起
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting != null}
+                  onClick={() => submit("draft")}
+                  className="inline-flex h-9 w-full items-center justify-center gap-2 rounded-xl border border-border/75 bg-background text-xs font-medium text-foreground transition-colors hover:border-brand/45 disabled:opacity-60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {submitting === "draft" && <Loader2 className="size-3.5 animate-spin" />}
+                  存草稿
+                </button>
+              </div>
+            </section>
+          </aside>
+        </div>
+      ) : (
+        /* 无可见表单：居中 max-w-2xl 发起卡 */
+        <article className="rounded-2xl border border-border/65 bg-surface shadow-sm">
+          <header className="flex flex-wrap items-start justify-between gap-4 rounded-t-2xl border-b border-border/65 bg-background/40 px-6 py-6 sm:px-7">
+            <div className="min-w-0">
+              <p className="font-mono text-xs text-muted-foreground">
+                {info?.version ? `v${info.version}` : "发起申请"}
+              </p>
+              <h1 className="mt-1 font-brand text-2xl font-normal tracking-tight text-foreground sm:text-3xl">
+                {info?.processName || "发起流程"}
+              </h1>
+              {info?.processDescription && (
+                <p className="mt-1.5 text-xs text-muted-foreground">
+                  {info.processDescription}
+                </p>
               )}
             </div>
             <ProcessFlowButtons definitionId={definitionId} version={info?.version} />
-          </div>
-        )}
-      </header>
+          </header>
 
-      <div className="flex flex-col gap-2">
-        <label className="text-sm text-muted-foreground">流程标题</label>
-        <Input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="可留空，由系统自动生成"
-          maxLength={100}
-          className="max-w-md"
-        />
-        {showForm && info?.startForm && (
-          <div className="mt-6">
-            <ProcessFormFields
-              form={info.startForm}
-              values={values}
-              errors={errors}
-              onChange={(id, v) => {
-                setValues((s) => ({ ...s, [id]: v }));
-                setErrors((e) => {
-                  if (!(id in e)) return e;
-                  const next = { ...e };
-                  delete next[id];
-                  return next;
-                });
-              }}
-              rendererRef={rendererRef}
+          <div className="space-y-5 p-6 sm:p-7">
+            {titleInput}
+
+            <NextTaskCandidatePicker
+              columns={2}
+              className="mt-0"
+              infos={info?.nextUserTaskInfos}
+              value={choose}
+              disabled={submitting != null}
+              onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
             />
           </div>
-        )}
-        {!loading && (
-          <NextTaskCandidatePicker
-            infos={info?.nextUserTaskInfos}
-            value={choose}
-            disabled={submitting != null}
-            onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
-          />
-        )}
-        <div className="mt-4 flex gap-2">
-          <Button
-            variant="outline"
-            disabled={loading || submitting != null}
-            onClick={() => submit("draft")}
-          >
-            {submitting === "draft" && <Loader2 className="h-4 w-4 animate-spin" />}
-            存草稿
-          </Button>
-          <Button disabled={loading || submitting != null} onClick={() => submit("start")}>
-            {submitting === "start" && <Loader2 className="h-4 w-4 animate-spin" />}
-            发起
-          </Button>
-        </div>
-      </div>
+
+          <footer className="flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t border-border/70 bg-background/35 px-6 py-4 sm:px-7">
+            <button
+              type="button"
+              disabled={submitting != null}
+              onClick={() => submit("draft")}
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-xl border border-border/75 bg-surface px-4 text-xs font-medium text-foreground transition-colors hover:border-brand/45 disabled:opacity-60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {submitting === "draft" && <Loader2 className="size-3.5 animate-spin" />}
+              存草稿
+            </button>
+            <button
+              type="button"
+              disabled={submitting != null}
+              onClick={() => submit("start")}
+              className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-medium text-background shadow-2xs transition-opacity hover:opacity-90 disabled:opacity-60 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {submitting === "start" && <Loader2 className="size-4 animate-spin" />}
+              发起
+            </button>
+          </footer>
+        </article>
+      )}
     </Container>
   );
 }

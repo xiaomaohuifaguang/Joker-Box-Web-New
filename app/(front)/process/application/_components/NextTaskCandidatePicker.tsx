@@ -38,11 +38,13 @@ export function missingChooseNodes(
     .map((i) => i.nodeName ?? i.nodeId ?? "未命名节点");
 }
 
-// 候选人列表（选择器形式）。
+// 候选人列表（选择器形式）。columns：1=窄栏单列 / 2=居中卡双列 / 4=宽屏四列。
 export function NextTaskCandidatePicker({
   infos,
   value,
   disabled,
+  columns = 4,
+  className,
   onChange,
 }: {
   /** 可能的下一用户任务（内部过滤出需选人的 7/8/9） */
@@ -50,17 +52,28 @@ export function NextTaskCandidatePicker({
   /** 当前选择：nodeId -> 选中人员 id 集合 */
   value: Record<string, number[]>;
   disabled?: boolean;
+  /** 网格列数（窄栏传 1，居中批办卡传 2，默认 4） */
+  columns?: 1 | 2 | 4;
+  className?: string;
   /** 某节点选择变化：ids=该节点最新选中 id 集合 */
   onChange: (nodeId: string, ids: number[]) => void;
 }) {
   const list = chooseTypeInfos(infos);
   if (list.length === 0) return null;
 
-  // 多个选人任务按行网格排（最多 4 个/行，响应式：小屏 1、中屏 2、宽屏 4）。
+  const gridCls =
+    columns === 1
+      ? "grid-cols-1"
+      : columns === 2
+        ? "grid-cols-1 sm:grid-cols-2"
+        : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4";
+
   return (
-    <div className="mt-6 flex flex-col gap-3">
-      <p className="text-sm text-muted-foreground">以下节点由你指定处理人</p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className={cn("mt-6 flex flex-col gap-3", className)}>
+      <p className="text-xs font-medium text-muted-foreground">
+        以下节点由你指定处理人
+      </p>
+      <div className={cn("grid gap-3", gridCls)}>
         {list.map((info) => (
           <NodeCandidateSelect
             key={info.nodeId ?? ""}
@@ -138,10 +151,10 @@ function NodeCandidateSelect({
     .map((u) => u.nickname ?? `#${u.id}`);
 
   return (
-    <div className="grid gap-1.5">
-      <span className="text-sm font-medium">
+    <div className="grid min-w-0 gap-1.5">
+      <span className="truncate text-xs font-medium text-foreground">
         {info.nodeName ?? info.nodeId}
-        <span className="ml-2 text-xs font-normal text-muted-foreground">
+        <span className="ml-2 font-normal text-muted-foreground">
           {single ? "选择 1 人" : "可多选"}
         </span>
       </span>
@@ -159,13 +172,18 @@ function NodeCandidateSelect({
             }
           }}
           className={cn(
-            "flex h-9 w-full items-center justify-between rounded-md border bg-background px-3 text-sm font-normal transition-colors",
-            "hover:bg-accent/50 focus:outline-none",
-            open && "ring-2 ring-ring ring-offset-1 ring-offset-background",
+            "flex h-9 w-full items-center justify-between rounded-xl border border-border/75 bg-background/85 px-3 text-xs font-normal transition-colors",
+            "hover:border-brand/45 hover:bg-surface focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            open && "border-brand/55 bg-surface ring-2 ring-brand/18",
             disabled && "cursor-not-allowed opacity-60",
           )}
         >
-          <span className={cn("truncate", selectedNames.length === 0 && "text-muted-foreground")}>
+          <span
+            className={cn(
+              "truncate",
+              selectedNames.length === 0 ? "text-muted-foreground" : "text-foreground",
+            )}
+          >
             {selectedNames.length > 0
               ? selectedNames.join("、")
               : single
@@ -173,18 +191,21 @@ function NodeCandidateSelect({
                 : "选择处理人（可多选）"}
           </span>
           <ChevronDown
-            className={cn("ml-2 h-4 w-4 shrink-0 opacity-50 transition-transform", open && "rotate-180")}
+            className={cn(
+              "ml-2 h-4 w-4 shrink-0 text-muted-foreground transition-transform",
+              open && "rotate-180",
+            )}
           />
         </div>
 
         {open && (
-          <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-md border bg-popover shadow-md">
-            <div className="border-b p-1">
+          <div className="absolute top-full left-0 z-50 mt-1.5 w-full overflow-hidden rounded-xl border border-border/75 bg-popover shadow-md">
+            <div className="border-b border-border/60 p-1.5">
               <Input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="搜索候选人..."
-                className="h-8 border-0 text-xs shadow-none focus-visible:ring-0"
+                className="h-8 rounded-lg border-0 bg-background/60 text-xs shadow-none focus-visible:ring-0"
               />
             </div>
             <div className="max-h-56 overflow-y-auto p-1">
@@ -209,14 +230,19 @@ function NodeCandidateSelect({
                         }
                       }}
                       className={cn(
-                        "flex w-full cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-left text-sm transition-colors hover:bg-accent",
-                        on && "bg-accent/60",
+                        "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent",
+                        on && "bg-brand/12 font-medium text-foreground",
                       )}
                     >
                       <Check
-                        className={cn("h-4 w-4 shrink-0", on ? "opacity-100" : "opacity-0")}
+                        className={cn(
+                          "h-3.5 w-3.5 shrink-0 text-foreground",
+                          on ? "opacity-100" : "opacity-0",
+                        )}
                       />
-                      <span className="min-w-0 flex-1 truncate">{u.nickname ?? `#${u.id}`}</span>
+                      <span className="min-w-0 flex-1 truncate">
+                        {u.nickname ?? `#${u.id}`}
+                      </span>
                     </div>
                   );
                 })

@@ -2,9 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Send } from "lucide-react";
 import { Container } from "@/components/Container";
+import { MenuIcon } from "@/components/menuIcons";
+import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { processTypeName, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import type { ApprovalInstanceType } from "@/types";
+import { MENU_TYPE, type ApprovalInstanceType } from "@/types";
 import { ApprovalListPanel } from "./ApprovalListPanel";
 import { HandleView } from "./HandleView";
 import { DetailView } from "../../application/_components/DetailView";
@@ -72,6 +75,12 @@ export function ApprovalInner({ processType }: { processType?: string }) {
 
   const [activeTab, setActiveTab] = useState<ApprovalInstanceType>("2");
   const [refreshKey, setRefreshKey] = useState(0);
+  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const menuTitle =
+    activeMenu?.name?.trim() || `${processTypeName(processType)}审批中心`;
+  const menuDesc =
+    activeMenu?.description?.trim() || "处理待办、待认领与已办的审批任务。";
+  const menuIcon = activeMenu?.icon;
 
   // 浏览器前进/后退：popstate 直接用 window.location 重算（useSearchParams 在静态导出下可能滞后）。
   useEffect(() => {
@@ -117,14 +126,21 @@ export function ApprovalInner({ processType }: { processType?: string }) {
   }
 
   return (
-    <Container className="py-8 md:py-12">
-      <header className="mb-6">
-        <h1 className="text-page-title font-semibold">
-          {processTypeName(processType)}审批中心
-        </h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          处理待办、待认领与已办的审批任务。
-        </p>
+    <Container className="max-w-6xl flex-1 space-y-5 py-8 md:py-10">
+      <header className="flex flex-wrap items-center gap-3.5 px-1">
+        <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-brand/12 text-foreground ring-1 ring-brand/20">
+          {menuIcon ? (
+            <MenuIcon name={menuIcon} className="size-5" />
+          ) : (
+            <Send className="size-5" />
+          )}
+        </span>
+        <div className="min-w-0">
+          <h1 className="font-brand text-3xl font-normal tracking-tight text-foreground">
+            {menuTitle}
+          </h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{menuDesc}</p>
+        </div>
       </header>
 
       <ApprovalListPanel
