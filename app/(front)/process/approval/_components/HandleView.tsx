@@ -152,9 +152,27 @@ export function HandleView({
     ) ??
       false);
 
-  // 点按钮 -> 开确认框（清空意见/节点/重置重提策略）。
+  // 点按钮 -> 通过/提交前前置校验表单与候选人（避免先填意见后报错白填、弹窗遮挡字段）；通过后开确认框（清空意见/节点/重置重提策略）。
   function openConfirm(action: "pass" | "reject" | "back") {
     if (action === "back" && backBlockedReason) return;
+    if (action === "pass") {
+      if (showForm) {
+        const errs = rendererRef.current?.validate() ?? {};
+        setErrors(errs);
+        if (Object.keys(errs).length > 0) {
+          rendererRef.current?.scrollToFirstError(errs);
+          toast.error("请完善表单必填项");
+          return;
+        }
+      }
+      if (pendingDirectReturn == null) {
+        const missing = missingChooseNodes(detail?.nextUserTaskInfos, choose);
+        if (missing.length > 0) {
+          toast.error(`请为以下节点选择处理人：${missing.join("、")}`);
+          return;
+        }
+      }
+    }
     setRemark("");
     setTargetNodeId("");
     setReturnStrategy("normal");
@@ -169,6 +187,7 @@ export function HandleView({
       const errs = rendererRef.current?.validate() ?? {};
       setErrors(errs);
       if (Object.keys(errs).length > 0) {
+        setConfirmAction(null);
         rendererRef.current?.scrollToFirstError(errs);
         toast.error("请完善表单必填项");
         return;
@@ -187,6 +206,7 @@ export function HandleView({
     if (confirmAction === "pass" && pendingDirectReturn == null) {
       const missing = missingChooseNodes(detail?.nextUserTaskInfos, choose);
       if (missing.length > 0) {
+        setConfirmAction(null);
         toast.error(`请为以下节点选择处理人：${missing.join("、")}`);
         return;
       }
@@ -245,12 +265,11 @@ export function HandleView({
     </div>
   ) : null;
 
-  function renderActionButton(
+  function actionButtonClass(
     action: "pass" | "reject" | "back",
     full?: boolean,
   ) {
-    const isBlockedBack = action === "back" && backBlockedReason != null;
-    const cls = cn(
+    return cn(
       "inline-flex items-center justify-center rounded-xl text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
       full && "w-full",
       action === "pass"
@@ -259,6 +278,14 @@ export function HandleView({
           ? "h-9 border border-destructive/30 bg-destructive/6 px-4 text-destructive hover:bg-destructive/12"
           : "h-9 border border-border/75 bg-background px-4 text-foreground hover:border-brand/45",
     );
+  }
+
+  function renderSecondaryAction(
+    action: "reject" | "back",
+    full?: boolean,
+  ) {
+    const isBlockedBack = action === "back" && backBlockedReason != null;
+    const cls = actionButtonClass(action, full);
     if (isBlockedBack) {
       return (
         <Tooltip key={action}>
@@ -425,7 +452,15 @@ export function HandleView({
               {actions.length > 0 && (
                 <TooltipProvider>
                   <div className="space-y-2 pt-1">
-                    {hasPass && renderActionButton("pass", true)}
+                    {hasPass && (
+                      <button
+                        type="button"
+                        onClick={() => openConfirm("pass")}
+                        className={actionButtonClass("pass", true)}
+                      >
+                        {labelOf("pass")}
+                      </button>
+                    )}
                     {secondaryActions.length > 0 && (
                       <div
                         className={cn(
@@ -433,7 +468,7 @@ export function HandleView({
                           secondaryActions.length > 1 ? "grid-cols-2" : "grid-cols-1",
                         )}
                       >
-                        {secondaryActions.map((a) => renderActionButton(a, true))}
+                        {secondaryActions.map((a) => renderSecondaryAction(a, true))}
                       </div>
                     )}
                     {actions.includes("back") && backBlockedReason && (
@@ -505,8 +540,16 @@ export function HandleView({
             <footer className="flex flex-col gap-2 rounded-b-2xl border-t border-border/70 bg-background/35 px-6 py-4 sm:px-7">
               <TooltipProvider>
                 <div className="flex flex-wrap items-center justify-end gap-2">
-                  {secondaryActions.map((a) => renderActionButton(a))}
-                  {hasPass && renderActionButton("pass")}
+                  {secondaryActions.map((a) => renderSecondaryAction(a))}
+                  {hasPass && (
+                    <button
+                      type="button"
+                      onClick={() => openConfirm("pass")}
+                      className={actionButtonClass("pass")}
+                    >
+                      {labelOf("pass")}
+                    </button>
+                  )}
                 </div>
               </TooltipProvider>
               {actions.includes("back") && backBlockedReason && (
