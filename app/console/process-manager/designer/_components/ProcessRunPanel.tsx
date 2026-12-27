@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, CircleDashed, Loader2, XCircle } from "lucide-react";
 import type { Edge } from "@xyflow/react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/button";
 import { PROCESS_NODE_REGISTRY, type ProcessFlowNode, type ProcessNodeKind } from "@/components/process-flow/nodes";
 
 // 模拟运行面板：从「开始」沿连线 BFS 走到「结束」，逐步点亮节点并输出执行轨迹（纯前端，不调后端）。
@@ -96,10 +95,10 @@ export function ProcessRunPanel({
       {/* 状态行 */}
       <div
         className={cn(
-          "flex items-center gap-2 rounded-md border px-3 py-2 text-xs",
-          done && trace.status === "ok" && "border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
-          done && trace.status !== "ok" && "border-rose-500/40 bg-rose-500/10 text-rose-600 dark:text-rose-400",
-          !done && "border-primary/40 bg-primary/10 text-primary",
+          "flex items-center gap-2 rounded-md border px-3 py-2 text-xs font-medium",
+          done && trace.status === "ok" && "border-success/40 bg-success/10 text-success",
+          done && trace.status !== "ok" && "border-error/40 bg-error/10 text-error",
+          !done && "border-brand/40 bg-brand/10 text-brand",
         )}
       >
         {!done ? (
@@ -124,13 +123,13 @@ export function ProcessRunPanel({
               key={`${s.nodeId}-${i}`}
               className={cn(
                 "flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs transition-colors",
-                active && "border-primary/50 bg-primary/10",
+                active && "border-brand/50 bg-brand/10",
                 past && !active && "border-border bg-muted/40",
                 !past && "border-dashed border-border text-muted-foreground",
               )}
             >
               {past ? (
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" />
               ) : (
                 <CircleDashed className="h-3.5 w-3.5 shrink-0" />
               )}
@@ -146,13 +145,5 @@ export function ProcessRunPanel({
 
       {done && <p className="text-xs text-muted-foreground">运行结束，可点「停止」复位画布。</p>}
     </div>
-  );
-}
-
-export function StopButton({ onClick }: { onClick: () => void }) {
-  return (
-    <Button variant="outline" size="sm" onClick={onClick}>
-      停止
-    </Button>
   );
 }

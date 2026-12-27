@@ -127,7 +127,7 @@ export function ProcessValidationPanel({
   if (total === 0) return null;
 
   return (
-    <div className="shrink-0 border-t bg-surface">
+    <div className="shrink-0 overflow-hidden rounded-xl border border-border/85 bg-surface/95 shadow-xl backdrop-blur-md">
       <div className="flex items-center gap-2 border-b bg-muted/40 px-3 py-1.5">
         <span className="text-xs font-medium text-foreground">校验结果</span>
         {errCount > 0 && (

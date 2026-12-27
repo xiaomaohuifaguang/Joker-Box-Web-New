@@ -225,3 +225,21 @@
 @media (prefers-reduced-motion: reduce) {
   .flow-edge-animated .react-flow__edge-path { animation: none; }
 }
+
+/* 流程设计器方案 B3 浮岛避让：左右悬浮面板展开时平滑移开 Controls 与 MiniMap（加 .react-flow 前缀提特异性防库样式覆盖）。 */
+.process-designer-shell .react-flow .react-flow__controls,
+.process-designer-shell .react-flow .react-flow__minimap {
+  transition: transform 200ms ease;
+}
+.process-designer-shell[data-left-open="true"] .react-flow .react-flow__controls {
+  transform: translateX(256px);
+}
+.process-designer-shell[data-right-open="true"] .react-flow .react-flow__minimap {
+  transform: translateX(-332px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .process-designer-shell .react-flow .react-flow__controls,
+  .process-designer-shell .react-flow .react-flow__minimap {
+    transition: none;
+  }
+}

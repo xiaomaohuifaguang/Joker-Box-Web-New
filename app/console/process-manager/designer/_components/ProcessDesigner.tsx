@@ -21,11 +21,17 @@ import {
   ArrowLeft,
   Copy,
   Database,
+  GitBranch,
+  Layers,
+  ListTree,
+  Lock,
+  PanelRightClose,
+  PanelRightOpen,
   Play,
   RotateCcw,
   Save,
-  Search,
   ShieldCheck,
+  SlidersHorizontal,
   Square,
   Trash2,
   Undo2,
@@ -68,10 +74,10 @@ import {
   ContextMenuItem,
 } from "@/components/ui/context-menu";
 import { ProcessDataDialog } from "./ProcessDataDialog";
+import { ProcessLeftDrawer } from "./ProcessLeftDrawer";
 import { ProcessRunPanel } from "./ProcessRunPanel";
 import {
   APPLY_NODE,
-  PROCESS_NODE_LIST,
   PROCESS_NODE_REGISTRY,
   hitEdgeIdAt,
   nextKindLabel,
@@ -81,7 +87,6 @@ import {
   type ProcessNodeData,
   type ProcessNodeKind,
   type ProcessEdgeData,
-  type KindMeta,
 } from "@/components/process-flow/nodes";
 import {
   applyEdgeVisual,
@@ -275,9 +280,12 @@ function DesignerInner({
   const [validationResult, setValidationResult] = useState<ProcessValidationResult | null>(null);
   // 点击校验错误项时，高亮并滚动到右侧面板对应配置项（手工切换选中时清空）。
   const [highlightField, setHighlightField] = useState<string | null>(null);
-  const rightPanelRef = useRef<HTMLElement>(null);
+  const rightPanelRef = useRef<HTMLDivElement>(null);
   const [dataOpen, setDataOpen] = useState(false);
-  const [paletteSearch, setPaletteSearch] = useState("");
+  // 方案 B3 浮岛显隐：默认收起左右面板，最大化画布视野（只读/模拟态左入口彻底隐藏）。
+  const [leftOpen, setLeftOpen] = useState(false);
+  const [leftTab, setLeftTab] = useState<"palette" | "outline">("palette");
+  const [rightOpen, setRightOpen] = useState(false);
   // 节点右键菜单：{nodeId, x, y} 打开固定定位菜单。
   const [menu, setMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
   // 模拟运行：null=未运行；{running} 运行中 / 已结束（running=false）。activeIds=画布高亮节点。
@@ -409,43 +417,61 @@ function DesignerInner({
     }
   }
 
+  // 选中节点/连线并聚焦画布（大纲直达与校验定位共用）。
+  const focusCanvasNode = useCallback(
+    (nodeId: string, field: string | null = null) => {
+      setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === nodeId })));
+      setEdges((eds) => eds.map((e) => (e.selected ? { ...e, selected: false } : e)));
+      setPaneActive(false);
+      setHighlightField(field);
+      setRightOpen(true);
+      setTimeout(() => {
+        void fitView({ nodes: [{ id: nodeId }], duration: 300, maxZoom: 1.15, padding: 0.8 });
+      }, 30);
+    },
+    [setNodes, setEdges, fitView],
+  );
+
+  const focusCanvasEdge = useCallback(
+    (edgeId: string, field: string | null = null) => {
+      const targetEdge = edges.find((e) => e.id === edgeId);
+      setNodes((nds) => nds.map((n) => (n.selected ? { ...n, selected: false } : n)));
+      setEdges((eds) => eds.map((e) => ({ ...e, selected: e.id === edgeId })));
+      setPaneActive(false);
+      setHighlightField(field);
+      setRightOpen(true);
+      if (targetEdge) {
+        setTimeout(() => {
+          void fitView({
+            nodes: [{ id: targetEdge.source }, { id: targetEdge.target }],
+            duration: 300,
+            maxZoom: 1.15,
+            padding: 0.6,
+          });
+        }, 30);
+      }
+    },
+    [edges, setNodes, setEdges, fitView],
+  );
+
   // 点击校验条目定位：选中对应节点/连线并视角聚焦，右侧打开对应面板并高亮定位到出错字段。
   const locateIssue = useCallback(
     (issue: ProcessValidationIssue) => {
-      setHighlightField(issue.field ?? null);
       if (issue.scope === "NODE" && issue.targetId) {
-        const targetId = issue.targetId;
-        setNodes((nds) => nds.map((n) => ({ ...n, selected: n.id === targetId })));
-        setEdges((eds) => eds.map((e) => (e.selected ? { ...e, selected: false } : e)));
-        setPaneActive(false);
-        setTimeout(() => {
-          void fitView({ nodes: [{ id: targetId }], duration: 300, maxZoom: 1.15, padding: 0.8 });
-        }, 30);
+        focusCanvasNode(issue.targetId, issue.field ?? null);
         return;
       }
       if (issue.scope === "EDGE" && issue.targetId) {
-        const targetId = issue.targetId;
-        const targetEdge = edges.find((e) => e.id === targetId);
-        setNodes((nds) => nds.map((n) => (n.selected ? { ...n, selected: false } : n)));
-        setEdges((eds) => eds.map((e) => ({ ...e, selected: e.id === targetId })));
-        setPaneActive(false);
-        if (targetEdge) {
-          setTimeout(() => {
-            void fitView({
-              nodes: [{ id: targetEdge.source }, { id: targetEdge.target }],
-              duration: 300,
-              maxZoom: 1.15,
-              padding: 0.6,
-            });
-          }, 30);
-        }
+        focusCanvasEdge(issue.targetId, issue.field ?? null);
         return;
       }
       setNodes((nds) => nds.map((n) => (n.selected ? { ...n, selected: false } : n)));
       setEdges((eds) => eds.map((e) => (e.selected ? { ...e, selected: false } : e)));
       setPaneActive(true);
+      setHighlightField(issue.field ?? null);
+      setRightOpen(true);
     },
-    [edges, setNodes, setEdges, fitView],
+    [focusCanvasNode, focusCanvasEdge, setNodes, setEdges],
   );
 
   // 保存：id==null 新建（add，成功后留设计器并切 URL 为 ?design=newId）/ id!=null 修改（save，留在当前页）。
@@ -453,6 +479,7 @@ function DesignerInner({
     if (!name.trim()) {
       toast.error("请先在「流程配置」填写流程名称");
       setPaneActive(true); // 引导用户到流程配置
+      setRightOpen(true);
       return;
     }
     setSaving(true);
@@ -934,7 +961,10 @@ function DesignerInner({
     }));
   }, [nodes, sim, validationSets]);
 
-  const startSim = useCallback(() => setSim({ running: true, runKey: Date.now(), activeIds: [] }), []);
+  const startSim = useCallback(() => {
+    setSim({ running: true, runKey: Date.now(), activeIds: [] });
+    setRightOpen(true);
+  }, []);
   const stopSim = useCallback(() => setSim(null), []);
   const simStep = useCallback((ids: string[]) => setSim((s) => (s ? { ...s, activeIds: ids } : s)), []);
   const simFinish = useCallback(() => setSim((s) => (s ? { ...s, running: false } : s)), []);
@@ -1053,28 +1083,6 @@ function DesignerInner({
     setHoverEdgeId(null);
   }, []);
 
-  // 左栏：搜索过滤 + 分组（保持 REGISTRY 内 group 顺序）。申请节点作为预设挂「任务」组。
-  // 「任务」组内顺序固定为：申请节点 → 用户任务 → 服务任务（TASK_ORDER 排名，未列的排最后）。
-  const groupedPalette = useMemo(() => {
-    const q = paletteSearch.trim().toLowerCase();
-    const list: Array<KindMeta | typeof APPLY_NODE> = PROCESS_NODE_LIST.filter(
-      (m) => !q || m.label.toLowerCase().includes(q),
-    );
-    if (!q || APPLY_NODE.label.toLowerCase().includes(q)) list.push(APPLY_NODE);
-    const groups = new Map<string, typeof list>();
-    for (const m of list) groups.set(m.group, [...(groups.get(m.group) ?? []), m]);
-    const TASK_ORDER = [APPLY_NODE.kind, "userTask", "serviceTask"];
-    const taskGroup = groups.get("任务");
-    if (taskGroup) {
-      taskGroup.sort((a, b) => {
-        const ra = TASK_ORDER.indexOf(a.kind);
-        const rb = TASK_ORDER.indexOf(b.kind);
-        return (ra === -1 ? TASK_ORDER.length : ra) - (rb === -1 ? TASK_ORDER.length : rb);
-      });
-    }
-    return [...groups.entries()];
-  }, [paletteSearch]);
-
   const isDark = useIsDark();
   const colors = useMemo(() => edgeColors(isDark), [isDark]);
 
@@ -1117,14 +1125,25 @@ function DesignerInner({
     [edges, hoverEdgeId, colors, focusSets, validationSets],
   );
 
-  // 点击校验条目后，把右侧属性面板中匹配 data-validation-field 的控件平滑滚入视野。
+  // 点击校验条目后，把右侧属性面板中匹配 data-validation-field 的控件平滑滚入视野（含 rightOpen 依赖，确保收起态点开后也能定位）。
   useEffect(() => {
-    if (!highlightField || !rightPanelRef.current) return;
+    if (!rightOpen || !highlightField || !rightPanelRef.current) return;
     const el = rightPanelRef.current.querySelector(
       `[data-validation-field="${CSS.escape(highlightField)}"]`,
     );
     el?.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [highlightField, selectedNode?.id, selectedEdge?.id, paneActive]);
+  }, [rightOpen, highlightField, selectedNode?.id, selectedEdge?.id, paneActive]);
+
+  // 连线友好名：优先读边标签，否则回退「源节点 → 目标节点」（校验列表与状态铭牌共用）。
+  const edgeDisplayName = useCallback(
+    (edge: Edge) => {
+      if (typeof edge.label === "string" && edge.label.trim()) return edge.label.trim();
+      const sLabel = nodes.find((n) => n.id === edge.source)?.data.label || edge.source;
+      const tLabel = nodes.find((n) => n.id === edge.target)?.data.label || edge.target;
+      return `${sLabel} → ${tLabel}`;
+    },
+    [nodes],
+  );
 
   // 校验列表目标友好名：连线无名称时展示「源节点名 → 目标节点名」，节点读实时 label。
   const issueTargetDisplay = useCallback(
@@ -1134,15 +1153,11 @@ function DesignerInner({
       }
       if (issue.scope === "EDGE" && issue.targetId) {
         const edge = edges.find((e) => e.id === issue.targetId);
-        if (!edge) return issue.targetName || issue.targetId;
-        if (typeof edge.label === "string" && edge.label.trim()) return edge.label.trim();
-        const sLabel = nodes.find((n) => n.id === edge.source)?.data.label || edge.source;
-        const tLabel = nodes.find((n) => n.id === edge.target)?.data.label || edge.target;
-        return `${sLabel} → ${tLabel}`;
+        return edge ? edgeDisplayName(edge) : issue.targetName || issue.targetId;
       }
       return undefined;
     },
-    [nodes, edges],
+    [nodes, edges, edgeDisplayName],
   );
 
   // 节点聚焦 dim 注入（无聚焦时原样返回，避免无意义重渲染）。
@@ -1173,222 +1188,397 @@ function DesignerInner({
   );
 
   const menuNode = menu ? nodes.find((n) => n.id === menu.nodeId) : undefined;
+  const hideLeftCompletely = readOnly || Boolean(sim);
+  const shiftLeft = !hideLeftCompletely && leftOpen;
+  const showNodeConfig = !sim && Boolean(selectedNode) && !paneActive;
+  const showEdgeConfig = !sim && !showNodeConfig && Boolean(selectedEdge) && !paneActive;
+  const activeValidation = validationResult && !sim ? validationResult : null;
+  const validationCount =
+    (activeValidation?.errors.length ?? 0) + (activeValidation?.warnings.length ?? 0);
+  const hasValidationErrors = Boolean(activeValidation && activeValidation.errors.length > 0);
 
-  // 编辑/查看拉详情中：显示加载占位，避免闪空画布。
+  const inspectorTitle = sim
+    ? "执行轨迹"
+    : showNodeConfig
+      ? "节点配置"
+      : showEdgeConfig
+        ? "连线配置"
+        : "流程配置";
+
+  const selectedNodeMeta = showNodeConfig && selectedNode
+    ? PROCESS_NODE_REGISTRY[(selectedNode.type as ProcessNodeKind) ?? "serviceTask"]
+    : null;
+  const RightContextIcon = sim
+    ? Play
+    : selectedNodeMeta
+      ? selectedNodeMeta.icon
+      : showEdgeConfig
+        ? GitBranch
+        : SlidersHorizontal;
+  const rightIconChip = selectedNodeMeta ? selectedNodeMeta.iconChip : "bg-brand/15 text-brand";
+  const rightNameplatePrefix = sim ? "轨迹" : "属性";
+  const rightNameplateTarget = sim
+    ? "模拟运行"
+    : showNodeConfig && selectedNode
+      ? selectedNode.data.label || selectedNodeMeta?.label || "未命名节点"
+      : showEdgeConfig && selectedEdge
+        ? edgeDisplayName(selectedEdge)
+        : "流程设置";
+
+  const statusBadgeText = readOnly
+    ? version
+      ? `只读 · v${version}`
+      : "只读"
+    : sim
+      ? "模拟中"
+      : id == null
+        ? "DRAFT"
+        : `#${id}`;
+
+  // 编辑/查看拉详情中：保持与画布浮岛一致外框，避免加载结束时跳动。
   if (loading) {
     return (
-      <div className="flex h-full flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" />
-            返回列表
-          </Button>
-          <h1 className="text-page-title font-semibold">{readOnly ? "查看流程" : "编辑流程"}</h1>
+      <div className="relative flex h-full items-center justify-center overflow-hidden rounded-xl border border-border bg-background shadow-xs">
+        <div className="pointer-events-auto absolute left-3 top-3 flex h-10 items-center gap-1.5 rounded-xl border border-border/85 bg-surface/94 px-2 shadow-md backdrop-blur-md">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="返回列表"
+            title="返回列表"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" />
+          </button>
+          <span className="h-4 w-px shrink-0 bg-border/80" aria-hidden />
+          <span className="px-1 text-xs font-semibold text-foreground">
+            {readOnly ? "查看流程" : "编辑流程"}
+          </span>
         </div>
-        <div className="flex flex-1 items-center justify-center rounded-lg border text-sm text-muted-foreground">
-          加载中…
-        </div>
+        <span className="text-sm text-muted-foreground">加载中…</span>
       </div>
     );
   }
 
   return (
-    <div className="flex h-full flex-col gap-3">
-      {/* 顶栏 */}
-      <div className="flex flex-wrap items-center gap-3">
-        <Button variant="ghost" size="sm" onClick={onBack}>
-          <ArrowLeft className="h-4 w-4" />
-          返回列表
-        </Button>
-        <h1 className="text-page-title font-semibold">
-          {readOnly ? "查看流程" : id == null ? "新增流程" : "编辑流程"}
-        </h1>
-        <span className="font-mono text-xs text-muted-foreground">
-          {id == null ? "DRAFT" : version ? `#${id} · v${version}` : `#${id}`}
-        </span>
-        <div className="ml-auto flex items-center gap-2">
+    <div
+      data-left-open={shiftLeft}
+      data-right-open={rightOpen}
+      className="process-designer-shell relative h-full overflow-hidden rounded-xl border border-border bg-background shadow-xs"
+    >
+      {/* 无限画布主体 */}
+      <div
+        className="relative h-full w-full"
+        onDrop={onDrop}
+        onDragOver={onDragOver}
+        onDragLeave={onDragLeave}
+      >
+        <FlowRouteContext.Provider value={routeCtx}>
+          <ReactFlow
+            nodes={displayNodes}
+            edges={displayEdges}
+            nodeTypes={processNodeTypes}
+            edgeTypes={processEdgeTypes}
+            connectionMode={ConnectionMode.Loose}
+            connectionRadius={32}
+            connectionLineComponent={ProcessConnectionLine}
+            onNodesChange={handleNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            onConnectStart={() => setIsConnecting(true)}
+            onConnectEnd={onConnectEnd}
+            onReconnect={editing ? onReconnect : undefined}
+            edgesReconnectable={editing}
+            isValidConnection={isValidConnection}
+            onNodeDrag={onNodeDrag}
+            onNodeDragStop={onNodeDragStop}
+            onNodeMouseEnter={(_, n) => setHoverFocus({ kind: "node", id: n.id })}
+            onNodeMouseLeave={() => setHoverFocus(null)}
+            onEdgeMouseEnter={(_, e) => setHoverFocus({ kind: "edge", id: e.id })}
+            onEdgeMouseLeave={() => setHoverFocus(null)}
+            onPaneClick={() => {
+              setPaneActive(true);
+              setHighlightField(null);
+            }}
+            onNodeClick={() => {
+              setPaneActive(false);
+              setHighlightField(null);
+              setRightOpen(true);
+            }}
+            onEdgeClick={() => {
+              setPaneActive(false);
+              setHighlightField(null);
+              setRightOpen(true);
+            }}
+            defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
+            deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
+            nodesDraggable={editing}
+            nodesConnectable={editing}
+            elementsSelectable={!sim}
+            fitView
+            proOptions={{ hideAttribution: true }}
+            className={cn(
+              "bg-background",
+              isConnecting && "flow-connecting",
+              !editing && "flow-readonly",
+            )}
+          >
+            <FlowCanvasChrome />
+            <HelperLines lines={helperLines} />
+          </ReactFlow>
+        </FlowRouteContext.Provider>
+      </div>
+
+      {/* 顶部浮岛行：左上身份岛 + 中央业务主控 Dock（内联 right 避开 Tailwind HMR 漏编） */}
+      <div
+        style={{ right: rightOpen ? 340 : 12 }}
+        className="pointer-events-none absolute left-3 top-3 z-20 flex items-center justify-between gap-2 transition-[right] duration-200"
+      >
+        <div className="pointer-events-auto flex h-10 min-w-0 shrink items-center gap-1.5 rounded-xl border border-border/85 bg-surface/94 px-2 shadow-md backdrop-blur-md">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="返回列表"
+            title="返回列表"
+            className="inline-flex size-7 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <ArrowLeft className="size-3.5" />
+          </button>
+          <span className="h-4 w-px shrink-0 bg-border/80" aria-hidden />
+          <input
+            value={name}
+            readOnly={!editing}
+            placeholder="未命名流程"
+            onChange={(e) => setName(e.target.value)}
+            aria-label="流程名称"
+            className="min-w-0 max-w-48 flex-1 truncate rounded-sm border-b border-transparent bg-transparent px-1 py-0.5 text-xs font-semibold text-foreground outline-none placeholder:font-normal placeholder:text-muted-foreground/70 hover:border-border focus:border-brand read-only:hover:border-transparent"
+          />
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-border/80 bg-muted/60 px-2 py-0.5 font-mono text-[10px] font-medium text-muted-foreground">
+            {readOnly ? (
+              <Lock className="size-2.5" />
+            ) : sim ? (
+              <Play className="size-2.5 text-brand" />
+            ) : null}
+            {statusBadgeText}
+          </span>
+        </div>
+
+        <div className="pointer-events-auto flex h-10 shrink-0 items-center gap-1 rounded-xl border border-border/85 bg-surface/94 px-1.5 shadow-md backdrop-blur-md">
           {editing && (
             <>
-              <Button variant="outline" size="sm" onClick={autoLayout} disabled={layouting}>
-                <Wand2 className="h-4 w-4" />
-                {layouting ? "整理中…" : "自动整理"}
-              </Button>
+              <button
+                type="button"
+                disabled={layouting}
+                onClick={autoLayout}
+                title="自动整理布局"
+                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                <Wand2 className="size-3.5" />
+                <span className="hidden xl:inline">{layouting ? "整理中…" : "整理"}</span>
+              </button>
               {layoutSnapshot && (
-                <Button variant="ghost" size="sm" onClick={undoAutoLayout}>
-                  <Undo2 className="h-4 w-4" />
-                  撤销整理
-                </Button>
+                <button
+                  type="button"
+                  onClick={undoAutoLayout}
+                  title="撤销自动整理"
+                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <Undo2 className="size-3.5" />
+                  <span className="hidden xl:inline">撤销</span>
+                </button>
               )}
             </>
           )}
-          <Button variant="outline" size="sm" onClick={() => setDataOpen(true)}>
-            <Database className="h-4 w-4" />
-            查看数据
-          </Button>
           {!readOnly && !sim && (
-            <Button variant="outline" size="sm" onClick={runValidate} disabled={validating}>
-              <ShieldCheck className="h-4 w-4" />
-              {validating ? "校验中…" : "校验"}
-            </Button>
+            <button
+              type="button"
+              disabled={validating}
+              onClick={runValidate}
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition-colors disabled:opacity-50",
+                hasValidationErrors
+                  ? "bg-error/12 font-medium text-error hover:bg-error/18"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              <ShieldCheck className="size-3.5" />
+              <span>{validating ? "校验中…" : "校验"}</span>
+              {validationCount > 0 && (
+                <span
+                  className={cn(
+                    "rounded-full px-1.5 py-0 font-mono text-[10px] font-medium tabular-nums",
+                    hasValidationErrors
+                      ? "bg-error/15 text-error"
+                      : "bg-warning/20 text-warning",
+                  )}
+                >
+                  {validationCount}
+                </span>
+              )}
+            </button>
           )}
-          {!readOnly &&
-            (sim ? (
-              <Button variant="outline" size="sm" onClick={stopSim}>
-                <Square className="h-4 w-4" />
-                停止
-              </Button>
-            ) : (
-              <Button variant="outline" size="sm" onClick={startSim}>
-                <Play className="h-4 w-4" />
-                模拟运行
-              </Button>
-            ))}
+          {!readOnly && (
+            <button
+              type="button"
+              onClick={sim ? stopSim : startSim}
+              className={cn(
+                "inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs transition-colors",
+                sim
+                  ? "bg-brand/12 font-medium text-brand hover:bg-brand/18"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              )}
+            >
+              {sim ? <Square className="size-3.5" /> : <Play className="size-3.5" />}
+              <span>{sim ? "停止" : "模拟"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setDataOpen(true)}
+            title="查看流程数据"
+            className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Database className="size-3.5" />
+            <span className="hidden xl:inline">数据</span>
+          </button>
           {!readOnly && !sim && (
-            <Button size="sm" onClick={save} disabled={saving}>
-              <Save className="h-4 w-4" />
-              {saving ? "保存中…" : "保存"}
-            </Button>
+            <>
+              <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden />
+              <Button
+                size="sm"
+                className="h-7 rounded-lg px-3 text-xs"
+                onClick={save}
+                disabled={saving}
+              >
+                <Save className="size-3.5" />
+                {saving ? "保存中…" : "保存"}
+              </Button>
+            </>
           )}
         </div>
       </div>
 
-      {/* 三栏：节点面板 | 画布 | 属性面板（纯 flex 固定宽度，加宽容纳长节点名） */}
-      <div className="flex min-h-0 flex-1 overflow-hidden rounded-lg border">
-        <aside
-          className={cn(
-            "flex w-64 shrink-0 flex-col overflow-hidden border-r bg-surface",
-            (readOnly || sim) && "pointer-events-none select-none",
-          )}
+      {/* B3 左侧瘦身悬浮胶囊：节点 / 大纲（约 46×104px，只读/模拟态彻底隐藏） */}
+      {!hideLeftCompletely && !leftOpen && (
+        <div
+          role="group"
+          aria-label="节点面板快捷入口"
+          className="absolute left-3 top-1/2 z-20 flex -translate-y-1/2 flex-col gap-0.5 rounded-xl border border-brand/45 bg-surface/94 p-1 shadow-lg backdrop-blur-md"
         >
-          <div className="border-b p-3 pb-2">
-            <h2 className="mb-2 text-xs font-medium text-muted-foreground">节点面板</h2>
-            <div className="relative">
-              <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={paletteSearch}
-                onChange={(e) => setPaletteSearch(e.target.value)}
-                placeholder="搜索节点"
-                className="h-8 pl-7 text-xs"
-              />
+          <button
+            type="button"
+            onClick={() => {
+              setLeftTab("palette");
+              setLeftOpen(true);
+            }}
+            className="flex w-9 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium leading-tight text-foreground transition-colors hover:bg-brand/10 hover:text-brand"
+          >
+            <span className="flex size-5 items-center justify-center rounded-md bg-brand/15 text-brand">
+              <Layers className="size-3.5" />
+            </span>
+            <span>节点</span>
+          </button>
+          <span className="mx-1.5 h-px bg-border/70" aria-hidden />
+          <button
+            type="button"
+            onClick={() => {
+              setLeftTab("outline");
+              setLeftOpen(true);
+            }}
+            className="flex w-9 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium leading-tight text-foreground transition-colors hover:bg-brand/10 hover:text-brand"
+          >
+            <span className="relative flex size-5 items-center justify-center rounded-md bg-muted text-foreground">
+              <ListTree className="size-3.5" />
+              {hasValidationErrors && (
+                <span
+                  aria-label="存在校验错误"
+                  className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-error ring-2 ring-surface"
+                />
+              )}
+            </span>
+            <span>大纲</span>
+          </button>
+        </div>
+      )}
+
+      {/* B3 右上精致单行“状态铭牌”（脱离顶行与保存分离，实时显示当前选中对象） */}
+      {!rightOpen && (
+        <button
+          type="button"
+          onClick={() => setRightOpen(true)}
+          aria-label={`展开${rightNameplatePrefix}面板`}
+          className="absolute right-3 top-[60px] z-20 inline-flex h-9 max-w-[236px] items-center gap-2 rounded-xl border border-brand/45 bg-surface/94 pl-1.5 pr-2.5 text-left shadow-md backdrop-blur-md transition-colors hover:border-brand hover:bg-surface"
+        >
+          <span
+            className={cn(
+              "flex size-6 shrink-0 items-center justify-center rounded-md",
+              rightIconChip,
+            )}
+          >
+            <RightContextIcon className="size-3.5" />
+          </span>
+          <span className="flex min-w-0 flex-1 items-center gap-1 text-xs">
+            <span className="shrink-0 text-muted-foreground">{rightNameplatePrefix}</span>
+            <span className="shrink-0 text-muted-foreground/50" aria-hidden>
+              ·
+            </span>
+            <span className="truncate font-semibold text-foreground">{rightNameplateTarget}</span>
+          </span>
+          <PanelRightOpen className="size-3.5 shrink-0 text-brand" />
+        </button>
+      )}
+
+      {/* 左侧悬浮抽屉 */}
+      {!hideLeftCompletely && leftOpen && (
+        <aside className="absolute bottom-3 left-3 top-16 z-20 w-[244px] overflow-hidden rounded-xl border border-border/85 bg-surface/95 shadow-xl backdrop-blur-md">
+          <ProcessLeftDrawer
+            nodes={nodes}
+            edges={edges}
+            editing={editing}
+            validationSets={validationSets}
+            hasErrors={hasValidationErrors}
+            selectedNodeId={showNodeConfig && selectedNode ? selectedNode.id : null}
+            selectedEdgeId={showEdgeConfig && selectedEdge ? selectedEdge.id : null}
+            activeTab={leftTab}
+            onTabChange={setLeftTab}
+            onSelectNode={focusCanvasNode}
+            onSelectEdge={focusCanvasEdge}
+            onDragStartNode={onDragStart}
+            onClose={() => setLeftOpen(false)}
+          />
+        </aside>
+      )}
+
+      {/* 右侧贴顶全高悬浮检查器 */}
+      {rightOpen && (
+        <aside className="absolute bottom-3 right-3 top-3 z-20 flex w-80 flex-col overflow-hidden rounded-xl border border-border/85 bg-surface/95 shadow-xl backdrop-blur-md">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border/70 px-3.5">
+            <span className="truncate text-xs font-semibold text-foreground">{inspectorTitle}</span>
+            <div className="flex shrink-0 items-center gap-2">
+              {(showNodeConfig || showEdgeConfig) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPaneActive(true);
+                    setHighlightField(null);
+                  }}
+                  className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  流程配置
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setRightOpen(false)}
+                aria-label="收起属性面板"
+                className="inline-flex items-center gap-1 rounded-md border border-border/75 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground transition-colors hover:border-brand/50 hover:text-foreground"
+              >
+                <PanelRightClose className="size-3.5" />
+                收起
+              </button>
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto p-3 pt-2">
-            {groupedPalette.length === 0 ? (
-              <p className="py-4 text-center text-xs text-muted-foreground">无匹配节点</p>
-            ) : (
-              groupedPalette.map(([group, items]) => (
-                <div key={group} className="mb-3">
-                  <div className="mb-1.5 px-0.5 text-xs font-medium text-muted-foreground">{group}</div>
-                  <div className="grid grid-cols-2 gap-1.5">
-                    {items.map((meta) => {
-                      const Icon = meta.icon;
-                      return (
-                        <div
-                          key={meta.kind}
-                          draggable={editing}
-                          onDragStart={(e) => onDragStart(e, meta.kind)}
-                          title={meta.label}
-                          className="flex cursor-grab items-center gap-1.5 rounded-md border bg-muted/40 px-2 py-1.5 text-xs transition-colors hover:bg-muted active:cursor-grabbing"
-                        >
-                          <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded", meta.iconChip)}>
-                            <Icon className="h-3 w-3" />
-                          </span>
-                          <span className="min-w-0 flex-1 truncate">{meta.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-          <p className="border-t px-3 py-2 text-xs text-muted-foreground">
-            拖入画布放置；右键或 Delete 删除节点
-          </p>
-        </aside>
-
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-muted/30">
-          <div
-            className="relative min-h-0 flex-1 overflow-hidden"
-            onDrop={onDrop}
-            onDragOver={onDragOver}
-            onDragLeave={onDragLeave}
-          >
-            <FlowRouteContext.Provider value={routeCtx}>
-            <ReactFlow
-              nodes={displayNodes}
-              edges={displayEdges}
-              nodeTypes={processNodeTypes}
-              edgeTypes={processEdgeTypes}
-              connectionMode={ConnectionMode.Loose}
-              connectionRadius={32}
-              connectionLineComponent={ProcessConnectionLine}
-              onNodesChange={handleNodesChange}
-              onEdgesChange={onEdgesChange}
-              onConnect={onConnect}
-              onConnectStart={() => setIsConnecting(true)}
-              onConnectEnd={onConnectEnd}
-              onReconnect={editing ? onReconnect : undefined}
-              edgesReconnectable={editing}
-              isValidConnection={isValidConnection}
-              onNodeDrag={onNodeDrag}
-              onNodeDragStop={onNodeDragStop}
-              onNodeMouseEnter={(_, n) => setHoverFocus({ kind: "node", id: n.id })}
-              onNodeMouseLeave={() => setHoverFocus(null)}
-              onEdgeMouseEnter={(_, e) => setHoverFocus({ kind: "edge", id: e.id })}
-              onEdgeMouseLeave={() => setHoverFocus(null)}
-              onPaneClick={() => {
-                setPaneActive(true);
-                setHighlightField(null);
-              }}
-              onNodeClick={() => {
-                setPaneActive(false);
-                setHighlightField(null);
-              }}
-              onEdgeClick={() => {
-                setPaneActive(false);
-                setHighlightField(null);
-              }}
-              defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
-              deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
-              nodesDraggable={editing}
-              nodesConnectable={editing}
-              elementsSelectable={!sim}
-              fitView
-              proOptions={{ hideAttribution: true }}
-              className={cn(
-                "bg-background",
-                isConnecting && "flow-connecting",
-                !editing && "flow-readonly",
-              )}
-            >
-              <FlowCanvasChrome />
-              <HelperLines lines={helperLines} />
-            </ReactFlow>
-          </FlowRouteContext.Provider>
-          </div>
-          {validationResult && !sim && (
-            <ProcessValidationPanel
-              result={validationResult}
-              validating={validating}
-              targetDisplayOf={issueTargetDisplay}
-              onLocate={locateIssue}
-              onRevalidate={runValidate}
-              onClose={() => {
-                setValidationResult(null);
-                setHighlightField(null);
-              }}
-            />
-          )}
-        </div>
-
-        <aside
-          ref={rightPanelRef}
-          className="flex w-80 shrink-0 flex-col gap-3 overflow-y-auto border-l bg-surface p-3"
-        >
-          {sim ? (
-            <>
-              <h2 className="text-xs font-medium text-muted-foreground">模拟运行</h2>
+          <div ref={rightPanelRef} className="min-h-0 flex-1 overflow-y-auto p-3.5">
+            {sim ? (
               <ProcessRunPanel
                 key={sim.runKey}
                 nodes={nodes}
@@ -1397,10 +1587,7 @@ function DesignerInner({
                 onStep={simStep}
                 onFinish={simFinish}
               />
-            </>
-          ) : selectedNode && !paneActive ? (
-            <>
-              <h2 className="text-xs font-medium text-muted-foreground">节点配置</h2>
+            ) : showNodeConfig && selectedNode ? (
               <NodeConfig
                 node={selectedNode}
                 nodes={nodes}
@@ -1413,10 +1600,7 @@ function DesignerInner({
                 onBlurNodeLabel={blurNodeLabel}
                 onChange={updateSelected}
               />
-            </>
-          ) : selectedEdge && !paneActive ? (
-            <>
-              <h2 className="text-xs font-medium text-muted-foreground">连线配置</h2>
+            ) : showEdgeConfig && selectedEdge ? (
               <EdgeConfig
                 edge={selectedEdge}
                 nodes={nodes}
@@ -1443,10 +1627,7 @@ function DesignerInner({
                 }}
                 onChange={updateSelectedEdge}
               />
-            </>
-          ) : (
-            <>
-              <h2 className="text-xs font-medium text-muted-foreground">流程配置</h2>
+            ) : (
               <ProcessConfig
                 id={id}
                 processKey={processKey}
@@ -1470,10 +1651,32 @@ function DesignerInner({
                   if (v !== formVersion) resetNodesInheritMainForm(); // 换版本 → 重置各节点继承主表单
                 }}
               />
-            </>
-          )}
+            )}
+          </div>
         </aside>
-      </div>
+      )}
+
+      {/* 底部中央校验浮岛 */}
+      {activeValidation && validationCount > 0 && (
+        <div
+          style={{ left: shiftLeft ? 268 : 12, right: rightOpen ? 344 : 12 }}
+          className="pointer-events-none absolute bottom-3 z-20 flex justify-center transition-[left,right] duration-200"
+        >
+          <div className="pointer-events-auto w-full max-w-[560px]">
+            <ProcessValidationPanel
+              result={activeValidation}
+              validating={validating}
+              targetDisplayOf={issueTargetDisplay}
+              onLocate={locateIssue}
+              onRevalidate={runValidate}
+              onClose={() => {
+                setValidationResult(null);
+                setHighlightField(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       {/* 节点右键菜单（固定定位于光标） */}
       <ContextMenu open={!!menu} onOpenChange={(o) => !o && setMenu(null)} modal={false}>
