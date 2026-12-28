@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import type {AiProvider} from "@/types";
+import { PERMISSION_SCOPE, type AiProvider } from "@/types";
 import {Button} from "@/components/ui/button";
 import { Cpu, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
@@ -11,16 +11,24 @@ import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialo
 import {Input} from "@/components/ui/input";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Skeleton} from "@/components/ui/skeleton";
+import { useAccess } from "@/hooks/useAccess";
 import {useAiProviderPage} from "@/hooks/useAiProviderPage";
 import {toast} from "sonner";
 import { notifyApiError } from "@/lib/api";
 import {removeAiProvider} from "@/lib/api/aiProvider";
+import { PERM } from "@/lib/permission-codes";
 import { AiProviderFormDialog } from "./_components/AiProviderFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
 
 export default function AiProviderPage() {
+    const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+    const canAdd = hasPerm(PERM.ai.provider.add);
+    const canEdit = hasPerm(PERM.ai.provider.edit);
+    const canDelete = hasPerm(PERM.ai.provider.delete);
+    const showActions = canEdit || canDelete;
+    const colSpan = showActions ? 4 : 3;
 
     const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
@@ -88,10 +96,12 @@ export default function AiProviderPage() {
                 icon={Cpu}
                 defaultSubtitle={`共 ${total.toLocaleString()} 个供应商 · 管理模型接入地址`}
                 actions={
-                    <Button onClick={openAdd} size="sm" className="h-8">
-                        <Plus className="size-3.5" />
-                        新增供应商
-                    </Button>
+                    canAdd ? (
+                        <Button onClick={openAdd} size="sm" className="h-8">
+                            <Plus className="size-3.5" />
+                            新增供应商
+                        </Button>
+                    ) : undefined
                 }
             />
 
@@ -137,14 +147,14 @@ export default function AiProviderPage() {
                             <TableHead className="hidden md:table-cell">ID</TableHead>
                             <TableHead>供应商名称</TableHead>
                             <TableHead className="hidden md:table-cell">Base URL</TableHead>
-                            <TableHead className="w-24 text-right">操作</TableHead>
+                            {showActions && <TableHead className="w-24 text-right">操作</TableHead>}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {loading ? (
                             Array.from({ length: 5 }).map((_, i) => (
                                 <TableRow key={i}>
-                                    {Array.from({ length: 4 }).map((_, j) => (
+                                    {Array.from({ length: colSpan }).map((_, j) => (
                                         <TableCell
                                             key={j}
                                             className={j === 0 || j === 2 ? "hidden md:table-cell" : ""}
@@ -155,7 +165,11 @@ export default function AiProviderPage() {
                                 </TableRow>
                             ))
                         ) : records.length === 0 ? (
-                            <TableEmptyRow colSpan={4} title="暂无供应商" description="调整搜索条件，或点右上角新增。" />
+                            <TableEmptyRow
+                                colSpan={colSpan}
+                                title="暂无供应商"
+                                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+                            />
                         ) : (
                             records.map((record) => (
                                 <TableRow key={record.id} className="group">
@@ -168,28 +182,34 @@ export default function AiProviderPage() {
                                     <TableCell className="hidden font-mono text-xs text-muted-foreground md:table-cell">
                                         {record.baseUrl ?? "-"}
                                     </TableCell>
-                                    <TableCell className="text-right">
-                                        <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-8 w-8"
-                                                onClick={() => openEdit(record)}
-                                                aria-label="编辑"
-                                            >
-                                                <Pencil className="h-4 w-4" />
-                                            </Button>
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                                onClick={() => setDeleting(record)}
-                                                aria-label="删除"
-                                            >
-                                                <Trash2 className="h-4 w-4" />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
+                                    {showActions && (
+                                        <TableCell className="text-right">
+                                            <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                                                {canEdit && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8"
+                                                        onClick={() => openEdit(record)}
+                                                        aria-label="编辑"
+                                                    >
+                                                        <Pencil className="h-4 w-4" />
+                                                    </Button>
+                                                )}
+                                                {canDelete && (
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                        onClick={() => setDeleting(record)}
+                                                        aria-label="删除"
+                                                    >
+                                                        <Trash2 className="h-4 w-4" />
+                                                    </Button>
+                                                )}
+                                            </div>
+                                        </TableCell>
+                                    )}
                                 </TableRow>
                             ))
                         )}

@@ -6,10 +6,12 @@ import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { useAccess } from "@/hooks/useAccess";
 import { useWebsitePage } from "@/hooks/useWebsitePage";
 import { deleteWebsite } from "@/lib/api/websiteManage";
 import { getWebsiteGroups } from "@/lib/api/website";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { WebsiteGroup, WebsiteRecord } from "@/types";
+import { PERMISSION_SCOPE, type WebsiteGroup, type WebsiteRecord } from "@/types";
 import { WebsiteFormDialog } from "./_components/WebsiteFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
@@ -43,6 +45,13 @@ function toHref(url: string): string {
 // 分组无实体（groupName 是网站字段），分组筛选用 /website/group 派生的分组列表 + 计数。
 // 签名：地址列渲染为可点击外链（mono + 外链图标）。
 export default function WebsiteManagerPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.website.site.add);
+  const canEdit = hasPerm(PERM.website.site.edit);
+  const canDelete = hasPerm(PERM.website.site.delete);
+  const showActions = canEdit || canDelete;
+  const colSpan = showActions ? 6 : 5;
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [groupName, setGroupName] = useState("");
@@ -120,10 +129,12 @@ export default function WebsiteManagerPage() {
         icon={Globe}
         defaultSubtitle={`共 ${total.toLocaleString()} 条收藏 · ${groups.length} 个分组`}
         actions={
-          <Button onClick={openAdd} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增收藏
-          </Button>
+          canAdd ? (
+            <Button onClick={openAdd} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增收藏
+            </Button>
+          ) : undefined
         }
       />
 
@@ -185,14 +196,14 @@ export default function WebsiteManagerPage() {
               <TableHead>分组</TableHead>
               <TableHead className="hidden lg:table-cell">简介</TableHead>
               <TableHead className="hidden lg:table-cell">更新时间</TableHead>
-              <TableHead className="w-24 text-right">操作</TableHead>
+              {showActions && <TableHead className="w-24 text-right">操作</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 6 }).map((_, j) => (
+                  {Array.from({ length: colSpan }).map((_, j) => (
                     <TableCell key={j} className={j === 3 || j === 4 ? "hidden lg:table-cell" : ""}>
                       <Skeleton className="h-6 w-full" />
                     </TableCell>
@@ -200,7 +211,11 @@ export default function WebsiteManagerPage() {
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={6} title="暂无收藏" description="调整搜索条件，或点右上角新增。" />
+              <TableEmptyRow
+                colSpan={colSpan}
+                title="暂无收藏"
+                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+              />
             ) : (
               records.map((record) => (
                 <TableRow key={record.id} className="group">
@@ -225,28 +240,34 @@ export default function WebsiteManagerPage() {
                   <TableCell className="hidden text-xs text-muted-foreground lg:table-cell tabular-nums">
                     {record.updateTime}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => openEdit(record)}
-                        aria-label="编辑"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(record)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {showActions && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => openEdit(record)}
+                            aria-label="编辑"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(record)}
+                            aria-label="删除"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}

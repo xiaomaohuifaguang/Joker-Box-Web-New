@@ -74,8 +74,8 @@ const TYPE_META: Record<
     label: "路由",
     badgeClass: "border-info/35 bg-info/12 text-info",
   },
-  BUTTON: {
-    label: "按钮",
+  ACTION: {
+    label: "操作",
     badgeClass: "border-warning/35 bg-warning/12 text-warning",
   },
 };
@@ -316,6 +316,11 @@ export function PermissionTreeTable({
   tree,
   loading,
   togglingId,
+  canAdd = true,
+  canSave = true,
+  canSort = true,
+  canToggle = true,
+  canDelete = true,
   onEdit,
   onAddChild,
   onDelete,
@@ -325,6 +330,11 @@ export function PermissionTreeTable({
   tree: PermissionTreeNode[] | null;
   loading: boolean;
   togglingId: number | null;
+  canAdd?: boolean;
+  canSave?: boolean;
+  canSort?: boolean;
+  canToggle?: boolean;
+  canDelete?: boolean;
   onEdit: (node: PermissionTreeNode) => void;
   onAddChild: (parent: PermissionTreeNode) => void;
   onDelete: (node: PermissionTreeNode) => void;
@@ -501,7 +511,7 @@ export function PermissionTreeTable({
     updateDropTarget(resolveDropTarget(e));
   }
   async function onDragEnd(e: DragEndEvent) {
-    if (reordering) {
+    if (!canSort || reordering) {
       clearDragState();
       return;
     }
@@ -638,6 +648,11 @@ export function PermissionTreeTable({
                       isAnyDragging={isAnyDragging}
                       dropPos={rowDropPos}
                       reordering={reordering}
+                      canAdd={canAdd}
+                      canSave={canSave}
+                      canSort={canSort}
+                      canToggle={canToggle}
+                      canDelete={canDelete}
                       toggling={togglingId === node.id}
                       descendantCount={
                         activeId === node.id ? activeDescendantCount : 0
@@ -670,7 +685,7 @@ export function PermissionTreeTable({
           >
             {activeNode && (
               <div className="pointer-events-none inline-flex max-w-80 items-center gap-2 rounded-lg border border-brand bg-surface px-3 py-2 text-xs font-medium text-foreground shadow-xl">
-                {activeNode.type !== "BUTTON" && (
+                {activeNode.type !== "ACTION" && (
                   <IconChip name={activeNode.icon ?? ""} />
                 )}
                 <span
@@ -742,6 +757,11 @@ function SortableRow({
   isAnyDragging,
   dropPos,
   reordering,
+  canAdd,
+  canSave,
+  canSort,
+  canToggle,
+  canDelete,
   toggling,
   descendantCount,
   onToggleExpand,
@@ -757,6 +777,11 @@ function SortableRow({
   isAnyDragging: boolean;
   dropPos: DropZone | null;
   reordering: boolean;
+  canAdd: boolean;
+  canSave: boolean;
+  canSort: boolean;
+  canToggle: boolean;
+  canDelete: boolean;
   toggling: boolean;
   descendantCount: number;
   onToggleExpand: () => void;
@@ -767,13 +792,13 @@ function SortableRow({
 }) {
   const { attributes, listeners, setNodeRef, isDragging } = useSortable({
     id: node.id,
-    disabled: reordering,
+    disabled: reordering || !canSort,
   });
 
   const typeMeta = TYPE_META[node.type] ?? TYPE_META.MENU;
   const modeMeta = ACCESS_MODE_META[node.accessMode] ?? ACCESS_MODE_META.ROLE;
   const inheritedDisabled = node.status === "1" && !node.effectiveEnabled;
-  const isButton = node.type === "BUTTON";
+  const isAction = node.type === "ACTION";
 
   return (
     <div
@@ -800,9 +825,10 @@ function SortableRow({
       {/* 拖把手 */}
       <button
         type="button"
-        disabled={reordering}
+        disabled={reordering || !canSort}
         {...attributes}
         {...listeners}
+        title={canSort ? "拖拽排序" : "无排序权限"}
         className="flex h-8 w-8 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-40"
         aria-label="拖拽排序"
       >
@@ -833,7 +859,7 @@ function SortableRow({
             )}
           />
         </button>
-        {!isButton && <IconChip name={node.icon ?? ""} />}
+        {!isAction && <IconChip name={node.icon ?? ""} />}
         <span
           className={cn(
             "shrink-0 rounded border px-1.5 py-0 text-[10px] font-medium",
@@ -862,7 +888,7 @@ function SortableRow({
           !node.effectiveEnabled && "opacity-60",
         )}
       >
-        {isButton ? (
+        {isAction ? (
           <span className="truncate font-mono text-xs text-foreground/85">
             {node.code || "-"}
           </span>
@@ -889,7 +915,7 @@ function SortableRow({
       <div className="flex items-center">
         <Switch
           checked={node.status === "1"}
-          disabled={toggling || reordering}
+          disabled={toggling || reordering || !canToggle}
           onCheckedChange={(c) => onToggleStatus(c ? "1" : "0")}
           aria-label={node.status === "1" ? `停用 ${node.name}` : `启用 ${node.name}`}
         />
@@ -904,40 +930,45 @@ function SortableRow({
             : "opacity-60 group-hover:opacity-100",
         )}
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          onClick={onEdit}
-          aria-label="编辑"
-          title="编辑"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        {!isButton ? (
+        {canSave && (
           <Button
             variant="ghost"
             size="icon"
             className="h-7 w-7"
-            onClick={onAddChild}
-            aria-label="新增子节点"
-            title="新增子节点"
+            onClick={onEdit}
+            aria-label="编辑"
+            title="编辑"
           >
-            <Plus className="h-3.5 w-3.5" />
+            <Pencil className="h-3.5 w-3.5" />
           </Button>
-        ) : (
-          <span className="h-7 w-7" aria-hidden="true" />
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
-          aria-label="删除"
-          title="删除"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        {canAdd &&
+          (!isAction ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7"
+              onClick={onAddChild}
+              aria-label="新增子节点"
+              title="新增子节点"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </Button>
+          ) : (
+            <span className="h-7 w-7" aria-hidden="true" />
+          ))}
+        {canDelete && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            onClick={onDelete}
+            aria-label="删除"
+            title="删除"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
     </div>
   );

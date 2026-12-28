@@ -6,15 +6,21 @@ import { toast } from "sonner";
 import { LoadMoreTrigger } from "@/components/LoadMoreTrigger";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/hooks/useAccess";
 import { useComments } from "@/hooks/useComments";
 import { notifyApiError } from "@/lib/api";
 import { addComment } from "@/lib/api/ganDaShi";
+import { PERM } from "@/lib/permission-codes";
+import { PERMISSION_SCOPE } from "@/types";
 import { CommentThread } from "./CommentThread";
 import { RichTextEditor, type RichTextEditorHandle } from "./RichTextEditor";
 
 // 评论区（主题原生单张讨论卡 + 清晰主次层次）：
 // 一级主评倒序游标加载（触底自动 + 兜底按钮），不展示接口不存在的总评论数；主评之间仅用细横线分隔。
 export function CommentSection({ postId }: { postId: string }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.FRONT);
+  const canAddComment = hasPerm(PERM.gandashi.comment.add);
+  const canDeleteComment = hasPerm(PERM.gandashi.comment.delete);
   const [refreshKey, setRefreshKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const editorRef = useRef<RichTextEditorHandle>(null);
@@ -72,19 +78,21 @@ export function CommentSection({ postId }: { postId: string }) {
       </div>
 
       {/* 根评论输入区 */}
-      <div className="space-y-3 border-b border-border/50 bg-background/35 p-6">
-        <RichTextEditor ref={editorRef} compact placeholder="写下你的想法…" />
-        <div className="flex justify-end">
-          <Button
-            onClick={submitComment}
-            disabled={busy}
-            size="sm"
-            className="rounded-full px-5"
-          >
-            {busy ? "发布中…" : "发布评论"}
-          </Button>
+      {canAddComment && (
+        <div className="space-y-3 border-b border-border/50 bg-background/35 p-6">
+          <RichTextEditor ref={editorRef} compact placeholder="写下你的想法…" />
+          <div className="flex justify-end">
+            <Button
+              onClick={submitComment}
+              disabled={busy}
+              size="sm"
+              className="rounded-full px-5"
+            >
+              {busy ? "发布中…" : "发布评论"}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 一级主评流（去套盒，细横线分隔） */}
       {loading ? (
@@ -109,7 +117,7 @@ export function CommentSection({ postId }: { postId: string }) {
           </div>
         ) : (
           <p className="py-12 text-center text-sm text-muted-foreground">
-            暂无评论，来抢沙发。
+            {canAddComment ? "暂无评论，来抢沙发。" : "暂无评论。"}
           </p>
         )
       ) : (
@@ -120,6 +128,8 @@ export function CommentSection({ postId }: { postId: string }) {
                 key={c.id}
                 comment={c}
                 postId={postId}
+                canAddComment={canAddComment}
+                canDeleteCommentPerm={canDeleteComment}
                 onRootDeleted={() => removeById(c.id)}
                 onReplayCountDelta={(delta) => adjustReplayCount(c.id, delta)}
               />

@@ -16,6 +16,8 @@ import {
 } from "@/lib/api/codeTable";
 import { buildCodeItemTree } from "@/lib/codeTableTree";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
+import { useAccess } from "@/hooks/useAccess";
 import { useCodeItems } from "@/hooks/useCodeItems";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { CodeItem, CodeTable } from "@/types";
+import { PERMISSION_SCOPE, type CodeItem, type CodeTable } from "@/types";
 import { CodeItemTreeTable } from "./CodeItemTreeTable";
 import { CodeItemFormDialog } from "./CodeItemFormDialog";
 import { CodeTableFormDialog } from "./CodeTableFormDialog";
@@ -39,6 +41,11 @@ export function CodeItemsView({
   tableId: string;
   onBack: () => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.codetable.table.add);
+  const canEdit = hasPerm(PERM.codetable.table.edit);
+  const canDelete = hasPerm(PERM.codetable.table.delete);
+
   const [table, setTable] = useState<CodeTable | null>(null);
   const [tableLoading, setTableLoading] = useState(true);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -160,23 +167,27 @@ export function CodeItemsView({
           </Button>
         }
         actions={
-          <>
-            {table && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setTableFormOpen(true)}
-                className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
-              >
-                <Pencil className="size-3.5" />
-                编辑码表
-              </Button>
-            )}
-            <Button onClick={openAddItem} size="sm" className="h-8">
-              <Plus className="size-3.5" />
-              新增码表项
-            </Button>
-          </>
+          canEdit || canAdd ? (
+            <>
+              {table && canEdit && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setTableFormOpen(true)}
+                  className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
+                >
+                  <Pencil className="size-3.5" />
+                  编辑码表
+                </Button>
+              )}
+              {canAdd && (
+                <Button onClick={openAddItem} size="sm" className="h-8">
+                  <Plus className="size-3.5" />
+                  新增码表项
+                </Button>
+              )}
+            </>
+          ) : undefined
         }
       />
 
@@ -213,6 +224,9 @@ export function CodeItemsView({
         loading={loading}
         isTree={!!isTree}
         dragDisabled={isFiltered}
+        canAdd={canAdd}
+        canEdit={canEdit}
+        canDelete={canDelete}
         onEdit={openEditItem}
         onAddChild={openAddChild}
         onDelete={setDeleting}

@@ -6,10 +6,10 @@
 shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `lib/utils.ts` 的 `cn()`(clsx+tailwind-merge)。用主题 token（`bg-background`/`rounded-md`/`shadow-sm` 等），换预设只换 token 值。状态徽标用 `Badge` 语义变体（`success`/`warning`/`info`/`destructive`/`outline`），不要在 className 里写死颜色；`default` 是品牌金，留给主操作。列表里的删除图标默认中性色、悬停才变红。
 
 ## 守卫（统一规则：未登录或无权限 → 404，隐藏页面存在）
-- `RequireAuth`：登录守卫，用于**非导航页**（不在权限树、只需登录，如 `/settings`、`/dynamicForm`）。
+- `RequireAuth`：登录守卫，用于**非导航页**（不在权限树、只需登录，如 `/settings`）。
 - `RequirePermission`：前台**导航/路由页**守卫，当前 URL（含带 `?` 路由的 `pathname + search`）在 `myAccess("FRONT").routes` 内才放行；与 `RequireAdmin` 共用 `lib/nav-match` 的 `hasRouteAccess`。
 - `RequireAdmin`：先判登录 + `user.admin===true`，通过后再挂载 `useAccess("ADMIN")` 校验 URL 是否在 `routes` 内（`/console` 仪表盘除外）。
-- `PermissionGate`：按钮级权限显隐门控（纯消费 `buttonCodes`，无超管跳过逻辑，支持 `code`/`anyOf`/`allOf`/`scope`/`fallback`）。
+- `PermissionGate`：操作级权限显隐门控（纯消费 `actionCodes`，无超管跳过逻辑，支持 `code`/`anyOf`/`allOf`/`scope`/`fallback`）。
 - 三者都用 `useMounted` 跳首帧避免已登录刷新闪 404。系统状态页统一走曜石铭牌体系：`StatusPlaque`（墨色金属雕版头 + 温润操作面）与 `RouteLoading`（曜石细环胶囊），`ErrorState`/`ComingSoon`/`NotFoundPage`/`ForbiddenPage`（均套 `FrontShell`）及 `app`/`(front)`/`console` 的 `error.tsx`、`loading.tsx` 全员复用（403 仅测试页用）。
 
 ## 根布局常驻 / 全局
@@ -23,7 +23,7 @@ shadcn/ui（`radix-ui`）primitives ~50 个 + `sonner`。`components.json` + `li
 - **导航匹配约定**：选中态一律用 `lib/nav-match.ts` 的 `resolveActiveMenuPath` + `menuContains`（支持 `ROUTE.activeMenu` 高亮与最长路径匹配），面包屑用 `findNavTrail`（`ROUTE` 追加自身名称），守卫用 `hasRouteAccess`，导航 Link 的 onClick 用 `hooks/useNavTo`（同 path 带 query 时回列表）。不要在组件里手写 `startsWith`。
 - `ComingSoon`：占位页（Client，走 `StatusPlaque` 的 `SOON` 铭牌；传 `defaultTitle`/`defaultDescription` 时自动联动命中菜单的 `name` 与 `description`）。
 - `Container`：内容容器 `max-w-[1600px]` + 响应式左右内边距（`px-4 sm:px-6 lg:px-8`），`className` 可覆盖（全宽页用 `w-full max-w-none`）；前台 Header/Footer 也用它，保证与内容对齐。
-- `ai-chat/`：AI 会话助手（**方案 B · 浮岛书斋**；根布局 `AiChatProvider` 持有唯一会话状态，跨前后台跳转与 `/chat` 全屏页不丢流式；未登录不挂载内部状态机，首次打开面板或进 `/chat` 才 `chat.init()` 懒加载）。**顶栏入口** `AiChatTrigger`（前后台顶栏共用，登录可见，`/chat` 下隐藏，支持 `Ctrl+.` 快捷键）；**面板宿主** `AiChatDockPanel`（合并单层 `h-11` 通透顶栏；桌面 `>=1024px` 默认右侧停靠挤压浮岛 + 左边缘拖拽改宽 `340~720px` 且左侧主区保底 `520px`、双击复位 `420px` + 一键切换无遮罩悬浮浮岛；`<1024px` 退化为毛玻璃 `Sheet` 抽屉；停靠态同步 `--ai-panel-w` 给 `SystemPromptBanner` 避让；`AiSidebarAutoCollapse` 在 `<1440px` 停靠展开时自动折叠左导航栏；顶栏「在全屏页打开」按 `hasRouteAccess(frontRoutes, "/chat")` 策略 A 显隐）；**对话内容** `AiChatWorkspace` + `AiChatMessages`（暖染纸笺用户气泡 + 全宽无竖线书页流 + 圆角思考胶囊，支持 `centered` `max-w-[740px]` 与 `onPickStarter`）+ `AiChatInput`（浮岛作曲坞，模型选择与刷新收纳在底栏左侧模型胶囊内联面板，流式输出开关收纳在底栏右侧「对话设置」浮层，支持 `centered` 与 `prefill`）+ `AiChatSessionList` + `sessionGroup.ts`（时间分组共享工具）。状态机 `hooks/useAiChat`，数据层 `lib/api/aiChat`。
+- `ai-chat/`：AI 会话助手（**方案 B · 浮岛书斋**；根布局 `AiChatProvider` 持有唯一会话状态，跨前后台跳转与 `/chat` 全屏页不丢流式；未登录或无 `/chat` 前台路由权限时不挂载内部状态机与快捷键，首次打开面板或进 `/chat` 才 `chat.init()` 懒加载）。**顶栏入口** `AiChatTrigger`（前后台顶栏共用，登录且拥有 `/chat` 权限可见，`/chat` 下隐藏，支持 `Ctrl+.` 快捷键）；**面板宿主** `AiChatDockPanel`（合并单层 `h-11` 通透顶栏；桌面 `>=1024px` 默认右侧停靠挤压浮岛 + 左边缘拖拽改宽 `340~720px` 且左侧主区保底 `520px`、双击复位 `420px` + 一键切换无遮罩悬浮浮岛；`<1024px` 退化为毛玻璃 `Sheet` 抽屉；停靠态同步 `--ai-panel-w` 给 `SystemPromptBanner` 避让；`AiSidebarAutoCollapse` 在 `<1440px` 停靠展开时自动折叠左导航栏；顶栏「在全屏页打开」与伴随面板统一跟随 `hasRouteAccess(frontRoutes, "/chat")`）；**对话内容** `AiChatWorkspace` + `AiChatMessages`（暖染纸笺用户气泡 + 全宽无竖线书页流 + 圆角思考胶囊，支持 `centered` `max-w-[740px]` 与 `onPickStarter`）+ `AiChatInput`（浮岛作曲坞，模型选择与刷新收纳在底栏左侧模型胶囊内联面板，流式输出开关收纳在底栏右侧「对话设置」浮层，支持 `centered` 与 `prefill`）+ `AiChatSessionList` + `sessionGroup.ts`（时间分组共享工具）。状态机 `hooks/useAiChat`，数据层 `lib/api/aiChat`。
   assistant 消息 Markdown 渲染（`AiMarkdown`：react-markdown+gfm 懒加载，prose 主题）；「对话设置」浮层内 `Switch` 可切流式/整段（默认开启，localStorage `ai-chat-stream` 持久化，整段走 `chatOnce`）。
   内容区：GFM 表格/任务列表/引用主题化，代码块卡（复制/语言标签/横向滚动 + Shiki css-var 高亮融入预设 token，流式降级），KaTeX 数学，Mermaid 图（懒加载 + token 主题 + DOMPurify 过滤 SVG），消息级复制全文 + 回到底部浮钮；样式统一 `[data-ai-md]` 作用域。
 

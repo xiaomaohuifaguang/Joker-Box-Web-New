@@ -44,7 +44,7 @@ import { PermissionCheckboxTree } from "./PermissionCheckboxTree";
 
 type Tab = "console" | "front" | "api";
 
-// 从树中收集所有「ROLE 实质节点」（MENU / ROUTE / BUTTON），过滤掉 DIR 与 PUBLIC/LOGIN 节点。
+// 从树中收集所有「ROLE 实质节点」（MENU / ROUTE / ACTION），过滤掉 DIR 与 PUBLIC/LOGIN 节点。
 function collectSubstantiveRoleIds(
   nodes: PermissionTreeNode[],
   acc = new Set<number>(),
@@ -63,18 +63,21 @@ export function RoleFormDialog({
   onOpenChange,
   editing,
   roles,
+  readOnly = false,
   onSuccess,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: RoleRecord | null;
   roles: SelectOption[];
+  readOnly?: boolean;
   onSuccess: () => void;
 }) {
   const isEdit = !!editing;
   const [name, setName] = useState("");
   const [admin, setAdmin] = useState("0");
   const [permissionReadonly, setPermissionReadonly] = useState(false);
+  const effectiveReadonly = permissionReadonly || readOnly;
   const [withRole, setWithRole] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
@@ -168,6 +171,7 @@ export function RoleFormDialog({
   }, [open, editingId, reloadKey]);
 
   async function submit() {
+    if (readOnly) return;
     const n = name.trim();
     if (!n) {
       toast.error("请输入角色名称");
@@ -200,26 +204,34 @@ export function RoleFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ObsidianDialogContent
         icon={ShieldCheck}
-        title={isEdit ? "编辑角色" : "新增角色"}
+        title={isEdit ? (readOnly ? "查看角色" : "编辑角色") : "新增角色"}
         description={
           isEdit
-            ? "配置角色名称、后台管理标记与前后台权限资源。"
+            ? readOnly
+              ? "查看角色名称、后台管理标记与前后台权限资源。"
+              : "配置角色名称、后台管理标记与前后台权限资源。"
             : "新建一个角色。"
         }
         className={isEdit ? "sm:max-w-5xl" : "sm:max-w-md"}
         footer={
-          <>
+          readOnly ? (
             <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-              取消
+              关闭
             </Button>
-            <Button
-              size="sm"
-              onClick={submit}
-              disabled={busy || (isEdit && (loading || loadError))}
-            >
-              {busy ? "保存中…" : "保存"}
-            </Button>
-          </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+                取消
+              </Button>
+              <Button
+                size="sm"
+                onClick={submit}
+                disabled={busy || (isEdit && (loading || loadError))}
+              >
+                {busy ? "保存中…" : "保存"}
+              </Button>
+            </>
+          )
         }
       >
         {isEdit && loadError ? (
@@ -239,7 +251,7 @@ export function RoleFormDialog({
           </div>
         ) : (
           <div className="flex flex-col gap-4">
-            {isEdit && permissionReadonly && !loading && (
+            {isEdit && permissionReadonly && !readOnly && !loading && (
               <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
                 <Lock className="mt-0.5 size-3.5 shrink-0" />
                 <span>
@@ -262,6 +274,7 @@ export function RoleFormDialog({
                     </Label>
                     <Input
                       value={name}
+                      disabled={readOnly}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="如 管理员"
                       className="max-w-xs"
@@ -273,7 +286,7 @@ export function RoleFormDialog({
                     </Label>
                     <Switch
                       checked={admin === "1"}
-                      disabled={permissionReadonly}
+                      disabled={effectiveReadonly}
                       onCheckedChange={(c) => setAdmin(c ? "1" : "0")}
                     />
                     <span className="text-xs text-muted-foreground">
@@ -356,7 +369,7 @@ export function RoleFormDialog({
                           <PermissionCheckboxTree
                             tree={consoleTree}
                             selected={consoleSelected}
-                            disabled={permissionReadonly}
+                            disabled={effectiveReadonly}
                             onSelectedChange={setConsoleSelected}
                           />
                         )}
@@ -379,7 +392,7 @@ export function RoleFormDialog({
                           <PermissionCheckboxTree
                             tree={frontTree}
                             selected={frontSelected}
-                            disabled={permissionReadonly}
+                            disabled={effectiveReadonly}
                             onSelectedChange={setFrontSelected}
                           />
                         )}
@@ -397,7 +410,7 @@ export function RoleFormDialog({
                         loading={loading}
                         selected={apiSelected}
                         initialSelected={apiInitialSelected}
-                        disabled={permissionReadonly}
+                        disabled={effectiveReadonly}
                         onSelectedChange={setApiSelected}
                         className="h-full"
                       />

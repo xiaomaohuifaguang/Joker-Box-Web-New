@@ -2,6 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useAccess } from "@/hooks/useAccess";
+import { PERM } from "@/lib/permission-codes";
+import { PERMISSION_SCOPE } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ProcessListPanel } from "./_components/ProcessListPanel";
 import { ProcessDesigner } from "./_components/ProcessDesigner";
@@ -38,7 +41,17 @@ function parseView(search: string): View {
 
 function Inner() {
   const searchParams = useSearchParams();
+  const { loading: accessLoading, hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.process.definition.add);
+  const canSave = hasPerm(PERM.process.definition.save);
   const [view, setView] = useState<View>(() => parseView(searchParams.toString()));
+
+  // 无新增权限直进 ?design=new 时复位地址栏到列表。
+  useEffect(() => {
+    if (!accessLoading && view.name === "design" && view.id == null && !canAdd) {
+      window.history.replaceState(null, "", "/console/process-manager/designer");
+    }
+  }, [accessLoading, view, canAdd]);
 
   useEffect(() => {
     const onPop = () => setView(parseView(window.location.search));
@@ -68,10 +81,20 @@ function Inner() {
   }, []);
 
   if (view.name === "design") {
+    if (accessLoading) return <Skeleton className="h-64 w-full" />;
+    if (view.id == null && !canAdd) {
+      return (
+        <ProcessListPanel
+          onDesign={(id, opts) => go({ name: "design", id, autoValidate: opts?.autoValidate })}
+          onView={(id, version) => go({ name: "view", id, version })}
+        />
+      );
+    }
     return (
       <ProcessDesigner
         id={view.id}
         autoValidate={view.autoValidate}
+        readOnly={view.id != null && !canSave}
         onBack={() => go({ name: "list" })}
         onSaved={replaceDesignId}
       />

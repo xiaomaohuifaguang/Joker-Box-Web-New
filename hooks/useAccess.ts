@@ -82,34 +82,34 @@ function ensureAccessLoaded(
   pending.set(reqKey, p);
 }
 
-/** 纯按钮权限判断工具（前端零超管特判，严格消费后端 buttonCodes）。 */
+/** 纯操作权限判断工具（前端零超管特判，严格消费后端 actionCodes）。 */
 export function hasPerm(
-  buttonCodes: readonly string[] | ReadonlySet<string>,
+  actionCodes: readonly string[] | ReadonlySet<string>,
   code: string,
 ): boolean {
   if (!code) return false;
-  return Array.isArray(buttonCodes)
-    ? buttonCodes.includes(code)
-    : (buttonCodes as ReadonlySet<string>).has(code);
+  return Array.isArray(actionCodes)
+    ? actionCodes.includes(code)
+    : (actionCodes as ReadonlySet<string>).has(code);
 }
 
 export function hasAnyPerm(
-  buttonCodes: readonly string[] | ReadonlySet<string>,
+  actionCodes: readonly string[] | ReadonlySet<string>,
   codes: readonly string[],
 ): boolean {
   if (codes.length === 0) return false;
-  return codes.some((c) => hasPerm(buttonCodes, c));
+  return codes.some((c) => hasPerm(actionCodes, c));
 }
 
 export function hasAllPerms(
-  buttonCodes: readonly string[] | ReadonlySet<string>,
+  actionCodes: readonly string[] | ReadonlySet<string>,
   codes: readonly string[],
 ): boolean {
   if (codes.length === 0) return false;
-  return codes.every((c) => hasPerm(buttonCodes, c));
+  return codes.every((c) => hasPerm(actionCodes, c));
 }
 
-// 获取当前用户在指定 scope（ADMIN / FRONT）的访问权限快照（menus / routes / buttonCodes）。
+// 获取当前用户在指定 scope（ADMIN / FRONT）的访问权限快照（menus / routes / actionCodes）。
 export function useAccess(scope: PermissionScope) {
   const mounted = useMounted();
   const { authenticated } = useAuth();
@@ -133,27 +133,27 @@ export function useAccess(scope: PermissionScope) {
   }, [mounted, identityKey, scope, reqVersion]);
 
   const routes = access?.routes ?? EMPTY_ROUTES;
-  const buttonCodes = access?.buttonCodes ?? EMPTY_CODES;
-  const buttonSet = useMemo(() => new Set(buttonCodes), [buttonCodes]);
+  const actionCodes = access?.actionCodes ?? EMPTY_CODES;
+  const actionSet = useMemo(() => new Set(actionCodes), [actionCodes]);
 
   const boundHasPerm = useMemo(
-    () => (code: string) => hasPerm(buttonSet, code),
-    [buttonSet],
+    () => (code: string) => hasPerm(actionSet, code),
+    [actionSet],
   );
   const boundHasAnyPerm = useMemo(
-    () => (codes: readonly string[]) => hasAnyPerm(buttonSet, codes),
-    [buttonSet],
+    () => (codes: readonly string[]) => hasAnyPerm(actionSet, codes),
+    [actionSet],
   );
   const boundHasAllPerms = useMemo(
-    () => (codes: readonly string[]) => hasAllPerms(buttonSet, codes),
-    [buttonSet],
+    () => (codes: readonly string[]) => hasAllPerms(actionSet, codes),
+    [actionSet],
   );
 
   return {
     access,
     menus: access?.menus ?? null,
     routes,
-    buttonCodes,
+    actionCodes,
     loading: access === null && !error,
     error,
     hasPerm: boundHasPerm,

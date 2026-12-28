@@ -1,13 +1,15 @@
 "use client";
 
 import { Fragment, useEffect, useState } from "react";
-import { ChevronRight, KeyRound, Pencil, RotateCcw, Search, Trash2 } from "lucide-react";
+import { ChevronRight, Eye, KeyRound, Pencil, RotateCcw, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
+import { useAccess } from "@/hooks/useAccess";
 import { useUserPage } from "@/hooks/useUserPage";
 import { deleteUser, resetPassword } from "@/lib/api/user";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,7 +29,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import type { OrgTree, SelectOption, UserRecord } from "@/types";
+import { PERMISSION_SCOPE, type OrgTree, type SelectOption, type UserRecord } from "@/types";
 import { UserEditDialog } from "./UserEditDialog";
 import { DataPagination } from "@/components/DataPagination";
 
@@ -61,6 +63,11 @@ export function UserListPanel({
   onSelectOrg: (id: number) => void;
   onMutated: () => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAssign = hasPerm(PERM.system.user.assign);
+  const canReset = hasPerm(PERM.system.user.reset);
+  const canDelete = hasPerm(PERM.system.user.delete);
+
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
   const [searchInput, setSearchInput] = useState("");
@@ -264,28 +271,39 @@ export function UserListPanel({
                         size="icon"
                         className="h-8 w-8"
                         onClick={() => setEditItem(user)}
-                        aria-label="编辑"
+                        aria-label={canAssign ? "编辑" : "查看详情"}
+                        title={canAssign ? "编辑" : "查看详情"}
                       >
-                        <Pencil className="h-4 w-4" />
+                        {canAssign ? (
+                          <Pencil className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => setResetting(user)}
-                        aria-label="重置密码"
-                      >
-                        <KeyRound className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(user)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {canReset && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => setResetting(user)}
+                          aria-label="重置密码"
+                          title="重置密码"
+                        >
+                          <KeyRound className="h-4 w-4" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleting(user)}
+                          aria-label="删除"
+                          title="删除"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -314,6 +332,7 @@ export function UserListPanel({
         userId={editItem ? String(editItem.id) : null}
         tree={tree}
         roleOptions={roles}
+        readOnly={!canAssign}
       />
 
       <ObsidianConfirmDialog

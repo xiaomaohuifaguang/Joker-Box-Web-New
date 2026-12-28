@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
@@ -51,6 +51,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useAccess } from "@/hooks/useAccess";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { useFileList } from "@/hooks/useFileList";
 import { notifyApiError } from "@/lib/api";
@@ -61,6 +62,7 @@ import {
   renameFile,
   uploadFile,
 } from "@/lib/api/file";
+import { PERM } from "@/lib/permission-codes";
 import { cn, randomId } from "@/lib/utils";
 import { PERMISSION_SCOPE, type FileItem } from "@/types";
 import { FileCard } from "./_components/FileCard";
@@ -83,6 +85,42 @@ import {
 type ViewMode = "card" | "list";
 type SortKey = "name" | "size" | "time";
 
+// 空白区右键菜单包装：仅当存在上传或新建权限时包裹 ContextMenu，避免渲染空菜单。
+function BlankAreaContextMenu({
+  canUpload,
+  canAdd,
+  onUpload,
+  onCreateFolder,
+  children,
+}: {
+  canUpload: boolean;
+  canAdd: boolean;
+  onUpload: () => void;
+  onCreateFolder: () => void;
+  children: ReactNode;
+}) {
+  if (!canUpload && !canAdd) return <>{children}</>;
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
+      <ContextMenuContent>
+        {canUpload && (
+          <ContextMenuItem onClick={onUpload}>
+            <Upload className="size-4" />
+            上传文件
+          </ContextMenuItem>
+        )}
+        {canAdd && (
+          <ContextMenuItem onClick={onCreateFolder}>
+            <FolderPlus className="size-4" />
+            新建文件夹
+          </ContextMenuItem>
+        )}
+      </ContextMenuContent>
+    </ContextMenu>
+  );
+}
+
 // 云盘（方案 C1 · 三栏检视云盘）：
 // 导航页，RequirePermission（前台菜单树）守卫；优先带入菜单名称与图标。
 // 地址栏 + 类型筛选 + 单击选中/双击打开 + 右侧属性检视栏 + 真实上传队列 + 拖拽上传 + 右键菜单。
@@ -96,6 +134,13 @@ export default function FileServerPage() {
 
 function FileServer() {
   const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.FRONT);
+  const canUpload = hasPerm(PERM.file.object.upload);
+  const canAdd = hasPerm(PERM.file.object.add);
+  const canEdit = hasPerm(PERM.file.object.edit);
+  const canDelete = hasPerm(PERM.file.object.delete);
+  const hasBlankMenu = canUpload || canAdd;
+
   const menuTitle = activeMenu?.name?.trim() || "码头";
   const menuIcon = activeMenu?.icon;
 
@@ -220,11 +265,13 @@ function FileServer() {
   }
 
   function handleDragOver(e: DragEvent) {
+    if (!canUpload) return;
     e.preventDefault();
     if (!dragOver) setDragOver(true);
   }
 
   function handleDragLeave(e: DragEvent) {
+    if (!canUpload) return;
     // 只在离开容器（而非进入子元素）时收起浮层
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
       setDragOver(false);
@@ -232,6 +279,7 @@ function FileServer() {
   }
 
   function handleDrop(e: DragEvent) {
+    if (!canUpload) return;
     e.preventDefault();
     setDragOver(false);
     void uploadFiles(Array.from(e.dataTransfer.files ?? []));
@@ -273,6 +321,8 @@ function FileServer() {
 
   const itemHandlers = (item: FileItem) => ({
     selected: selectedId === item.id,
+    canRename: canEdit,
+    canDelete,
     onSelect: () => setSelectedId(item.id),
     onOpen: () => openFolder(item),
     onRename: () => setRenameItem(item),
@@ -362,33 +412,39 @@ function FileServer() {
               )}
             </div>
 
-            <input
-              ref={uploadInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={handleUpload}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-8 rounded-lg bg-background px-3 text-xs"
-              onClick={() => setFolderOpen(true)}
-            >
-              <FolderPlus className="size-3.5" />
-              新建文件夹
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 rounded-lg px-3.5 text-xs"
-              onClick={() => uploadInputRef.current?.click()}
-              disabled={uploading}
-            >
-              <Upload className="size-3.5" />
-              {uploading ? "上传中…" : "上传文件"}
-            </Button>
+            {canUpload && (
+              <input
+                ref={uploadInputRef}
+                type="file"
+                multiple
+                className="hidden"
+                onChange={handleUpload}
+              />
+            )}
+            {canAdd && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 rounded-lg bg-background px-3 text-xs"
+                onClick={() => setFolderOpen(true)}
+              >
+                <FolderPlus className="size-3.5" />
+                新建文件夹
+              </Button>
+            )}
+            {canUpload && (
+              <Button
+                type="button"
+                size="sm"
+                className="h-8 rounded-lg px-3.5 text-xs"
+                onClick={() => uploadInputRef.current?.click()}
+                disabled={uploading}
+              >
+                <Upload className="size-3.5" />
+                {uploading ? "上传中…" : "上传文件"}
+              </Button>
+            )}
           </div>
         </header>
 
@@ -509,198 +565,201 @@ function FileServer() {
 
         {/* 主体：文件区（右键菜单 + 拖拽上传） + 右侧属性检视栏 */}
         <div className="relative flex min-h-[46vh] bg-background/40">
-          <ContextMenu>
-            <ContextMenuTrigger asChild>
-              <div
-                className="relative min-w-0 flex-1 overflow-y-auto p-4"
-                onDragOver={handleDragOver}
-                onDragLeave={handleDragLeave}
-                onDrop={handleDrop}
-                onClick={(e) => {
-                  if (e.target === e.currentTarget) setSelectedId(null);
-                }}
-              >
-                {loading ? (
-                  viewMode === "card" ? (
-                    <div
-                      className={cn(
-                        "grid grid-cols-1 gap-2.5 sm:grid-cols-2",
-                        inspectorOpen
-                          ? "xl:grid-cols-3"
-                          : "lg:grid-cols-3 xl:grid-cols-4",
-                      )}
-                    >
-                      {Array.from({ length: 9 }).map((_, i) => (
-                        <Skeleton key={i} className="h-16 w-full rounded-xl" />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col gap-2">
-                      {Array.from({ length: 8 }).map((_, i) => (
-                        <Skeleton key={i} className="h-10 w-full rounded-lg" />
-                      ))}
-                    </div>
-                  )
-                ) : allItems.length === 0 ? (
-                  <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
-                    <p className="font-medium text-foreground/85">空空如也</p>
-                    <p className="text-xs">
-                      上传文件、新建文件夹，或直接把文件拖到这里。
-                    </p>
-                    <div className="mt-2 flex items-center gap-2">
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="h-8 rounded-lg text-xs"
-                        onClick={() => uploadInputRef.current?.click()}
-                      >
-                        <Upload className="size-3.5" />
-                        上传文件
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-8 rounded-lg bg-surface text-xs"
-                        onClick={() => setFolderOpen(true)}
-                      >
-                        <FolderPlus className="size-3.5" />
-                        新建文件夹
-                      </Button>
-                    </div>
-                  </div>
-                ) : sorted.length === 0 && hasActiveFilter ? (
-                  <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-2 text-center text-xs text-muted-foreground">
-                    <p className="text-sm font-medium text-foreground/85">
-                      没有匹配的文件
-                    </p>
-                    <p>试试切换类型筛选或清空搜索关键词。</p>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      className="mt-2 h-8 rounded-lg bg-surface text-xs"
-                      onClick={resetViewFilter}
-                    >
-                      清空筛选
-                    </Button>
-                  </div>
-                ) : viewMode === "card" ? (
+          <BlankAreaContextMenu
+            canUpload={canUpload}
+            canAdd={canAdd}
+            onUpload={() => uploadInputRef.current?.click()}
+            onCreateFolder={() => setFolderOpen(true)}
+          >
+            <div
+              className="relative min-w-0 flex-1 overflow-y-auto p-4"
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setSelectedId(null);
+              }}
+            >
+              {loading ? (
+                viewMode === "card" ? (
                   <div
-                    className="space-y-5"
-                    onClick={(e) => {
-                      if (e.target === e.currentTarget) setSelectedId(null);
-                    }}
+                    className={cn(
+                      "grid grid-cols-1 gap-2.5 sm:grid-cols-2",
+                      inspectorOpen
+                        ? "xl:grid-cols-3"
+                        : "lg:grid-cols-3 xl:grid-cols-4",
+                    )}
                   >
-                    {folders.length > 0 && (
-                      <section className="space-y-2">
-                        <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
-                          <span>文件夹（单击选中 · 双击打开）</span>
-                          <span className="tabular-nums">{folders.length}</span>
-                        </div>
-                        <div
-                          className={cn(
-                            "grid grid-cols-1 gap-2.5 sm:grid-cols-2",
-                            inspectorOpen
-                              ? "xl:grid-cols-3"
-                              : "lg:grid-cols-3 xl:grid-cols-4",
-                          )}
-                        >
-                          {folders.map((folder) => (
-                            <FileCard
-                              key={folder.id}
-                              item={folder}
-                              {...itemHandlers(folder)}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                    )}
-
-                    {files.length > 0 && (
-                      <section className="space-y-2">
-                        <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
-                          <span>文件（单击选中 · 双击下载）</span>
-                          <span className="tabular-nums">{files.length}</span>
-                        </div>
-                        <div
-                          className={cn(
-                            "grid grid-cols-1 gap-2.5 sm:grid-cols-2",
-                            inspectorOpen
-                              ? "xl:grid-cols-3"
-                              : "lg:grid-cols-3 xl:grid-cols-4",
-                          )}
-                        >
-                          {files.map((file) => (
-                            <FileCard
-                              key={file.id}
-                              item={file}
-                              {...itemHandlers(file)}
-                            />
-                          ))}
-                        </div>
-                      </section>
-                    )}
+                    {Array.from({ length: 9 }).map((_, i) => (
+                      <Skeleton key={i} className="h-16 w-full rounded-xl" />
+                    ))}
                   </div>
                 ) : (
-                  <div className="overflow-hidden rounded-xl border border-border/70 bg-surface">
-                    <Table>
-                      <TableHeader>
-                        <TableRow className="bg-background/55 hover:bg-background/55">
-                          <TableHead className="pl-4">名称</TableHead>
-                          <TableHead className="w-24">类型</TableHead>
-                          <TableHead className="w-24">大小</TableHead>
-                          <TableHead className="w-40">修改时间</TableHead>
-                          <TableHead className="w-28 pr-4 text-right">
-                            操作
-                          </TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {sorted.map((item) => (
-                          <FileRow
-                            key={item.id}
-                            item={item}
-                            {...itemHandlers(item)}
+                  <div className="flex flex-col gap-2">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <Skeleton key={i} className="h-10 w-full rounded-lg" />
+                    ))}
+                  </div>
+                )
+              ) : allItems.length === 0 ? (
+                <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
+                  <p className="font-medium text-foreground/85">空空如也</p>
+                  <p className="text-xs">
+                    {hasBlankMenu
+                      ? "上传文件、新建文件夹，或直接把文件拖到这里。"
+                      : "当前目录暂无文件。"}
+                  </p>
+                  {hasBlankMenu && (
+                    <div className="mt-2 flex items-center gap-2">
+                      {canUpload && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          className="h-8 rounded-lg text-xs"
+                          onClick={() => uploadInputRef.current?.click()}
+                        >
+                          <Upload className="size-3.5" />
+                          上传文件
+                        </Button>
+                      )}
+                      {canAdd && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-8 rounded-lg bg-surface text-xs"
+                          onClick={() => setFolderOpen(true)}
+                        >
+                          <FolderPlus className="size-3.5" />
+                          新建文件夹
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : sorted.length === 0 && hasActiveFilter ? (
+                <div className="flex h-full min-h-[280px] flex-col items-center justify-center gap-2 text-center text-xs text-muted-foreground">
+                  <p className="text-sm font-medium text-foreground/85">
+                    没有匹配的文件
+                  </p>
+                  <p>试试切换类型筛选或清空搜索关键词。</p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="mt-2 h-8 rounded-lg bg-surface text-xs"
+                    onClick={resetViewFilter}
+                  >
+                    清空筛选
+                  </Button>
+                </div>
+              ) : viewMode === "card" ? (
+                <div
+                  className="space-y-5"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) setSelectedId(null);
+                  }}
+                >
+                  {folders.length > 0 && (
+                    <section className="space-y-2">
+                      <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
+                        <span>文件夹（单击选中 · 双击打开）</span>
+                        <span className="tabular-nums">{folders.length}</span>
+                      </div>
+                      <div
+                        className={cn(
+                          "grid grid-cols-1 gap-2.5 sm:grid-cols-2",
+                          inspectorOpen
+                            ? "xl:grid-cols-3"
+                            : "lg:grid-cols-3 xl:grid-cols-4",
+                        )}
+                      >
+                        {folders.map((folder) => (
+                          <FileCard
+                            key={folder.id}
+                            item={folder}
+                            {...itemHandlers(folder)}
                           />
                         ))}
-                      </TableBody>
-                    </Table>
-                  </div>
-                )}
+                      </div>
+                    </section>
+                  )}
 
-                {/* 拖拽上传浮层 */}
-                {dragOver && (
-                  <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center border-2 border-dashed border-brand bg-background/75 backdrop-blur-sm">
-                    <div className="flex flex-col items-center gap-2 text-brand">
-                      <span className="flex size-14 items-center justify-center rounded-2xl bg-brand/12">
-                        <Upload className="size-7" />
-                      </span>
-                      <p className="font-brand text-lg font-semibold text-foreground">
-                        释放以上传到「{currentName}」
-                      </p>
-                    </div>
+                  {files.length > 0 && (
+                    <section className="space-y-2">
+                      <div className="flex items-center justify-between px-0.5 text-[11px] font-medium text-muted-foreground">
+                        <span>文件（单击选中 · 双击下载）</span>
+                        <span className="tabular-nums">{files.length}</span>
+                      </div>
+                      <div
+                        className={cn(
+                          "grid grid-cols-1 gap-2.5 sm:grid-cols-2",
+                          inspectorOpen
+                            ? "xl:grid-cols-3"
+                            : "lg:grid-cols-3 xl:grid-cols-4",
+                        )}
+                      >
+                        {files.map((file) => (
+                          <FileCard
+                            key={file.id}
+                            item={file}
+                            {...itemHandlers(file)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
+                </div>
+              ) : (
+                <div className="overflow-hidden rounded-xl border border-border/70 bg-surface">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-background/55 hover:bg-background/55">
+                        <TableHead className="pl-4">名称</TableHead>
+                        <TableHead className="w-24">类型</TableHead>
+                        <TableHead className="w-24">大小</TableHead>
+                        <TableHead className="w-40">修改时间</TableHead>
+                        <TableHead className="w-28 pr-4 text-right">
+                          操作
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {sorted.map((item) => (
+                        <FileRow
+                          key={item.id}
+                          item={item}
+                          {...itemHandlers(item)}
+                        />
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+
+              {/* 拖拽上传浮层 */}
+              {canUpload && dragOver && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center border-2 border-dashed border-brand bg-background/75 backdrop-blur-sm">
+                  <div className="flex flex-col items-center gap-2 text-brand">
+                    <span className="flex size-14 items-center justify-center rounded-2xl bg-brand/12">
+                      <Upload className="size-7" />
+                    </span>
+                    <p className="font-brand text-lg font-semibold text-foreground">
+                      释放以上传到「{currentName}」
+                    </p>
                   </div>
-                )}
-              </div>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              <ContextMenuItem onClick={() => uploadInputRef.current?.click()}>
-                <Upload className="size-4" />
-                上传文件
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => setFolderOpen(true)}>
-                <FolderPlus className="size-4" />
-                新建文件夹
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
+                </div>
+              )}
+            </div>
+          </BlankAreaContextMenu>
 
           {inspectorOpen && (
             <FileInspector
               selectedItem={selectedItem}
               currentName={currentName}
               stats={stats}
+              canRename={canEdit}
+              canDelete={canDelete}
               onOpen={openFolder}
               onDownload={handleDownload}
               onRename={setRenameItem}
@@ -721,7 +780,11 @@ function FileServer() {
             {stats.folderCount} 个文件夹 · {stats.fileCount} 个文件 · 共{" "}
             {formatBytes(stats.totalBytes)}
           </span>
-          <span>支持拖拽文件投递上传 · 右键菜单快捷操作</span>
+          <span>
+            {canUpload
+              ? "支持拖拽文件投递上传 · 右键菜单快捷操作"
+              : "双击打开文件夹或下载文件"}
+          </span>
         </footer>
       </div>
 

@@ -29,6 +29,7 @@ interface GeneratePanelProps {
   onFormChange: (patch: Partial<CodeGenFormState>) => void;
   onGenerate: () => void;
   loading: boolean;
+  canGenerate?: boolean;
 }
 
 // 独立生成器配置面板（位于工作区上方，可由顶栏一键隐藏以释放目录树与预览空间）。
@@ -37,6 +38,7 @@ export function GeneratePanel({
   onFormChange,
   onGenerate,
   loading,
+  canGenerate = true,
 }: GeneratePanelProps) {
   const [optionsOpen, setOptionsOpen] = useState(false);
 
@@ -53,6 +55,7 @@ export function GeneratePanel({
       className="flex flex-col gap-3 rounded-lg border bg-card p-4"
       onSubmit={(e) => {
         e.preventDefault();
+        if (!canGenerate) return;
         onGenerate();
       }}
     >
@@ -84,15 +87,17 @@ export function GeneratePanel({
               )}
             />
           </Button>
-          <Button
-            type="submit"
-            size="sm"
-            className="h-9 gap-1.5 px-4"
-            disabled={loading || !form.tableName.trim()}
-          >
-            {loading ? <Spinner /> : <Sparkles className="size-3.5" />}
-            生成代码
-          </Button>
+          {canGenerate && (
+            <Button
+              type="submit"
+              size="sm"
+              className="h-9 gap-1.5 px-4"
+              disabled={loading || !form.tableName.trim()}
+            >
+              {loading ? <Spinner /> : <Sparkles className="size-3.5" />}
+              生成代码
+            </Button>
+          )}
         </div>
       </div>
 

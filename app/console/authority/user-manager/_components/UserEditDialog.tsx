@@ -53,12 +53,14 @@ export function UserEditDialog({
   userId,
   tree,
   roleOptions,
+  readOnly = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   userId: string | null;
   tree: OrgTree[];
   roleOptions: SelectOption[];
+  readOnly?: boolean;
 }) {
   const [detail, setDetail] = useState<UserRecord | null>(null);
   const [roles, setRoles] = useState<UserRole[]>([]);
@@ -182,7 +184,7 @@ export function UserEditDialog({
 
   // 确认弹窗「确定」：清 pending（关弹窗）后按 kind 调对应接口（复用上方四个函数）。
   async function confirmAction() {
-    if (!pending) return;
+    if (readOnly || !pending) return;
     const { kind, id } = pending;
     setPending(null);
     if (kind === "addRole") await addRole(id);
@@ -202,8 +204,12 @@ export function UserEditDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <ObsidianDialogContent
         icon={UserCog}
-        title="编辑用户"
-        description="管理该用户的角色与机构绑定。"
+        title={readOnly ? "用户详情" : "编辑用户"}
+        description={
+          readOnly
+            ? "查看该用户的基本信息、角色与机构绑定。"
+            : "管理该用户的角色与机构绑定。"
+        }
         className="sm:max-w-lg"
         footer={
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
@@ -267,7 +273,7 @@ export function UserEditDialog({
                 <span className="text-xs font-medium text-muted-foreground">
                   角色绑定
                 </span>
-                {availableRoles.length > 0 && (
+                {!readOnly && availableRoles.length > 0 && (
                   <Select
                     key={rolePickerKey}
                     onValueChange={(v) => {
@@ -297,23 +303,29 @@ export function UserEditDialog({
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {roles.map((r) => (
-                    <Badge key={r.id} variant="secondary" className="gap-1 pr-1">
+                    <Badge
+                      key={r.id}
+                      variant="secondary"
+                      className={readOnly ? undefined : "gap-1 pr-1"}
+                    >
                       {r.name}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          setPending({
-                            kind: "removeRole",
-                            id: String(r.id),
-                            name: r.name,
-                          })
-                        }
-                        className="flex items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                        aria-label={`移除角色 ${r.name}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setPending({
+                              kind: "removeRole",
+                              id: String(r.id),
+                              name: r.name,
+                            })
+                          }
+                          className="flex items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                          aria-label={`移除角色 ${r.name}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
                     </Badge>
                   ))}
                 </div>
@@ -326,7 +338,7 @@ export function UserEditDialog({
                 <span className="text-xs font-medium text-muted-foreground">
                   机构绑定
                 </span>
-                {orgOptions.length > 0 && (
+                {!readOnly && orgOptions.length > 0 && (
                   <Select
                     key={orgPickerKey}
                     onValueChange={(v) => {
@@ -356,23 +368,29 @@ export function UserEditDialog({
               ) : (
                 <div className="flex flex-wrap gap-1.5">
                   {orgs.map((o) => (
-                    <Badge key={o.id} variant="secondary" className="gap-1 pr-1">
+                    <Badge
+                      key={o.id}
+                      variant="secondary"
+                      className={readOnly ? undefined : "gap-1 pr-1"}
+                    >
                       {o.name}
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          setPending({
-                            kind: "removeOrg",
-                            id: String(o.id),
-                            name: o.name,
-                          })
-                        }
-                        className="flex items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-                        aria-label={`移除机构 ${o.name}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() =>
+                            setPending({
+                              kind: "removeOrg",
+                              id: String(o.id),
+                              name: o.name,
+                            })
+                          }
+                          className="flex items-center rounded-sm text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                          aria-label={`移除机构 ${o.name}`}
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
                     </Badge>
                   ))}
                 </div>

@@ -5,7 +5,7 @@ import { Plus, Shield } from "lucide-react";
 import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
-import { invalidateAccessCache } from "@/hooks/useAccess";
+import { invalidateAccessCache, useAccess } from "@/hooks/useAccess";
 import { usePermissionTree } from "@/hooks/usePermissionTree";
 import {
   batchSortPermissions,
@@ -13,6 +13,7 @@ import {
   togglePermissionStatus,
 } from "@/lib/api/permission";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import {
   PERMISSION_SCOPE,
   PERMISSION_SCOPES,
@@ -26,12 +27,19 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PermissionTreeTable } from "./_components/PermissionTreeTable";
 import { PermissionFormDialog } from "./_components/PermissionFormDialog";
 
-// 权限管理（替代原菜单管理）：统一管理 DIR / MENU / ROUTE / BUTTON 四类节点。
+// 权限管理（替代原菜单管理）：统一管理 DIR / MENU / ROUTE / ACTION 四类节点。
 // - 拖拽排序/改挂走单事务 POST /permission/batchSort；
 // - 行内启停走 POST /permission/toggleStatus（仅改自身，不级联覆写子节点）；
-// - 删除含非按钮子节点拒删，仅含 BUTTON 子节点时提示并传 cascadeButtons=true；
+// - 删除含非操作子节点拒删，仅含 ACTION 子节点时提示并传 cascadeActions=true；
 // - 每次变更后调 invalidateAccessCache(scope) 刷新前端权限快照。
 export default function PermissionManagerPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.system.permission.add);
+  const canSave = hasPerm(PERM.system.permission.save);
+  const canSort = hasPerm(PERM.system.permission.sort);
+  const canToggle = hasPerm(PERM.system.permission.toggle);
+  const canDelete = hasPerm(PERM.system.permission.delete);
+
   const [scope, setScope] = useState<PermissionScope>(PERMISSION_SCOPE.ADMIN);
   const { tree, loading, refresh } = usePermissionTree(scope, true);
 
@@ -83,16 +91,16 @@ export default function PermissionManagerPage() {
   }
 
   const deletingChildren = deleting?.children ?? [];
-  const hasNonButtonChildren = deletingChildren.some((c) => c.type !== "BUTTON");
-  const buttonChildrenCount = deletingChildren.filter(
-    (c) => c.type === "BUTTON",
+  const hasNonActionChildren = deletingChildren.some((c) => c.type !== "ACTION");
+  const actionChildrenCount = deletingChildren.filter(
+    (c) => c.type === "ACTION",
   ).length;
-  const onlyButtonChildren = !hasNonButtonChildren && buttonChildrenCount > 0;
+  const onlyActionChildren = !hasNonActionChildren && actionChildrenCount > 0;
 
   async function confirmDelete() {
-    if (!deleting || hasNonButtonChildren) return;
+    if (!deleting || hasNonActionChildren) return;
     try {
-      await removePermission(deleting.id, onlyButtonChildren ? true : undefined);
+      await removePermission(deleting.id, onlyActionChildren ? true : undefined);
       toast.success("已删除");
       setDeleting(null);
       invalidateAccessCache(scope);
@@ -107,7 +115,7 @@ export default function PermissionManagerPage() {
       <ConsolePageHeader
         defaultTitle="权限管理"
         icon={Shield}
-        defaultSubtitle={`当前共 ${tree?.length ?? 0} 个顶级节点 · 统一管理目录、菜单、路由与按钮`}
+        defaultSubtitle={`当前共 ${tree?.length ?? 0} 个顶级节点 · 统一管理目录、菜单、路由与操作`}
         actions={
           <>
             <ToggleGroup
@@ -128,10 +136,12 @@ export default function PermissionManagerPage() {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <Button onClick={openAddTop} size="sm" className="h-8">
-              <Plus className="size-3.5" />
-              新增顶级节点
-            </Button>
+            {canAdd && (
+              <Button onClick={openAddTop} size="sm" className="h-8">
+                <Plus className="size-3.5" />
+                新增顶级节点
+              </Button>
+            )}
           </>
         }
       />
@@ -141,6 +151,11 @@ export default function PermissionManagerPage() {
         tree={tree}
         loading={loading}
         togglingId={togglingId}
+        canAdd={canAdd}
+        canSave={canSave}
+        canSort={canSort}
+        canToggle={canToggle}
+        canDelete={canDelete}
         onEdit={openEdit}
         onAddChild={openAddChild}
         onDelete={setDeleting}
@@ -163,31 +178,31 @@ export default function PermissionManagerPage() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={
-          hasNonButtonChildren
+          hasNonActionChildren
             ? `无法删除「${deleting?.name ?? ""}」`
             : `确认删除「${deleting?.name ?? ""}」？`
         }
         description={
-          hasNonButtonChildren ? (
+          hasNonActionChildren ? (
             <>该节点下仍包含目录、菜单或非菜单路由子节点，请先移除或移动后再删除。</>
-          ) : onlyButtonChildren ? (
+          ) : onlyActionChildren ? (
             <>
-              该节点下挂载了 <strong>{buttonChildrenCount}</strong> 个按钮权限点，确认后将一并级联删除，此操作不可撤销。
+              该节点下挂载了 <strong>{actionChildrenCount}</strong> 个操作权限点，确认后将一并级联删除，此操作不可撤销。
             </>
           ) : (
             <>将删除权限节点「{deleting?.name}」，此操作不可撤销。</>
           )
         }
         confirmLabel={
-          hasNonButtonChildren
+          hasNonActionChildren
             ? "知道了"
-            : onlyButtonChildren
-              ? "确认删除（含按钮）"
+            : onlyActionChildren
+              ? "确认删除（含操作）"
               : "删除"
         }
-        destructive={!hasNonButtonChildren}
+        destructive={!hasNonActionChildren}
         onConfirm={() => {
-          if (hasNonButtonChildren) {
+          if (hasNonActionChildren) {
             setDeleting(null);
             return;
           }

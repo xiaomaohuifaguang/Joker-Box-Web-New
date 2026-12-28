@@ -6,9 +6,11 @@ import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { useAccess } from "@/hooks/useAccess";
 import { useCodeTablePage } from "@/hooks/useCodeTablePage";
 import { deleteCodeTable } from "@/lib/api/codeTable";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -34,7 +36,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { CodeTable } from "@/types";
+import { PERMISSION_SCOPE, type CodeTable } from "@/types";
 import { CodeTableFormDialog } from "./CodeTableFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
@@ -45,6 +47,11 @@ export function CodeTableListPanel({
 }: {
   onDetail: (table: CodeTable) => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.codetable.table.add);
+  const canEdit = hasPerm(PERM.codetable.table.edit);
+  const canDelete = hasPerm(PERM.codetable.table.delete);
+
   const [searchInput, setSearchInput] = useState("");
   const [codeInput, setCodeInput] = useState("");
   const [nameInput, setNameInput] = useState("");
@@ -129,10 +136,12 @@ export function CodeTableListPanel({
         icon={BookText}
         defaultSubtitle={`共 ${total.toLocaleString()} 套字典 · 支持扁平与树形结构`}
         actions={
-          <Button onClick={openAdd} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增码表
-          </Button>
+          canAdd ? (
+            <Button onClick={openAdd} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增码表
+            </Button>
+          ) : undefined
         }
       />
 
@@ -235,7 +244,11 @@ export function CodeTableListPanel({
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={6} title="暂无码表" description="调整搜索条件，或点右上角新增。" />
+              <TableEmptyRow
+                colSpan={6}
+                title="暂无码表"
+                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+              />
             ) : (
               records.map((table) => (
                 <TableRow key={table.id} className="group">
@@ -280,36 +293,42 @@ export function CodeTableListPanel({
                         )}
                         配置项
                       </Button>
-                      <div className="flex items-center gap-0.5 opacity-65 transition-opacity group-hover:opacity-100">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8"
-                              onClick={() => openEdit(table)}
-                              aria-label="基础配置"
-                            >
-                              <Settings2 className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top">基础配置</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                              onClick={() => setDeleting(table)}
-                              aria-label="删除码表"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent side="top">删除码表</TooltipContent>
-                        </Tooltip>
-                      </div>
+                      {(canEdit || canDelete) && (
+                        <div className="flex items-center gap-0.5 opacity-65 transition-opacity group-hover:opacity-100">
+                          {canEdit && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => openEdit(table)}
+                                  aria-label="基础配置"
+                                >
+                                  <Settings2 className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top">基础配置</TooltipContent>
+                            </Tooltip>
+                          )}
+                          {canDelete && (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                  onClick={() => setDeleting(table)}
+                                  aria-label="删除码表"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent side="top">删除码表</TooltipContent>
+                            </Tooltip>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

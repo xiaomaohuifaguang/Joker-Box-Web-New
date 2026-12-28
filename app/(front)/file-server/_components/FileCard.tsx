@@ -19,6 +19,8 @@ import { extOf, formatBytes, TypedFileBadge } from "./fileMeta";
 export function FileCard({
   item,
   selected,
+  canRename = true,
+  canDelete = true,
   onSelect,
   onOpen,
   onRename,
@@ -27,6 +29,8 @@ export function FileCard({
 }: {
   item: FileItem;
   selected: boolean;
+  canRename?: boolean;
+  canDelete?: boolean;
   onSelect: () => void;
   onOpen: () => void;
   onRename: () => void;
@@ -106,31 +110,37 @@ export function FileCard({
                 <Download className="size-3" />
               )}
             </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-6 rounded-md"
-              onClick={onRename}
-              aria-label="重命名"
-              title="重命名"
-            >
-              <Pencil className="size-3" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-6 rounded-md text-muted-foreground hover:text-destructive"
-              onClick={onDelete}
-              aria-label="删除"
-              title="删除"
-            >
-              <Trash2 className="size-3" />
-            </Button>
+            {canRename && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-6 rounded-md"
+                onClick={onRename}
+                aria-label="重命名"
+                title="重命名"
+              >
+                <Pencil className="size-3" />
+              </Button>
+            )}
+            {canDelete && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-6 rounded-md text-muted-foreground hover:text-destructive"
+                onClick={onDelete}
+                aria-label="删除"
+                title="删除"
+              >
+                <Trash2 className="size-3" />
+              </Button>
+            )}
           </div>
         </div>
       </ContextMenuTrigger>
       <FileMenuItems
         item={item}
+        canRename={canRename}
+        canDelete={canDelete}
         onOpen={onOpen}
         onRename={onRename}
         onDelete={onDelete}

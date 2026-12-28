@@ -4,7 +4,7 @@ import { Suspense, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import { AlertCircle, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
-import { RequireAuth } from "@/components/RequireAuth";
+import { RequirePermission } from "@/components/RequirePermission";
 import { ErrorState } from "@/components/ErrorState";
 import { Container } from "@/components/Container";
 import { Button } from "@/components/ui/button";
@@ -23,15 +23,15 @@ import { FormFillSkeleton } from "./_components/FormFillSkeleton";
 import { computeFormProgress } from "./_components/formProgress";
 import { FormSubmittedCard } from "./_components/FormSubmittedCard";
 
-// 前台动态表单填写页（方案 A · 雅致表单纸）：/dynamicForm?formId=&version=。需登录。
+// 前台动态表单填写页（方案 A · 雅致表单纸）：/dynamicForm?formId=&version=。由 FRONT ROUTE（LOGIN）权限守卫。
 // 渲染引擎复用设计器的 DynamicFormRenderer；提交走 /dynamicForm/submit。
 export default function DynamicFormPage() {
   return (
-    <RequireAuth>
+    <RequirePermission>
       <Suspense fallback={<FormFillSkeleton />}>
         <DynamicFormFill />
       </Suspense>
-    </RequireAuth>
+    </RequirePermission>
   );
 }
 

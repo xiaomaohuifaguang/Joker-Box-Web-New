@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import type {AiChannel} from "@/types";
+import { PERMISSION_SCOPE, type AiChannel } from "@/types";
 import {Button} from "@/components/ui/button";
 import { Cable, Eye, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
@@ -11,10 +11,12 @@ import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialo
 import {Input} from "@/components/ui/input";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Skeleton} from "@/components/ui/skeleton";
+import { useAccess } from "@/hooks/useAccess";
 import {useAiChannelPage} from "@/hooks/useAiChannelPage";
 import {toast} from "sonner";
 import { notifyApiError } from "@/lib/api";
 import {removeAiChannel} from "@/lib/api/aiChannel";
+import { PERM } from "@/lib/permission-codes";
 import { AiChannelFormDialog } from "./_components/AiChannelFormDialog";
 import { AiChannelDetailDialog } from "./_components/AiChannelDetailDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -22,6 +24,10 @@ import { TableEmptyRow } from "@/components/TableEmptyRow";
 
 
 export default function AiChannelPage() {
+    const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+    const canAdd = hasPerm(PERM.ai.channel.add);
+    const canEdit = hasPerm(PERM.ai.channel.edit);
+    const canDelete = hasPerm(PERM.ai.channel.delete);
 
     const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
@@ -90,10 +96,12 @@ export default function AiChannelPage() {
                 icon={Cable}
                 defaultSubtitle={`共 ${total.toLocaleString()} 个渠道 · 管理 API 凭证与模型清单`}
                 actions={
-                    <Button onClick={openAdd} size="sm" className="h-8">
-                        <Plus className="size-3.5" />
-                        新增渠道
-                    </Button>
+                    canAdd ? (
+                        <Button onClick={openAdd} size="sm" className="h-8">
+                            <Plus className="size-3.5" />
+                            新增渠道
+                        </Button>
+                    ) : undefined
                 }
             />
 
@@ -170,7 +178,11 @@ export default function AiChannelPage() {
                         </TableRow>
                         ))
                         ) : records.length === 0 ? (
-                        <TableEmptyRow colSpan={5} title="暂无渠道" description="调整搜索条件，或点右上角新增。" />
+                        <TableEmptyRow
+                            colSpan={5}
+                            title="暂无渠道"
+                            description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+                        />
                         ) : (
                         records.map((record) => (
                         <TableRow key={record.id} className="group">
@@ -197,24 +209,28 @@ export default function AiChannelPage() {
                                     >
                                     <Eye className="h-4 w-4" />
                                     </Button>
-                                    <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8"
-                                            onClick={() => openEdit(record)}
-                                    aria-label="编辑"
-                                    >
-                                    <Pencil className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                            onClick={() => setDeleting(record)}
-                                    aria-label="删除"
-                                    >
-                                    <Trash2 className="h-4 w-4" />
-                                    </Button>
+                                    {canEdit && (
+                                        <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8"
+                                                onClick={() => openEdit(record)}
+                                        aria-label="编辑"
+                                        >
+                                        <Pencil className="h-4 w-4" />
+                                        </Button>
+                                    )}
+                                    {canDelete && (
+                                        <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                onClick={() => setDeleting(record)}
+                                        aria-label="删除"
+                                        >
+                                        <Trash2 className="h-4 w-4" />
+                                        </Button>
+                                    )}
                                 </div>
                             </TableCell>
                         </TableRow>

@@ -61,7 +61,7 @@ function flattenParentOptions(
   excludeIds: Set<number> = new Set(),
 ): ParentOption[] {
   for (const n of nodes) {
-    if (excludeIds.has(n.id) || n.type === "BUTTON") continue;
+    if (excludeIds.has(n.id) || n.type === "ACTION") continue;
     acc.push({ id: n.id, label: `${"　".repeat(depth)}${n.name}`, type: n.type });
     if (n.children?.length) {
       flattenParentOptions(n.children, depth + 1, acc, excludeIds);
@@ -135,7 +135,7 @@ const EMPTY: FormState = {
   description: "",
 };
 
-// 新增 / 编辑权限节点（支持 DIR / MENU / ROUTE / BUTTON）。
+// 新增 / 编辑权限节点（支持 DIR / MENU / ROUTE / ACTION）。
 // - scope=ADMIN 自动隐藏 PUBLIC 策略选项；
 // - DIR 不绑定 API；
 // - 保存成功后失效对应 scope 的 myAccess 缓存。
@@ -198,7 +198,7 @@ export function PermissionFormDialog({
         const allowed = allowedChildTypes(parentType);
         const initType: PermissionType =
           parentType === "ROUTE"
-            ? "BUTTON"
+            ? "ACTION"
             : allowed.includes("MENU")
               ? "MENU"
               : (allowed[0] ?? "MENU");
@@ -349,9 +349,9 @@ export function PermissionFormDialog({
       toast.error("菜单与非菜单路由必须填写路径");
       return;
     }
-    if (form.type === "BUTTON" && !code) {
+    if (form.type === "ACTION" && !code) {
       setTab("basic");
-      toast.error("按钮节点必须填写权限码");
+      toast.error("操作节点必须填写权限码");
       return;
     }
     if (!canAcceptPermissionChild(currentParentType, form.type)) {
@@ -366,9 +366,9 @@ export function PermissionFormDialog({
       type: form.type,
       name,
       code: code || null,
-      path: form.type === "BUTTON" ? null : path || null,
+      path: form.type === "ACTION" ? null : path || null,
       activeMenu: form.type === "ROUTE" ? activeMenu || null : null,
-      icon: form.type === "BUTTON" ? null : form.icon.trim() || null,
+      icon: form.type === "ACTION" ? null : form.icon.trim() || null,
       sort: Number.isFinite(form.sort) ? form.sort : 0,
       accessMode:
         scope === PERMISSION_SCOPE.ADMIN && form.accessMode === "PUBLIC"
@@ -403,9 +403,9 @@ export function PermissionFormDialog({
     }
   }
 
-  const showPath = form.type !== "BUTTON";
+  const showPath = form.type !== "ACTION";
   const showActiveMenu = form.type === "ROUTE";
-  const showIcon = form.type !== "BUTTON";
+  const showIcon = form.type !== "ACTION";
 
   const basicFormFields = (
     <div className="grid max-w-3xl grid-cols-1 gap-x-8 gap-y-4 pb-8 pt-1 sm:grid-cols-2">
@@ -452,7 +452,7 @@ export function PermissionFormDialog({
         <Input
           value={form.name}
           onChange={(e) => set("name", e.target.value)}
-          placeholder={form.type === "BUTTON" ? "如 新增用户" : "如 用户管理"}
+          placeholder={form.type === "ACTION" ? "如 新增用户" : "如 用户管理"}
         />
       </div>
 
@@ -491,7 +491,7 @@ export function PermissionFormDialog({
       <div className="flex flex-col gap-1.5">
         <Label className="text-xs text-muted-foreground">
           权限标识码{" "}
-          {form.type === "BUTTON" ? (
+          {form.type === "ACTION" ? (
             <span className="text-destructive">*</span>
           ) : (
             <span className="text-[11px] opacity-70">（选填）</span>
@@ -501,7 +501,7 @@ export function PermissionFormDialog({
           value={form.code}
           onChange={(e) => set("code", e.target.value)}
           placeholder={
-            form.type === "BUTTON"
+            form.type === "ACTION"
               ? "如 system:user:add"
               : "如 system:user（选填）"
           }
@@ -616,8 +616,8 @@ export function PermissionFormDialog({
         title={isEdit ? "编辑权限节点" : "新增权限节点"}
         description={
           isEdit
-            ? "维护目录、菜单、路由或按钮属性及其关联 API。"
-            : "新建一个权限节点，遵循目录 / 菜单 / 路由 / 按钮层级约束。"
+            ? "维护目录、菜单、路由或操作属性及其关联 API。"
+            : "新建一个权限节点，遵循目录 / 菜单 / 路由 / 操作层级约束。"
         }
         className={isEdit ? "sm:max-w-5xl" : "sm:max-w-2xl"}
         footer={

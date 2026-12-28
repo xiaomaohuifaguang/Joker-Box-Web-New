@@ -17,6 +17,8 @@ export function FileInspector({
   selectedItem,
   currentName,
   stats,
+  canRename = true,
+  canDelete = true,
   onOpen,
   onDownload,
   onRename,
@@ -25,6 +27,8 @@ export function FileInspector({
   selectedItem: FileItem | null;
   currentName: string;
   stats: DirectoryStats;
+  canRename?: boolean;
+  canDelete?: boolean;
   onOpen: (item: FileItem) => void;
   onDownload: (item: FileItem) => void;
   onRename: (item: FileItem) => void;
@@ -99,28 +103,39 @@ export function FileInspector({
                 下载文件
               </Button>
             )}
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-lg bg-background text-xs"
-                onClick={() => onRename(selectedItem)}
+            {(canRename || canDelete) && (
+              <div
+                className={cn(
+                  "grid gap-2",
+                  canRename && canDelete ? "grid-cols-2" : "grid-cols-1",
+                )}
               >
-                <Pencil className="size-3.5" />
-                重命名
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="rounded-lg bg-background text-xs text-muted-foreground hover:border-destructive/40 hover:text-destructive"
-                onClick={() => onDelete(selectedItem)}
-              >
-                <Trash2 className="size-3.5" />
-                删除
-              </Button>
-            </div>
+                {canRename && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-lg bg-background text-xs"
+                    onClick={() => onRename(selectedItem)}
+                  >
+                    <Pencil className="size-3.5" />
+                    重命名
+                  </Button>
+                )}
+                {canDelete && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="rounded-lg bg-background text-xs text-muted-foreground hover:border-destructive/40 hover:text-destructive"
+                    onClick={() => onDelete(selectedItem)}
+                  >
+                    <Trash2 className="size-3.5" />
+                    删除
+                  </Button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       ) : (

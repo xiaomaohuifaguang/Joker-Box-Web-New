@@ -17,12 +17,14 @@ export function PostList({
   menuTitle,
   menuDesc,
   menuIcon,
+  canAddPost = true,
   onOpen,
   onNew,
 }: {
   menuTitle: string;
   menuDesc: string;
   menuIcon?: string;
+  canAddPost?: boolean;
   onOpen: (id: number) => void;
   onNew: () => void;
 }) {
@@ -62,14 +64,16 @@ export function PostList({
           </div>
         </div>
 
-        <Button
-          onClick={onNew}
-          size="sm"
-          className="shrink-0 rounded-full px-4 shadow-2xs"
-        >
-          <Plus className="size-4" />
-          发布新帖
-        </Button>
+        {canAddPost && (
+          <Button
+            onClick={onNew}
+            size="sm"
+            className="shrink-0 rounded-full px-4 shadow-2xs"
+          >
+            <Plus className="size-4" />
+            发布新帖
+          </Button>
+        )}
       </header>
 
       {/* 搜索条 */}
@@ -131,7 +135,7 @@ export function PostList({
               </>
             ) : search ? (
               <p>没有找到匹配的帖子。</p>
-            ) : (
+            ) : canAddPost ? (
               <>
                 <p>还没有帖子，来发第一篇。</p>
                 <Button
@@ -144,6 +148,8 @@ export function PostList({
                   发布新帖
                 </Button>
               </>
+            ) : (
+              <p>还没有帖子。</p>
             )}
           </div>
         ) : (

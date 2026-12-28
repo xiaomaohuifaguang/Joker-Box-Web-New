@@ -38,7 +38,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn, randomId } from "@/lib/utils";
+import { useAccess } from "@/hooks/useAccess";
 import { useIsDark } from "@/hooks/useIsDark";
+import { PERM } from "@/lib/permission-codes";
 import {
   addProcessDefinition,
   getProcessDefinitionInfo,
@@ -48,8 +50,9 @@ import {
 import { getPublishedForms } from "@/lib/api/dynamicForm";
 import { notifyApiError } from "@/lib/api";
 import { PROCESS_TYPES, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import type {
-  DynamicFormPublishedVersion,
+import {
+  PERMISSION_SCOPE,
+  type DynamicFormPublishedVersion,
   ProcessGatewayConditionNode,
   ProcessRawData,
   ProcessValidationIssue,
@@ -267,6 +270,8 @@ function DesignerInner({
   onBack: () => void;
   onSaved?: (newId: number) => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canSave = hasPerm(PERM.process.definition.save);
   const [nodes, setNodes, onNodesChange] = useNodesState<ProcessFlowNode>(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const [processKey, setProcessKey] = useState("");
@@ -356,8 +361,8 @@ function DesignerInner({
         setEdges(effEdges);
         setFormId(effFormId);
         setFormVersion(effFormVersion);
-        // 列表页发布失败点「前往编辑修复」进入：加载完自动跑一次预校验标出全部问题。
-        if (autoValidate && !readOnly) {
+        // 列表页发布失败点「前往编辑修复」进入：加载完自动跑一次预校验标出全部问题（需 save 权）。
+        if (autoValidate && !readOnly && canSave) {
           void validateProcessDefinition({
             id,
             processName: effName.trim(),
@@ -381,7 +386,7 @@ function DesignerInner({
     return () => {
       cancelled = true;
     };
-  }, [id, version, autoValidate, readOnly, setNodes, setEdges]);
+  }, [id, version, autoValidate, readOnly, canSave, setNodes, setEdges]);
 
   // 构造 add/save 接口的完整请求体（保存 + 查看数据共用——查看数据看的就是接口真正发送的 body）。
   // 编辑态（id!=null）额外带 id，与 saveProcessDefinition 的入参一致；新建态无 id，与 addProcessDefinition 一致。
@@ -1392,7 +1397,7 @@ function DesignerInner({
               )}
             </>
           )}
-          {!readOnly && !sim && (
+          {!readOnly && !sim && canSave && (
             <button
               type="button"
               disabled={validating}

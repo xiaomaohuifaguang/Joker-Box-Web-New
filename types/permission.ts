@@ -19,8 +19,8 @@ export function permissionScopeLabel(scope: PermissionScope): string {
   return PERMISSION_SCOPES.find((s) => s.value === scope)?.label ?? "权限";
 }
 
-/** 节点类型：DIR 目录 / MENU 菜单页 / ROUTE 非菜单路由 / BUTTON 按钮权限点。 */
-export type PermissionType = "DIR" | "MENU" | "ROUTE" | "BUTTON";
+/** 节点类型：DIR 目录 / MENU 菜单页 / ROUTE 非菜单路由 / ACTION 操作权限点。 */
+export type PermissionType = "DIR" | "MENU" | "ROUTE" | "ACTION";
 
 /** 访问策略：ROLE 按角色授权 / LOGIN 已登录放行 / PUBLIC 匿名公开（ADMIN 端禁配 PUBLIC）。 */
 export type AccessMode = "ROLE" | "LOGIN" | "PUBLIC";
@@ -36,7 +36,7 @@ export const PERMISSION_TYPE_OPTIONS: {
   { value: "DIR", label: "目录", hint: "导航分组容器，不直接对应页面，不绑定 API" },
   { value: "MENU", label: "菜单", hint: "出现在侧边栏/顶栏，并受路由守卫管控" },
   { value: "ROUTE", label: "路由", hint: "非菜单页面（详情/设计器），支持高亮归属菜单" },
-  { value: "BUTTON", label: "按钮", hint: "严格叶子节点，以权限码控权并绑定写操作 API" },
+  { value: "ACTION", label: "操作", hint: "严格叶子节点，以权限码控权并绑定写操作 API" },
 ];
 
 export const ACCESS_MODE_OPTIONS: {
@@ -54,10 +54,10 @@ export function canAcceptPermissionChild(
   parentType: PermissionType | null,
   childType: PermissionType,
 ): boolean {
-  if (parentType === null) return childType !== "BUTTON";
-  if (parentType === "DIR") return childType !== "BUTTON";
+  if (parentType === null) return childType !== "ACTION";
+  if (parentType === "DIR") return childType !== "ACTION";
   if (parentType === "MENU") return childType !== "DIR";
-  if (parentType === "ROUTE") return childType === "ROUTE" || childType === "BUTTON";
+  if (parentType === "ROUTE") return childType === "ROUTE" || childType === "ACTION";
   return false;
 }
 
@@ -100,7 +100,7 @@ export interface UserAccess {
   scope: PermissionScope;
   menus: PermissionNavNode[];
   routes: PermissionRoute[];
-  buttonCodes: string[];
+  actionCodes: string[];
 }
 
 // ---- 权限资源管理（/permission/*） ----

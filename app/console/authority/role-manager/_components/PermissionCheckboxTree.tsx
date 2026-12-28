@@ -12,14 +12,14 @@ const TYPE_LABEL: Record<PermissionType, string> = {
   DIR: "目录",
   MENU: "菜单",
   ROUTE: "路由",
-  BUTTON: "按钮",
+  ACTION: "操作",
 };
 
 const TYPE_BADGE_CLASS: Record<PermissionType, string> = {
   DIR: "border-border bg-muted/60 text-muted-foreground",
   MENU: "border-brand/30 bg-brand/10 text-brand",
   ROUTE: "border-info/35 bg-info/12 text-info",
-  BUTTON: "border-warning/35 bg-warning/12 text-warning",
+  ACTION: "border-warning/35 bg-warning/12 text-warning",
 };
 
 function isSubstantiveRoleNode(node: PermissionTreeNode): boolean {
@@ -63,10 +63,10 @@ function buildTreeIndex(tree: PermissionTreeNode[]): TreeIndex {
 // 角色授权权限树（定稿 5.4）：
 // - PUBLIC / LOGIN 节点置灰禁勾并标注徽标，其下 ROLE 子节点仍可独立勾选；
 // - DIR 保持标准三态分组（控制其所有子孙 ROLE 实质节点）；
-// - MENU / ROUTE / BUTTON 各自独立选中（绝不因父页面选中就自动勾满子按钮）：
+// - MENU / ROUTE / ACTION 各自独立选中（绝不因父页面选中就自动勾满子操作）：
 //   * 勾选某个子节点 -> 自动向上勾中所有 ROLE 实质祖先页面；
 //   * 反选某个页面 -> 连带取消其所有子孙 ROLE 实质节点；
-//   * 反选全部按钮 -> 保留父页面自身访问权。
+//   * 反选全部操作 -> 保留父页面自身访问权。
 export function PermissionCheckboxTree({
   tree,
   selected,
@@ -131,7 +131,7 @@ export function PermissionCheckboxTree({
     if (disabled || !isSubstantiveRoleNode(node)) return;
     const next = new Set(selected);
     if (next.has(node.id)) {
-      // 反选页面/路由/按钮：移除自身及其所有子孙 ROLE 实质节点；保留父级自身访问权。
+      // 反选页面/路由/操作：移除自身及其所有子孙 ROLE 实质节点；保留父级自身访问权。
       next.delete(node.id);
       const desc = index.descRoleIds.get(node.id) ?? [];
       for (const id of desc) next.delete(id);
@@ -173,7 +173,7 @@ export function PermissionCheckboxTree({
     }
 
     const descHit = desc.filter((id) => selected.has(id)).length;
-    const hint = node.type === "BUTTON" ? node.code : node.path;
+    const hint = node.type === "ACTION" ? node.code : node.path;
 
     return (
       <div key={node.id}>
@@ -257,7 +257,7 @@ export function PermissionCheckboxTree({
     <div className="flex h-full flex-col">
       <div className="mb-2 flex shrink-0 items-center justify-between border-b border-border/60 pb-2">
         <span className="text-[11px] text-muted-foreground">
-          公开 / 登录放行节点免勾选；反选页面会清空下属按钮，仅反选按钮保留页面访问权
+          公开 / 登录放行节点免勾选；反选页面会清空下属操作，仅反选操作保留页面访问权
         </span>
         <div className="flex shrink-0 gap-1">
           <Button

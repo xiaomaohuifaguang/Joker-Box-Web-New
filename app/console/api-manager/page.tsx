@@ -8,9 +8,11 @@ import {
   CREST_OUTLINE_BTN_CLASS,
 } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
+import { useAccess } from "@/hooks/useAccess";
 import { useApiPathPage } from "@/hooks/useApiPathPage";
 import { notifyApiError } from "@/lib/api";
 import { getRoleSelector, syncApiPaths } from "@/lib/api/apiPath";
+import { PERM } from "@/lib/permission-codes";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,7 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import type { ApiPath, SelectOption } from "@/types";
+import { PERMISSION_SCOPE, type ApiPath, type SelectOption } from "@/types";
 import { ServerGroupCascader } from "./_components/ServerGroupCascader";
 import { ApiPathEditDialog } from "./_components/ApiPathEditDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -39,6 +41,11 @@ import { TableEmptyRow } from "@/components/TableEmptyRow";
 
 // API 管理：筛选（搜索/角色/服务+分组级联）+ 表格 + 分页 + 白名单快速切换 + 编辑。
 export default function ApiManagerPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canSync = hasPerm(PERM.system.apipath.sync);
+  const canEdit = hasPerm(PERM.system.apipath.edit);
+  const colSpan = canEdit ? 7 : 6;
+
   const [searchInput, setSearch] = useState("");
   const [search, setSearchDebounced] = useState("");
   const [roleId, setRoleId] = useState("");
@@ -111,16 +118,18 @@ export default function ApiManagerPage() {
         icon={Server}
         defaultSubtitle={`共 ${total.toLocaleString()} 条接口 · 支持白名单与服务分组治理`}
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSync}
-            disabled={syncing}
-            className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
-          >
-            <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
-            {syncing ? "同步中…" : "同步 API"}
-          </Button>
+          canSync ? (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleSync}
+              disabled={syncing}
+              className={cn("h-8", CREST_OUTLINE_BTN_CLASS)}
+            >
+              <RefreshCw className={cn("size-3.5", syncing && "animate-spin")} />
+              {syncing ? "同步中…" : "同步 API"}
+            </Button>
+          ) : undefined
         }
       />
 
@@ -187,14 +196,14 @@ export default function ApiManagerPage() {
               <TableHead>分组</TableHead>
               <TableHead>白名单</TableHead>
               <TableHead>创建时间</TableHead>
-              <TableHead className="w-20 text-right">操作</TableHead>
+              {canEdit && <TableHead className="w-20 text-right">操作</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 7 }).map((_, j) => (
+                  {Array.from({ length: colSpan }).map((_, j) => (
                     <TableCell key={j}>
                       <Skeleton className="h-6 w-full" />
                     </TableCell>
@@ -202,7 +211,7 @@ export default function ApiManagerPage() {
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={7} title="没有符合条件的 API" description="调整或重置筛选条件后再试。" />
+              <TableEmptyRow colSpan={colSpan} title="没有符合条件的 API" description="调整或重置筛选条件后再试。" />
             ) : (
               records.map((item, idx) => (
                 <TableRow key={`${item.path}-${item.server}-${idx}`}>
@@ -227,17 +236,19 @@ export default function ApiManagerPage() {
                   <TableCell className="text-xs text-muted-foreground tabular-nums">
                     {item.createTime}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => setEditItem(item)}
-                      aria-label="编辑"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                  </TableCell>
+                  {canEdit && (
+                    <TableCell className="text-right">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => setEditItem(item)}
+                        aria-label="编辑"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}

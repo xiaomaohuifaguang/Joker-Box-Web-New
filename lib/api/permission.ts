@@ -24,7 +24,7 @@ export async function getMyAccess(
     scope: data?.scope ?? scope,
     menus: data?.menus ?? [],
     routes: data?.routes ?? [],
-    buttonCodes: data?.buttonCodes ?? [],
+    actionCodes: data?.actionCodes ?? [],
   };
 }
 
@@ -111,12 +111,12 @@ export async function togglePermissionStatus(
   });
 }
 
-// 删除权限节点：POST /permission/remove?id=(&cascadeButtons=true)。
+// 删除权限节点：POST /permission/remove?id=(&cascadeActions=true)。
 export async function removePermission(
   id: number,
-  cascadeButtons?: boolean,
+  cascadeActions?: boolean,
 ): Promise<void> {
   await api.post<unknown>("/permission/remove", {
-    params: cascadeButtons === undefined ? { id } : { id, cascadeButtons },
+    params: cascadeActions === undefined ? { id } : { id, cascadeActions },
   });
 }

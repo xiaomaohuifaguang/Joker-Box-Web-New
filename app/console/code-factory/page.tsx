@@ -21,10 +21,12 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { Spinner } from "@/components/ui/spinner";
+import { useAccess } from "@/hooks/useAccess";
 import { notifyApiError } from "@/lib/api";
 import { downloadCodeZip, generateCode } from "@/lib/api/codeFactory";
+import { PERM } from "@/lib/permission-codes";
 import { cn } from "@/lib/utils";
-import type { CodeGenPreview, CodeGenRequest, CodeGenSide } from "@/types";
+import { PERMISSION_SCOPE, type CodeGenPreview, type CodeGenRequest, type CodeGenSide } from "@/types";
 import { CodePreview } from "./_components/CodePreview";
 import { FileTree } from "./_components/FileTree";
 import {
@@ -43,6 +45,10 @@ import {
 // 2) 下方为独立「左目录树（后端/前端切换）+ 右按需打开可关闭预览区」IDE 布局。
 // 权限由 console layout 的 RequireAdmin 统一守（需在菜单管理注册 /console/code-factory）。
 export default function CodeFactoryPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canGenerate = hasPerm(PERM.rapiddev.code.save);
+  const canDownload = hasPerm(PERM.rapiddev.code.download);
+
   const [form, setForm] = useState<CodeGenFormState>({
     tableName: "",
     serviceModule: "",
@@ -95,6 +101,7 @@ export default function CodeFactoryPage() {
   }
 
   async function handleGenerate() {
+    if (!canGenerate) return;
     const tableName = form.tableName.trim();
     if (!tableName || loading) return;
 
@@ -133,7 +140,7 @@ export default function CodeFactoryPage() {
   }
 
   async function handleDownload() {
-    if (!generatedRequest || downloading) return;
+    if (!canDownload || !generatedRequest || downloading) return;
     setDownloading(true);
     try {
       await downloadCodeZip(generatedRequest);
@@ -204,7 +211,7 @@ export default function CodeFactoryPage() {
                 </>
               )}
             </Button>
-            {generatedRequest && (
+            {canDownload && generatedRequest && (
               <Button
                 type="button"
                 size="sm"
@@ -227,6 +234,7 @@ export default function CodeFactoryPage() {
           onFormChange={handleFormChange}
           onGenerate={handleGenerate}
           loading={loading}
+          canGenerate={canGenerate}
         />
       )}
 

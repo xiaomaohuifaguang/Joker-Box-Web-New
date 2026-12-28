@@ -3,12 +3,14 @@
 import { useEffect, useState } from "react";
 import { Eye, History, Loader2, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
+import { useAccess } from "@/hooks/useAccess";
 import { ApiError, notifyApiError } from "@/lib/api";
 import {
   getProcessDefinitionVersions,
   rollbackProcessDefinition,
 } from "@/lib/api/process";
-import type { ProcessDefinition, ProcessDefinitionVersion } from "@/types";
+import { PERM } from "@/lib/permission-codes";
+import { PERMISSION_SCOPE, type ProcessDefinition, type ProcessDefinitionVersion } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,6 +38,8 @@ export function ProcessVersionsDialog({
   onViewVersion: (id: number, version: string) => void;
   onRolledBack: () => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canReset = hasPerm(PERM.process.definition.reset);
   const processId = process?.id ?? null;
   const [reloadKey, setReloadKey] = useState(0);
   const [state, setState] = useState<{
@@ -166,16 +170,18 @@ export function ProcessVersionsDialog({
                               <Eye className="h-3.5 w-3.5" />
                               查看
                             </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-7 px-2 text-xs"
-                              disabled={!v.version}
-                              onClick={() => setRolling(v)}
-                            >
-                              <RotateCcw className="h-3.5 w-3.5" />
-                              回滚
-                            </Button>
+                            {canReset && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 px-2 text-xs"
+                                disabled={!v.version}
+                                onClick={() => setRolling(v)}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                回滚
+                              </Button>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>

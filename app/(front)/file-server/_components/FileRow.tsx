@@ -14,6 +14,8 @@ import { extOf, formatBytes, TypedFileBadge } from "./fileMeta";
 export function FileRow({
   item,
   selected,
+  canRename = true,
+  canDelete = true,
   onSelect,
   onOpen,
   onRename,
@@ -22,6 +24,8 @@ export function FileRow({
 }: {
   item: FileItem;
   selected: boolean;
+  canRename?: boolean;
+  canDelete?: boolean;
   onSelect: () => void;
   onOpen: () => void;
   onRename: () => void;
@@ -82,32 +86,38 @@ export function FileRow({
                   <Download className="size-3.5" />
                 )}
               </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 rounded-md"
-                onClick={onRename}
-                aria-label="重命名"
-                title="重命名"
-              >
-                <Pencil className="size-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="size-7 rounded-md text-muted-foreground hover:text-destructive"
-                onClick={onDelete}
-                aria-label="删除"
-                title="删除"
-              >
-                <Trash2 className="size-3.5" />
-              </Button>
+              {canRename && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-md"
+                  onClick={onRename}
+                  aria-label="重命名"
+                  title="重命名"
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+              )}
+              {canDelete && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-7 rounded-md text-muted-foreground hover:text-destructive"
+                  onClick={onDelete}
+                  aria-label="删除"
+                  title="删除"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              )}
             </div>
           </TableCell>
         </TableRow>
       </ContextMenuTrigger>
       <FileMenuItems
         item={item}
+        canRename={canRename}
+        canDelete={canDelete}
         onOpen={onOpen}
         onRename={onRename}
         onDelete={onDelete}

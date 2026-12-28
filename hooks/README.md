@@ -10,7 +10,7 @@
 - `useCredentials`：记住密码（base64）。
 
 ## 权限快照与树（backend-driven）
-- `useAccess`：按 `scope`（`ADMIN` / `FRONT`）拉取 `GET /permission/myAccess?scope=`（`menus`/`routes`/`buttonCodes`，无 `superAdmin`）。模块级缓存 keyed by `${scope}:${token ?? "anon"}`（并发去重、失败不缓存），暴露 `invalidateAccessCache(scope?)` 实现 stale-while-revalidate 刷新（同身份下不清空旧快照防守卫卸载当前页）；导出纯函数 `hasPerm`/`hasAnyPerm`/`hasAllPerms`。
+- `useAccess`：按 `scope`（`ADMIN` / `FRONT`）拉取 `GET /permission/myAccess?scope=`（`menus`/`routes`/`actionCodes`，无 `superAdmin`）。模块级缓存 keyed by `${scope}:${token ?? "anon"}`（并发去重、失败不缓存），暴露 `invalidateAccessCache(scope?)` 实现 stale-while-revalidate 刷新（同身份下不清空旧快照防守卫卸载当前页）；导出纯函数 `hasPerm`/`hasAnyPerm`/`hasAllPerms`。
 - `usePermissionTree`：权限管理页与角色授权用，拉完整四类节点树（`GET /permission/tree?scope=&includeDisabled=`）+ `refresh(silent?)`。
 - `useActiveMenu`：优先匹配 `routes`（支持 `MENU`/`ROUTE` 的 `icon`/`description`/`activeMenu`），再回退 `menus` 最长前缀匹配。
 

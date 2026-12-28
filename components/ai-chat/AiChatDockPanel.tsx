@@ -110,24 +110,22 @@ function PanelChromeBar({
           </Tooltip>
         )}
 
-        {ctx.canAccessFullChat && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                className={iconBtnClass}
-                onClick={() => {
-                  ctx.closePanel();
-                  router.push(AI_CHAT_ROUTE);
-                }}
-                aria-label="在全屏页打开"
-              >
-                <Maximize2 className="h-3.5 w-3.5" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent>在全屏页打开</TooltipContent>
-          </Tooltip>
-        )}
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              className={iconBtnClass}
+              onClick={() => {
+                ctx.closePanel();
+                router.push(AI_CHAT_ROUTE);
+              }}
+              aria-label="在全屏页打开"
+            >
+              <Maximize2 className="h-3.5 w-3.5" />
+            </button>
+          </TooltipTrigger>
+          <TooltipContent>在全屏页打开</TooltipContent>
+        </Tooltip>
 
         <Tooltip>
           <TooltipTrigger asChild>

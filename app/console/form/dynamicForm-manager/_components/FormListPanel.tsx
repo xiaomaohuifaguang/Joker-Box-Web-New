@@ -6,8 +6,10 @@ import { Ban, Eye, FileSpreadsheet, Link2, Pencil, Plus, RotateCcw, Search, Send
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { useAccess } from "@/hooks/useAccess";
 import { deployDynamicForm, removeDynamicForm, stopDynamicForm } from "@/lib/api/dynamicForm";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { useDynamicFormPage } from "@/hooks/useDynamicFormPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,7 +23,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { DynamicForm } from "@/types";
+import { PERMISSION_SCOPE, type DynamicForm } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
@@ -60,6 +62,13 @@ export function FormListPanel({
   onDesign: (id: string | null) => void;
   onView: (form: DynamicForm) => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.form.design.add);
+  const canEdit = hasPerm(PERM.form.design.edit);
+  const canDeploy = hasPerm(PERM.form.design.deploy);
+  const canToggle = hasPerm(PERM.form.design.toggle);
+  const canDelete = hasPerm(PERM.form.design.delete);
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [current, setCurrent] = useState(1);
@@ -146,10 +155,12 @@ export function FormListPanel({
         icon={FileSpreadsheet}
         defaultSubtitle={`共 ${total.toLocaleString()} 套表单定义 · 支持版本发布与链接分发`}
         actions={
-          <Button onClick={() => onDesign(null)} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增表单
-          </Button>
+          canAdd ? (
+            <Button onClick={() => onDesign(null)} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增表单
+            </Button>
+          ) : undefined
         }
       />
 
@@ -207,7 +218,10 @@ export function FormListPanel({
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={6} title="还没有表单，点右上角「新增表单」开始" />
+              <TableEmptyRow
+                colSpan={6}
+                title={canAdd ? "还没有表单，点右上角「新增表单」开始" : "暂无表单"}
+              />
             ) : (
               records.map((f) => (
                 <TableRow key={f.id} className="group">
@@ -226,36 +240,56 @@ export function FormListPanel({
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                      {/* 草稿：编辑 / 删除 / 发布 */}
+                      {/* 草稿：编辑（无编辑权则查看） / 删除 / 发布 */}
                       {(f.status ?? "0") === "0" && (
                         <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => f.id && onDesign(f.id)}
-                            aria-label="编辑"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                            onClick={() => setDeleting(f)}
-                            aria-label="删除"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => setPublishing(f)}
-                            aria-label="发布"
-                          >
-                            <Send className="h-4 w-4" />
-                          </Button>
+                          {canEdit ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => f.id && onDesign(f.id)}
+                              aria-label="编辑"
+                              title="编辑"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => onView(f)}
+                              aria-label="查看"
+                              title="查看"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {canDelete && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                              onClick={() => setDeleting(f)}
+                              aria-label="删除"
+                              title="删除"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {canDeploy && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => setPublishing(f)}
+                              aria-label="发布"
+                              title="发布"
+                            >
+                              <Send className="h-4 w-4" />
+                            </Button>
+                          )}
                         </>
                       )}
                       {/* 已发布：查看 / 复制填表链接 / 停用 */}
@@ -281,39 +315,58 @@ export function FormListPanel({
                           >
                             <Link2 className="h-4 w-4" />
                           </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => setStopping(f)}
-                            aria-label="停用"
-                            title="停用"
-                          >
-                            <Ban className="h-4 w-4" />
-                          </Button>
+                          {canToggle && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => setStopping(f)}
+                              aria-label="停用"
+                              title="停用"
+                            >
+                              <Ban className="h-4 w-4" />
+                            </Button>
+                          )}
                         </>
                       )}
-                      {/* 停用：编辑 / 发布 */}
+                      {/* 停用：编辑（无编辑权则查看） / 发布 */}
                       {f.status === "-1" && (
                         <>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => f.id && onDesign(f.id)}
-                            aria-label="编辑"
-                          >
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-8 w-8"
-                            onClick={() => setPublishing(f)}
-                            aria-label="发布"
-                          >
-                            <Send className="h-4 w-4" />
-                          </Button>
+                          {canEdit ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => f.id && onDesign(f.id)}
+                              aria-label="编辑"
+                              title="编辑"
+                            >
+                              <Pencil className="h-4 w-4" />
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => onView(f)}
+                              aria-label="查看"
+                              title="查看"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                          )}
+                          {canDeploy && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => setPublishing(f)}
+                              aria-label="发布"
+                              title="发布"
+                            >
+                              <Send className="h-4 w-4" />
+                            </Button>
+                          )}
                         </>
                       )}
                     </div>
