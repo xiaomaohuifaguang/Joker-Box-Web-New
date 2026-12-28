@@ -5,15 +5,15 @@ import { AppSidebar } from "@/components/app-shell/AppSidebar";
 import { SidebarUserMenu } from "@/components/app-shell/SidebarUserMenu";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 
-// 前台侧栏（side 布局）：菜单 menuType=-2，首页常驻首位。
+// 前台侧栏（side 布局）：菜单由 myAccess(FRONT) 驱动，首页常驻首位。
 // 未登录时底部放登录/注册（折叠图标态隐藏，inset 顶栏仍有入口）。
 export function FrontSidebar() {
   const { authenticated } = useAuth();
   return (
     <AppSidebar
-      menuType={MENU_TYPE.FRONT}
+      scope={PERMISSION_SCOPE.FRONT}
       homeHref="/"
       subtitle="ALL IN 是种智慧"
       pinHome

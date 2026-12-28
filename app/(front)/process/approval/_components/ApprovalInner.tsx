@@ -7,7 +7,7 @@ import { Container } from "@/components/Container";
 import { MenuIcon } from "@/components/menuIcons";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { processTypeName, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import { MENU_TYPE, type ApprovalInstanceType } from "@/types";
+import { PERMISSION_SCOPE, type ApprovalInstanceType } from "@/types";
 import { ApprovalListPanel } from "./ApprovalListPanel";
 import { HandleView } from "./HandleView";
 import { DetailView } from "../../application/_components/DetailView";
@@ -75,7 +75,7 @@ export function ApprovalInner({ processType }: { processType?: string }) {
 
   const [activeTab, setActiveTab] = useState<ApprovalInstanceType>("2");
   const [refreshKey, setRefreshKey] = useState(0);
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle =
     activeMenu?.name?.trim() || `${processTypeName(processType)}审批中心`;
   const menuDesc =

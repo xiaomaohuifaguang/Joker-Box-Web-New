@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { invalidateAccessCache } from "@/hooks/useAccess";
 import { useRolePage } from "@/hooks/useRolePage";
 import { deleteRole, destroyRole } from "@/lib/api/roleManage";
 import { getRoleSelector } from "@/lib/api/apiPath";
@@ -28,8 +29,8 @@ import { RoleFormDialog } from "./_components/RoleFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
-// 角色管理：列表 + 分页 + 搜索。行操作：编辑（配置 apiPath + 菜单权限）/ 删除（软删 / 强制删除）。
-// 新增仅 name（可选复制源角色）；编辑走 /role/save（role + apiPathTree + menuChoose 前后台合并）。
+// 角色管理：列表 + 分页 + 搜索。行操作：编辑（配置前后台权限树 + API 兜底权限）/ 删除（软删 / 强制删除，内置角色禁删）。
+// 新增仅 name（可选复制源角色）；编辑走 /role/save（role + apiPathTree + permissionIds 前后台合并）。
 export default function RoleManagerPage() {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -88,6 +89,7 @@ export default function RoleManagerPage() {
       await deleteRole(deleting.id);
       toast.success("已删除");
       setDeleting(null);
+      invalidateAccessCache();
       handleMutated();
     } catch (err) {
       if (err instanceof ApiError && err.handled) return;
@@ -104,6 +106,7 @@ export default function RoleManagerPage() {
       await destroyRole(deleting.id);
       toast.success("已强制删除");
       setDeleting(null);
+      invalidateAccessCache();
       handleMutated();
     } catch (err) {
       notifyApiError(err, "强制删除失败");
@@ -189,7 +192,16 @@ export default function RoleManagerPage() {
             ) : (
               records.map((role) => (
                 <TableRow key={role.id} className="group">
-                  <TableCell className="text-sm font-medium">{role.name}</TableCell>
+                  <TableCell className="text-sm font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{role.name}</span>
+                      {role.builtIn && (
+                        <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                          内置
+                        </Badge>
+                      )}
+                    </span>
+                  </TableCell>
                   <TableCell>
                     {role.admin === "1" ? (
                       <Badge variant="info">后台管理</Badge>
@@ -215,8 +227,12 @@ export default function RoleManagerPage() {
                         variant="ghost"
                         size="icon"
                         className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(role)}
-                        aria-label="删除"
+                        disabled={role.builtIn}
+                        title={role.builtIn ? "系统内置角色禁止删除" : "删除"}
+                        onClick={() => {
+                          if (!role.builtIn) setDeleting(role);
+                        }}
+                        aria-label={role.builtIn ? "系统内置角色禁止删除" : "删除"}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -241,7 +257,7 @@ export default function RoleManagerPage() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`确认删除角色「${deleting?.name ?? ""}」？`}
-        description="普通删除：若角色已绑定用户 / 菜单 / API 会失败。强制删除：级联删除所有绑定，不可撤销。"
+        description="普通删除：若角色已绑定用户 / 权限 / API 会失败。强制删除：级联删除所有绑定，不可撤销。"
         confirmLabel="删除"
         destructive={false}
         onConfirm={confirmDelete}

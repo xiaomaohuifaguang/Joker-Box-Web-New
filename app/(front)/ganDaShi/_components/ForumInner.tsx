@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 import { NewPost } from "./NewPost";
 import { PostDetail } from "./PostDetail";
 import { PostList } from "./PostList";
@@ -29,10 +29,10 @@ function viewToUrl(v: View): string {
 // 不用 router.push：同 path 仅改 query 时静态导出的软导航不可靠（返回按钮偶发无效）。
 // 标题/描述/图标优先带入前台菜单配置，未命中时兜底默认值。
 export function ForumInner() {
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle = activeMenu?.name?.trim() || "干大事";
   const menuDesc = activeMenu?.description?.trim() || "在这里聊点大的。";
-  const menuIcon = activeMenu?.icon;
+  const menuIcon = activeMenu?.icon || undefined;
 
   // 初始视图从当前 URL 解析（仅首帧；客户端）。
   const [view, setView] = useState<View>(() =>

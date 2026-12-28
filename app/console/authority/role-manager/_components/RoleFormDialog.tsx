@@ -1,21 +1,30 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { ObsidianDialogContent } from "@/components/console/ObsidianDialog";
 import {
   addRole,
   getRoleApiPathTree,
   getRoleInfo,
-  getRoleMenuChoose,
   saveRole,
 } from "@/lib/api/roleManage";
-import { getMenuTreeAll } from "@/lib/api/menuManage";
+import {
+  getPermissionTree,
+  getRolePermissionChoose,
+} from "@/lib/api/permission";
 import { notifyApiError } from "@/lib/api";
 import { buildApiPathSaveTree } from "@/lib/apiPathTree";
-import { MENU_TYPE, apiPathKey } from "@/types";
-import type { MenuApiPathServer, MenuNode, RoleRecord, SelectOption } from "@/types";
+import { invalidateAccessCache } from "@/hooks/useAccess";
+import {
+  PERMISSION_SCOPE,
+  apiPathKey,
+  type ApiPathBindServer,
+  type PermissionTreeNode,
+  type RoleRecord,
+  type SelectOption,
+} from "@/types";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -31,13 +40,24 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiPathBindingTree } from "@/components/ApiPathBindingTree";
-import { MenuCheckboxTree } from "./MenuCheckboxTree";
+import { PermissionCheckboxTree } from "./PermissionCheckboxTree";
 
-type Tab = "api" | "front" | "console";
+type Tab = "console" | "front" | "api";
 
-// 新增 / 编辑角色。editing 非 null 时为编辑（加载并保存 apiPath + 菜单权限）。
-// 新增走 /role/add（仅 name，可选复制源 withRole）；编辑走 /role/save（role + apiPathTree + menuChoose 前后台合并）。
-// roles 供新增时"复制权限自"选择（页面级拉取一次，避免弹窗重挂载重复请求）。
+// 从树中收集所有「ROLE 实质节点」（MENU / ROUTE / BUTTON），过滤掉 DIR 与 PUBLIC/LOGIN 节点。
+function collectSubstantiveRoleIds(
+  nodes: PermissionTreeNode[],
+  acc = new Set<number>(),
+): Set<number> {
+  for (const n of nodes) {
+    if (n.type !== "DIR" && n.accessMode === "ROLE") acc.add(n.id);
+    if (n.children?.length) collectSubstantiveRoleIds(n.children, acc);
+  }
+  return acc;
+}
+
+// 新增 / 编辑角色。editing 非 null 时为编辑（加载并保存前后台权限树 + API 兜底树）。
+// permissionReadonly=true（系统全权限内置角色）时置灰权限树、API 树与 admin 开关，仅允许改名保存。
 export function RoleFormDialog({
   open,
   onOpenChange,
@@ -54,26 +74,24 @@ export function RoleFormDialog({
   const isEdit = !!editing;
   const [name, setName] = useState("");
   const [admin, setAdmin] = useState("0");
+  const [permissionReadonly, setPermissionReadonly] = useState(false);
   const [withRole, setWithRole] = useState<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
-  // 编辑态：详情与权限数据
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const [apiTree, setApiTree] = useState<MenuApiPathServer[] | null>(null);
+  const [apiTree, setApiTree] = useState<ApiPathBindServer[] | null>(null);
   const [apiSelected, setApiSelected] = useState<Set<string>>(new Set());
   const [apiInitialSelected, setApiInitialSelected] = useState<Set<string>>(
     new Set(),
   );
-  const [frontTree, setFrontTree] = useState<MenuNode[]>([]);
+  const [frontTree, setFrontTree] = useState<PermissionTreeNode[]>([]);
   const [frontSelected, setFrontSelected] = useState<Set<number>>(new Set());
-  const [consoleTree, setConsoleTree] = useState<MenuNode[]>([]);
+  const [consoleTree, setConsoleTree] = useState<PermissionTreeNode[]>([]);
   const [consoleSelected, setConsoleSelected] = useState<Set<number>>(new Set());
-  const [tab, setTab] = useState<Tab>("api");
+  const [tab, setTab] = useState<Tab>("console");
 
-  // 打开/换角色时重置状态（render 期内条件 setState，避免 effect 内 sync setState）。
-  // 编辑模式下先清旧值置 loading，effect 并行拉取 /role/info 与全部权限树。
   const editingId = editing?.id ?? null;
   const [prev, setPrev] = useState<{ open: boolean; id: number | null }>({
     open: false,
@@ -82,10 +100,11 @@ export function RoleFormDialog({
   if (prev.open !== open || prev.id !== editingId) {
     setPrev({ open, id: editingId });
     if (open) {
-      setTab("api");
+      setTab("console");
       setWithRole(undefined);
       setName("");
       setAdmin("0");
+      setPermissionReadonly(editing?.permissionReadonly === true);
       setLoadError(false);
       setLoading(!!editing);
       setApiTree(null);
@@ -98,22 +117,22 @@ export function RoleFormDialog({
     }
   }
 
-  // 编辑时并行加载：角色详情 + apiPath 关系树 + 前后台菜单树 + 前后台已选菜单。effect 内只在异步回调 setState。
   useEffect(() => {
     if (!open || editingId == null) return;
     let cancelled = false;
     Promise.all([
       getRoleInfo(editingId),
       getRoleApiPathTree(editingId),
-      getMenuTreeAll(MENU_TYPE.FRONT),
-      getMenuTreeAll(MENU_TYPE.CONSOLE),
-      getRoleMenuChoose(editingId, MENU_TYPE.FRONT),
-      getRoleMenuChoose(editingId, MENU_TYPE.CONSOLE),
+      getPermissionTree(PERMISSION_SCOPE.FRONT, false),
+      getPermissionTree(PERMISSION_SCOPE.ADMIN, false),
+      getRolePermissionChoose(editingId, PERMISSION_SCOPE.FRONT),
+      getRolePermissionChoose(editingId, PERMISSION_SCOPE.ADMIN),
     ])
       .then(([info, apiT, frontT, consoleT, frontChoose, consoleChoose]) => {
         if (cancelled) return;
         setName(info.name ?? "");
         setAdmin(info.admin ?? "0");
+        setPermissionReadonly(info.permissionReadonly === true);
         setApiTree(apiT);
         const sel = new Set<string>();
         for (const svc of apiT)
@@ -124,8 +143,15 @@ export function RoleFormDialog({
         setApiInitialSelected(new Set(sel));
         setFrontTree(frontT);
         setConsoleTree(consoleT);
-        setFrontSelected(new Set(frontChoose));
-        setConsoleSelected(new Set(consoleChoose));
+        // 仅回显实质 ROLE 节点（DIR 由子孙计算三态，PUBLIC/LOGIN 免勾）。
+        const frontValid = collectSubstantiveRoleIds(frontT);
+        const consoleValid = collectSubstantiveRoleIds(consoleT);
+        setFrontSelected(
+          new Set(frontChoose.checkedIds.filter((id) => frontValid.has(id))),
+        );
+        setConsoleSelected(
+          new Set(consoleChoose.checkedIds.filter((id) => consoleValid.has(id))),
+        );
       })
       .catch((err) => {
         if (!cancelled) {
@@ -153,9 +179,10 @@ export function RoleFormDialog({
         await saveRole({
           role: { id: editing.id, name: n, admin },
           apiPathTree: buildApiPathSaveTree(apiTree ?? [], apiSelected),
-          menuChoose: [...frontSelected, ...consoleSelected],
+          permissionIds: [...frontSelected, ...consoleSelected],
         });
         toast.success("已保存");
+        invalidateAccessCache();
       } else {
         await addRole(n, withRole);
         toast.success("已新增");
@@ -175,7 +202,9 @@ export function RoleFormDialog({
         icon={ShieldCheck}
         title={isEdit ? "编辑角色" : "新增角色"}
         description={
-          isEdit ? "配置角色名称、后台管理标记与权限。" : "新建一个角色。"
+          isEdit
+            ? "配置角色名称、后台管理标记与前后台权限资源。"
+            : "新建一个角色。"
         }
         className={isEdit ? "sm:max-w-5xl" : "sm:max-w-md"}
         footer={
@@ -209,159 +238,175 @@ export function RoleFormDialog({
             </Button>
           </div>
         ) : (
-        <div className="flex flex-col gap-4">
-          {/* 字段 */}
-          {isEdit ? (
-            loading ? (
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-                <Skeleton className="h-9 flex-1 max-w-xs" />
-                <Skeleton className="h-6 w-48" />
+          <div className="flex flex-col gap-4">
+            {isEdit && permissionReadonly && !loading && (
+              <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
+                <Lock className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  系统全权限内置角色仅支持修改角色名称；权限树、API 绑定与后台管理开关已锁定为只读。
+                </span>
               </div>
+            )}
+
+            {isEdit ? (
+              loading ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                  <Skeleton className="h-9 max-w-xs flex-1" />
+                  <Skeleton className="h-6 w-48" />
+                </div>
+              ) : (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
+                  <div className="flex flex-1 items-center gap-3">
+                    <Label className="w-16 shrink-0 text-sm text-muted-foreground">
+                      角色名称
+                    </Label>
+                    <Input
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      placeholder="如 管理员"
+                      className="max-w-xs"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <Label className="text-sm text-muted-foreground">
+                      后台管理
+                    </Label>
+                    <Switch
+                      checked={admin === "1"}
+                      disabled={permissionReadonly}
+                      onCheckedChange={(c) => setAdmin(c ? "1" : "0")}
+                    />
+                    <span className="text-xs text-muted-foreground">
+                      标记为后台管理的角色可进入后台
+                    </span>
+                  </div>
+                </div>
+              )
             ) : (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-6">
-              <div className="flex flex-1 items-center gap-3">
-                <Label className="w-16 shrink-0 text-sm text-muted-foreground">
-                  角色名称
-                </Label>
+              <div className="grid grid-cols-[72px_1fr] items-center gap-x-4 gap-y-3">
+                <Label className="text-sm text-muted-foreground">角色名称</Label>
                 <Input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="如 管理员"
-                  className="max-w-xs"
                 />
+                <Label className="text-sm text-muted-foreground">
+                  复制权限自
+                </Label>
+                <Select
+                  value={withRole === undefined ? "__none" : String(withRole)}
+                  onValueChange={(v) =>
+                    setWithRole(v === "__none" ? undefined : Number(v))
+                  }
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="不复制" />
+                  </SelectTrigger>
+                  <SelectContent position="popper">
+                    <SelectItem value="__none">（不复制）</SelectItem>
+                    {roles.map((r) => (
+                      <SelectItem key={r.key} value={r.key}>
+                        {r.value}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
-              <div className="flex items-center gap-2.5">
-                <Label className="text-sm text-muted-foreground">后台管理</Label>
-                <Switch
-                  checked={admin === "1"}
-                  onCheckedChange={(c) => setAdmin(c ? "1" : "0")}
-                />
-                <span className="text-xs text-muted-foreground">
-                  标记为后台管理的角色可进入后台
-                </span>
+            )}
+
+            {/* 权限（仅编辑）：三 tab - 后台权限 / 前台权限 / API 兜底权限 */}
+            {isEdit && editing && (
+              <div className="flex flex-col gap-2 border-t pt-3">
+                <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
+                  <TabsList>
+                    <TabsTrigger value="console">
+                      后台权限
+                      <span className="ml-1 font-mono text-xs text-muted-foreground">
+                        {consoleSelected.size}
+                      </span>
+                    </TabsTrigger>
+                    <TabsTrigger value="front">
+                      前台权限
+                      <span className="ml-1 font-mono text-xs text-muted-foreground">
+                        {frontSelected.size}
+                      </span>
+                    </TabsTrigger>
+                    <TabsTrigger value="api">
+                      API 兜底权限
+                      <span className="ml-1 font-mono text-xs text-muted-foreground">
+                        {apiSelected.size}
+                      </span>
+                    </TabsTrigger>
+                  </TabsList>
+
+                  <div className="mt-2 h-[58vh] min-h-[380px] max-h-[620px]">
+                    <TabsContent
+                      value="console"
+                      forceMount
+                      className="mt-0 h-full data-[state=inactive]:hidden"
+                    >
+                      <div className="h-full overflow-hidden rounded-lg border bg-surface p-3">
+                        {loading ? (
+                          <div className="flex flex-col gap-2">
+                            {Array.from({ length: 6 }).map((_, i) => (
+                              <Skeleton key={i} className="h-6 w-full" />
+                            ))}
+                          </div>
+                        ) : (
+                          <PermissionCheckboxTree
+                            tree={consoleTree}
+                            selected={consoleSelected}
+                            disabled={permissionReadonly}
+                            onSelectedChange={setConsoleSelected}
+                          />
+                        )}
+                      </div>
+                    </TabsContent>
+
+                    <TabsContent
+                      value="front"
+                      forceMount
+                      className="mt-0 h-full data-[state=inactive]:hidden"
+                    >
+                      <div className="h-full overflow-hidden rounded-lg border bg-surface p-3">
+                        {loading ? (
+                          <div className="flex flex-col gap-2">
+                            {Array.from({ length: 6 }).map((_, i) => (
+                              <Skeleton key={i} className="h-6 w-full" />
+                            ))}
+                          </div>
+                        ) : (
+                          <PermissionCheckboxTree
+                            tree={frontTree}
+                            selected={frontSelected}
+                            disabled={permissionReadonly}
+                            onSelectedChange={setFrontSelected}
+                          />
+                        )}
+                      </div>
+                    </TabsContent>
+
+                    <TabsContent
+                      value="api"
+                      forceMount
+                      className="mt-0 h-full data-[state=inactive]:hidden"
+                    >
+                      <ApiPathBindingTree
+                        key={editing.id}
+                        tree={apiTree}
+                        loading={loading}
+                        selected={apiSelected}
+                        initialSelected={apiInitialSelected}
+                        disabled={permissionReadonly}
+                        onSelectedChange={setApiSelected}
+                        className="h-full"
+                      />
+                    </TabsContent>
+                  </div>
+                </Tabs>
               </div>
-            </div>
-            )
-          ) : (
-            <div className="grid grid-cols-[72px_1fr] items-center gap-x-4 gap-y-3">
-              <Label className="text-sm text-muted-foreground">角色名称</Label>
-              <Input
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="如 管理员"
-              />
-              <Label className="text-sm text-muted-foreground">复制权限自</Label>
-              <Select
-                value={withRole === undefined ? "__none" : String(withRole)}
-                onValueChange={(v) =>
-                  setWithRole(v === "__none" ? undefined : Number(v))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="不复制" />
-                </SelectTrigger>
-                <SelectContent position="popper">
-                  <SelectItem value="__none">（不复制）</SelectItem>
-                  {roles.map((r) => (
-                    <SelectItem key={r.key} value={r.key}>
-                      {r.value}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          {/* 权限（仅编辑）：三 tab - apiPath / 前台菜单 / 后台菜单 */}
-          {isEdit && editing && (
-            <div className="flex flex-col gap-2 border-t pt-3">
-              <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)}>
-                <TabsList>
-                  <TabsTrigger value="api">
-                    apiPath 权限
-                    <span className="ml-1 font-mono text-xs text-muted-foreground">
-                      {apiSelected.size}
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger value="front">
-                    前台菜单
-                    <span className="ml-1 font-mono text-xs text-muted-foreground">
-                      {frontSelected.size}
-                    </span>
-                  </TabsTrigger>
-                  <TabsTrigger value="console">
-                    后台菜单
-                    <span className="ml-1 font-mono text-xs text-muted-foreground">
-                      {consoleSelected.size}
-                    </span>
-                  </TabsTrigger>
-                </TabsList>
-
-                <div className="mt-2 h-[58vh] min-h-[380px] max-h-[620px]">
-                  <TabsContent
-                    value="api"
-                    forceMount
-                    className="mt-0 h-full data-[state=inactive]:hidden"
-                  >
-                    <ApiPathBindingTree
-                      key={editing.id}
-                      tree={apiTree}
-                      loading={loading}
-                      selected={apiSelected}
-                      initialSelected={apiInitialSelected}
-                      onSelectedChange={setApiSelected}
-                      className="h-full"
-                    />
-                  </TabsContent>
-
-                  <TabsContent
-                    value="front"
-                    forceMount
-                    className="mt-0 h-full data-[state=inactive]:hidden"
-                  >
-                    <div className="h-full overflow-y-auto rounded-lg border bg-surface p-3">
-                      {loading ? (
-                        <div className="flex flex-col gap-2">
-                          {Array.from({ length: 6 }).map((_, i) => (
-                            <Skeleton key={i} className="h-6 w-full" />
-                          ))}
-                        </div>
-                      ) : (
-                        <MenuCheckboxTree
-                          tree={frontTree}
-                          selected={frontSelected}
-                          onSelectedChange={setFrontSelected}
-                        />
-                      )}
-                    </div>
-                  </TabsContent>
-
-                  <TabsContent
-                    value="console"
-                    forceMount
-                    className="mt-0 h-full data-[state=inactive]:hidden"
-                  >
-                    <div className="h-full overflow-y-auto rounded-lg border bg-surface p-3">
-                      {loading ? (
-                        <div className="flex flex-col gap-2">
-                          {Array.from({ length: 6 }).map((_, i) => (
-                            <Skeleton key={i} className="h-6 w-full" />
-                          ))}
-                        </div>
-                      ) : (
-                        <MenuCheckboxTree
-                          tree={consoleTree}
-                          selected={consoleSelected}
-                          onSelectedChange={setConsoleSelected}
-                        />
-                      )}
-                    </div>
-                  </TabsContent>
-                </div>
-              </Tabs>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
         )}
       </ObsidianDialogContent>
     </Dialog>

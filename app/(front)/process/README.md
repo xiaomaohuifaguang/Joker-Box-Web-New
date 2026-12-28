@@ -34,7 +34,7 @@ state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分�
 
 ## 视觉与布局（方案 A 列表 + 方案 B1 自适应工单页）
 
-- **申请中心 / 审批中心列表**（**方案 A · 浮岛签批台**）：通过 `useActiveMenu(MENU_TYPE.FRONT)` 优先带入菜单图标/标题/描述（回退 `${processTypeName(processType)}申请中心` / `审批中心`）。申请中心顶部为快捷发起浮岛网格（`StartProcessSection`，超 6 项出现筛选框）；两中心列表均为圆角浮岛卡 + 胶囊页签 + 圆角搜索框 + 底部分页栏。
+- **申请中心 / 审批中心列表**（**方案 A · 浮岛签批台**）：通过 `useActiveMenu(PERMISSION_SCOPE.FRONT)` 优先带入菜单图标/标题/描述（回退 `${processTypeName(processType)}申请中心` / `审批中心`）。申请中心顶部为快捷发起浮岛网格（`StartProcessSection`，超 6 项出现筛选框）；两中心列表均为圆角浮岛卡 + 胶囊页签 + 圆角搜索框 + 底部分页栏。
 - **四工单视图**（`StartView` / `EditView` / `DetailView` / `HandleView`，**方案 B1 · 自适应居中收束**）：通过 `useHasVisibleProcessForm` 判定当前是否有可见表单字段——有可见字段时走 **8/4 双栏签批台**（左表单单据 / 右粘性工单信息与操作栏，`ProcessFlowButtons` 用 `fullWidth`）；无表单或全部隐藏时自动收束为 **居中 `max-w-2xl` 精致批办卡**，避免左侧大片留白。
 
 ## 各 `_components/`

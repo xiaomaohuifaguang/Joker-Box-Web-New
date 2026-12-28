@@ -5,7 +5,7 @@ export type TriState = "all" | "some" | "none";
 
 // 三态勾选框：all=全选(对勾) / some=部分(横线) / none=空。
 // 样式跟随 shadcn checkbox token。shadcn Checkbox 只渲染对勾、无 indeterminate 图标，故自绘。
-// 共用于 ApiPathBindingTree（菜单/角色绑定 api）与 MenuCheckboxTree（角色绑菜单）。
+// 共用于 ApiPathBindingTree（权限/角色绑定 api）与 PermissionCheckboxTree（角色绑权限）。
 export function TriCheckbox({
   state,
   disabled,

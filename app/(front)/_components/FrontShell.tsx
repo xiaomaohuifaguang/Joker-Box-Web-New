@@ -24,7 +24,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useFrontLayout } from "@/hooks/useFrontLayout";
 import { useMounted } from "@/hooks/useMounted";
 import { cn } from "@/lib/utils";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { FrontBreadcrumb } from "./FrontBreadcrumb";
@@ -35,7 +35,7 @@ import { UserMenu } from "./UserMenu";
 // 前台浏览器页签标题联动：仅当当前路由命中前台菜单项时同步，不覆盖自带静态 metadata 的页面（如 /settings/*）。
 // 监听 document.head 防止 Next.js 16 软导航替换 <title> 元素后闪回默认值。
 function FrontTitleSync() {
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuName = activeMenu?.name?.trim();
 
   useEffect(() => {

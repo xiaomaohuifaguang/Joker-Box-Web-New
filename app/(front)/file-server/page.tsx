@@ -62,7 +62,7 @@ import {
   uploadFile,
 } from "@/lib/api/file";
 import { cn, randomId } from "@/lib/utils";
-import { MENU_TYPE, type FileItem } from "@/types";
+import { PERMISSION_SCOPE, type FileItem } from "@/types";
 import { FileCard } from "./_components/FileCard";
 import { FileInspector } from "./_components/FileInspector";
 import {
@@ -95,7 +95,7 @@ export default function FileServerPage() {
 }
 
 function FileServer() {
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle = activeMenu?.name?.trim() || "码头";
   const menuIcon = activeMenu?.icon;
 

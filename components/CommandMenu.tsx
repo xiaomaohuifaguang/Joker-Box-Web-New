@@ -21,16 +21,16 @@ import {
 } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
 import { OBSIDIAN_INK_VARS } from "@/components/user-menu/obsidian";
-import { useMenuTree } from "@/hooks/useMenuTree";
+import { useAccess } from "@/hooks/useAccess";
 import { useUserDisplay } from "@/hooks/useUserDisplay";
 import { flattenMenuLeaves } from "@/lib/nav-match";
 import { cn } from "@/lib/utils";
-import { MENU_TYPE, type Menu } from "@/types";
+import { PERMISSION_SCOPE, type PermissionNavNode } from "@/types";
 
 type SearchScope = "all" | "front" | "console";
 
 interface SearchEntry {
-  menu: Menu;
+  menu: PermissionNavNode;
   parents: string[];
   section: "front" | "console";
 }
@@ -64,7 +64,7 @@ function KeyCap({ children, dark }: { children: string; dark?: boolean }) {
 }
 
 function toEntries(
-  menus: Menu[] | null | undefined,
+  menus: PermissionNavNode[] | null | undefined,
   section: "front" | "console",
 ): SearchEntry[] {
   return flattenMenuLeaves(menus ?? []).map(({ menu, parents }) => ({
@@ -138,7 +138,7 @@ function CommandPaletteView({
     [filtered],
   );
 
-  const entryKey = (entry: SearchEntry) => `${entry.section}:${entry.menu.path}`;
+  const entryKey = (entry: SearchEntry) => `${entry.section}:${entry.menu.id}`;
   const activeEntry =
     filtered.find((entry) => entryKey(entry) === activeKey) ??
     filtered[0] ??
@@ -172,7 +172,7 @@ function CommandPaletteView({
       e.preventDefault();
       const order: SearchScope[] = ["all", "front", "console"];
       setScope(order[(order.indexOf(scope) + 1) % order.length]);
-    } else if (e.key === "Enter" && activeEntry) {
+    } else if (e.key === "Enter" && activeEntry?.menu.path) {
       e.preventDefault();
       onSelect(activeEntry.menu.path);
     } else if (e.key === "Escape") {
@@ -209,7 +209,7 @@ function CommandPaletteView({
               data-command-key={key}
               type="button"
               onMouseEnter={() => setActiveKey(key)}
-              onClick={() => onSelect(menu.path)}
+              onClick={() => menu.path && onSelect(menu.path)}
               className={cn(
                 "relative flex w-full items-center gap-3 px-3.5 py-2 text-left transition-colors",
                 active
@@ -389,28 +389,28 @@ function CommandPaletteView({
   );
 }
 
-// 拆成两个组件以确保非管理员绝不调用后台 useMenuTree(CONSOLE)，同时符合 Hooks 规则。
+// 拆成两个组件以确保非管理员绝不调用后台 useAccess(ADMIN)，同时符合 Hooks 规则。
 function AdminCommandPaletteBody(props: {
   pathname: string;
   onSelect: (path: string) => void;
   onClose: () => void;
 }) {
-  const front = useMenuTree(MENU_TYPE.FRONT);
-  const consoleMenu = useMenuTree(MENU_TYPE.CONSOLE);
+  const front = useAccess(PERMISSION_SCOPE.FRONT);
+  const consoleAccess = useAccess(PERMISSION_SCOPE.ADMIN);
   const frontEntries = useMemo(
-    () => toEntries(front.menu, "front"),
-    [front.menu],
+    () => toEntries(front.menus, "front"),
+    [front.menus],
   );
   const consoleEntries = useMemo(
-    () => toEntries(consoleMenu.menu, "console"),
-    [consoleMenu.menu],
+    () => toEntries(consoleAccess.menus, "console"),
+    [consoleAccess.menus],
   );
   return (
     <CommandPaletteView
       frontEntries={frontEntries}
       consoleEntries={consoleEntries}
       isAdmin
-      loading={front.loading || consoleMenu.loading}
+      loading={front.loading || consoleAccess.loading}
       {...props}
     />
   );
@@ -421,10 +421,10 @@ function StandardCommandPaletteBody(props: {
   onSelect: (path: string) => void;
   onClose: () => void;
 }) {
-  const front = useMenuTree(MENU_TYPE.FRONT);
+  const front = useAccess(PERMISSION_SCOPE.FRONT);
   const frontEntries = useMemo(
-    () => toEntries(front.menu, "front"),
-    [front.menu],
+    () => toEntries(front.menus, "front"),
+    [front.menus],
   );
   return (
     <CommandPaletteView

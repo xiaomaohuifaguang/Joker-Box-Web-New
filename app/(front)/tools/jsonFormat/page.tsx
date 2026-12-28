@@ -43,7 +43,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { saveBlob } from "@/lib/api/fetch";
 import { cn } from "@/lib/utils";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 import { JsonEditorPane } from "./_components/JsonEditorPane";
 import {
   JsonTree,
@@ -76,7 +76,7 @@ export default function JsonFormatPage() {
 
 // 方案 B · 浮岛工作坊：杂志感页头 + 独立操作胶囊 + 双独立浮岛分栏 + 独立 JSONPath 状态坞。
 function JsonFormat() {
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle = activeMenu?.name?.trim() || "JSON 格式化";
   const menuDesc =
     activeMenu?.description?.trim() ||

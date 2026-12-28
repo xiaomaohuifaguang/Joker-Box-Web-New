@@ -1,5 +1,5 @@
 // 当前登录用户信息（对应后端 GET /auth/userInfo 返回的 data）。
-// authPaths 为权限路径（路由地址），后端仍返回；前端守卫已改用菜单树，不再读取。
+// 路由/菜单/按钮权限统一由 GET /permission/myAccess?scope=ADMIN|FRONT 驱动（后端已移除 authPaths，且不返回 superAdmin）。
 
 export interface Role {
   /** 角色 id */
@@ -74,6 +74,4 @@ export interface User {
   mail: string;
   /** 手机号 */
   phone: string;
-  /** 权限路径（路由地址），控制导航菜单显示 */
-  authPaths: string[];
 }

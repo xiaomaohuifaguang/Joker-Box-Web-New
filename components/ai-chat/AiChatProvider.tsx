@@ -12,10 +12,10 @@ import {
 import { usePathname } from "next/navigation";
 import { readLastChatSessionId, useAiChat } from "@/hooks/useAiChat";
 import { useAuth } from "@/hooks/useAuth";
-import { useMenuTree } from "@/hooks/useMenuTree";
+import { useAccess } from "@/hooks/useAccess";
 import { useMounted } from "@/hooks/useMounted";
-import { hasMenuPath } from "@/lib/nav-match";
-import { MENU_TYPE } from "@/types";
+import { hasRouteAccess } from "@/lib/nav-match";
+import { PERMISSION_SCOPE } from "@/types";
 
 export type AiPanelMode = "dock" | "float";
 
@@ -102,7 +102,7 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
 function AiChatAuthedProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const chat = useAiChat();
-  const { menu: frontMenu } = useMenuTree(MENU_TYPE.FRONT);
+  const { routes: frontRoutes } = useAccess(PERMISSION_SCOPE.FRONT);
 
   const [open, setOpen] = useState(false);
   const [mode, setModeState] = useState<AiPanelMode>(readStoredMode);
@@ -130,7 +130,7 @@ function AiChatAuthedProvider({ children }: { children: ReactNode }) {
     maxAllowedWidth,
   );
   const dockActive = open && !isChatRoute && canDock && mode === "dock";
-  const canAccessFullChat = !!(frontMenu && hasMenuPath(frontMenu, AI_CHAT_ROUTE));
+  const canAccessFullChat = hasRouteAccess(frontRoutes, AI_CHAT_ROUTE);
 
   // 同步根 CSS 变量 --ai-panel-w，供 SystemPromptBanner 等 fixed 元素避让右侧挤压面板。
   useEffect(() => {

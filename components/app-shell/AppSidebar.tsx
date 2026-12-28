@@ -35,23 +35,24 @@ import {
   SidebarMenuSubItem,
   useSidebar,
 } from "@/components/ui/sidebar";
-import { useMenuTree } from "@/hooks/useMenuTree";
+import { useAccess } from "@/hooks/useAccess";
+import { useCurrentSearch } from "@/hooks/useActiveMenu";
 import { useNavTo } from "@/hooks/useNavTo";
-import { findActiveLeaf, menuContains } from "@/lib/nav-match";
+import { menuContains, resolveActiveMenuPath } from "@/lib/nav-match";
 import { cn } from "@/lib/utils";
-import type { MenuType } from "@/types";
+import type { PermissionScope } from "@/types";
 
-// 应用侧栏（前台 side 模式 + 后台共用）：菜单由后端 menuTree 驱动，可折叠图标栏 + 移动端 Sheet。
-// 一级带图标，二级不带；选中态统一走 lib/nav-match 的最长路径匹配。
+// 应用侧栏（前台 side 模式 + 后台共用）：菜单由 myAccess(scope) 驱动，可折叠图标栏 + 移动端 Sheet。
+// 一级带图标，二级不带；选中态统一走 lib/nav-match（支持 ROUTE 的 activeMenu 高亮）。
 export function AppSidebar({
-  menuType,
+  scope,
   homeHref,
   subtitle,
   pinHome = false,
   variant = "floating",
   footer,
 }: {
-  menuType: MenuType;
+  scope: PermissionScope;
   /** Logo 指向 */
   homeHref: string;
   subtitle: string;
@@ -62,15 +63,15 @@ export function AppSidebar({
   footer: ReactNode;
 }) {
   const pathname = usePathname();
+  const search = useCurrentSearch();
   const navTo = useNavTo();
-  const { menu, loading } = useMenuTree(menuType);
+  const { menus, routes, loading } = useAccess(scope);
   const { state, isMobile, setOpenMobile } = useSidebar();
-  // 分组展开状态：用户操作过的记在这里，没操作过的跟随「是否包含当前路由」，
-  // 这样从全局搜索等入口跳转后，目标所在分组也会自动展开。
-  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
+  // 分组展开状态（按节点 id 记，兼容 path 为空的 DIR 分组）。
+  const [openGroups, setOpenGroups] = useState<Record<number, boolean>>({});
 
-  const items = (menu ?? []).filter((m) => !pinHome || m.path !== "/");
-  const activePath = findActiveLeaf(items, pathname);
+  const items = (menus ?? []).filter((m) => !pinHome || m.path !== "/");
+  const activePath = resolveActiveMenuPath(items, routes, pathname, search);
   const closeMobile = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -127,13 +128,14 @@ export function AppSidebar({
                   const active = menuContains(item, activePath);
 
                   if (!item.children?.length) {
+                    const href = item.path ?? "#";
                     return (
-                      <SidebarMenuItem key={item.path}>
+                      <SidebarMenuItem key={item.id}>
                         <SidebarMenuButton asChild isActive={active} tooltip={item.name}>
                           <Link
-                            href={item.path}
+                            href={href}
                             onClick={(e) => {
-                              navTo(e, item.path);
+                              if (item.path) navTo(e, item.path);
                               closeMobile();
                             }}
                           >
@@ -154,7 +156,7 @@ export function AppSidebar({
                   // 折叠态：点开向右毛玻璃浮层，子项自动关闭并跳转
                   if (state === "collapsed" && !isMobile) {
                     return (
-                      <SidebarMenuItem key={item.path}>
+                      <SidebarMenuItem key={item.id}>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
                             <SidebarMenuButton isActive={active}>
@@ -175,10 +177,11 @@ export function AppSidebar({
                             <DropdownMenuSeparator />
                             {item.children.map((child) => {
                               const childActive = menuContains(child, activePath);
+                              const childHref = child.path ?? "#";
                               return (
                                 <DropdownMenuItem
                                   asChild
-                                  key={child.path}
+                                  key={child.id}
                                   className={cn(
                                     "rounded-lg",
                                     childActive &&
@@ -186,8 +189,10 @@ export function AppSidebar({
                                   )}
                                 >
                                   <Link
-                                    href={child.path}
-                                    onClick={(e) => navTo(e, child.path)}
+                                    href={childHref}
+                                    onClick={(e) => {
+                                      if (child.path) navTo(e, child.path);
+                                    }}
                                     className="flex items-center gap-2"
                                   >
                                     <span className="truncate">{child.name}</span>
@@ -209,11 +214,11 @@ export function AppSidebar({
 
                   return (
                     <Collapsible
-                      key={item.path}
+                      key={item.id}
                       asChild
-                      open={openGroups[item.path] ?? active}
+                      open={openGroups[item.id] ?? active}
                       onOpenChange={(open) =>
-                        setOpenGroups((prev) => ({ ...prev, [item.path]: open }))
+                        setOpenGroups((prev) => ({ ...prev, [item.id]: open }))
                       }
                       className="group/collapsible"
                     >
@@ -229,13 +234,14 @@ export function AppSidebar({
                           <SidebarMenuSub>
                             {item.children.map((child) => {
                               const childActive = menuContains(child, activePath);
+                              const childHref = child.path ?? "#";
                               return (
-                                <SidebarMenuSubItem key={child.path}>
+                                <SidebarMenuSubItem key={child.id}>
                                   <SidebarMenuSubButton asChild isActive={childActive}>
                                     <Link
-                                      href={child.path}
+                                      href={childHref}
                                       onClick={(e) => {
-                                        navTo(e, child.path);
+                                        if (child.path) navTo(e, child.path);
                                         closeMobile();
                                       }}
                                     >
