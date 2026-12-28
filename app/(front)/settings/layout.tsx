@@ -8,7 +8,7 @@ import { SettingsNav } from "./_components/SettingsNav";
 export const metadata: Metadata = { title: "个人设置" };
 
 // 个人设置壳（方案 A · 曜石名片台）：
-// 仅登录守卫（不查 authPaths，布局级包一次，子路由切换不重复闪 404）。
+// 仅登录守卫（不查路由权限，布局级包一次，子路由切换不重复闪 404）。
 // 顶部横向曜石身份铭牌（内置头像上传）+ 居中胶囊分段导航 + 居中单列表单卡。
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   return (

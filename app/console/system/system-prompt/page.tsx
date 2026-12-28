@@ -7,9 +7,11 @@ import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { useAccess } from "@/hooks/useAccess";
 import { useSystemPromptPage } from "@/hooks/useSystemPromptPage";
 import { removeSysPrompt } from "@/lib/api/systemPrompt";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,7 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { SystemPrompt } from "@/types";
+import { PERMISSION_SCOPE, type SystemPrompt } from "@/types";
 import { SystemPromptFormDialog } from "./_components/SystemPromptFormDialog";
 import { SystemPromptDetailDialog } from "./_components/SystemPromptDetailDialog";
 import { DataPagination } from "@/components/DataPagination";
@@ -39,6 +41,11 @@ function isActive(deadTime: string | undefined, now: string): boolean {
 // 系统提示（全局公告）管理：扁平列表 + 分页 + 搜索（匹配 prompt）+ 仅看生效中筛选。
 // 支持新增/编辑/查看详情/删除（AlertDialog 二次确认）。
 export default function SystemPromptPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.systemprompt.notice.add);
+  const canEdit = hasPerm(PERM.systemprompt.notice.edit);
+  const canDelete = hasPerm(PERM.systemprompt.notice.delete);
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [activeOnly, setActiveOnly] = useState(false);
@@ -110,10 +117,12 @@ export default function SystemPromptPage() {
         icon={Megaphone}
         defaultSubtitle={`共 ${total.toLocaleString()} 条公告 · 到期自动下线`}
         actions={
-          <Button onClick={openAdd} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增系统提示
-          </Button>
+          canAdd ? (
+            <Button onClick={openAdd} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增系统提示
+            </Button>
+          ) : undefined
         }
       />
 
@@ -209,7 +218,11 @@ export default function SystemPromptPage() {
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={6} title="暂无系统提示" description="调整搜索条件，或点右上角新增。" />
+              <TableEmptyRow
+                colSpan={6}
+                title="暂无系统提示"
+                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+              />
             ) : (
               records.map((record) => (
                 <TableRow key={record.id} className="group">
@@ -247,26 +260,30 @@ export default function SystemPromptPage() {
                       >
                         <Eye className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => openEdit(record)}
-                        aria-label="编辑"
-                        title="编辑"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(record)}
-                        aria-label="删除"
-                        title="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {canEdit && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8"
+                          onClick={() => openEdit(record)}
+                          aria-label="编辑"
+                          title="编辑"
+                        >
+                          <Pencil className="h-4 w-4" />
+                        </Button>
+                      )}
+                      {canDelete && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          onClick={() => setDeleting(record)}
+                          aria-label="删除"
+                          title="删除"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>

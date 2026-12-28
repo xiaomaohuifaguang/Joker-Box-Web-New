@@ -6,9 +6,11 @@ import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { useAccess } from "@/hooks/useAccess";
 import { useAiModelPage } from "@/hooks/useAiModelPage";
 import { removeAiModel, setDefaultModel, clearDefaultModel } from "@/lib/api/aiModel";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -22,8 +24,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import type { AiModel, AiModelType } from "@/types";
-import { AI_MODEL_TYPE_LABELS } from "@/types";
+import { AI_MODEL_TYPE_LABELS, PERMISSION_SCOPE, type AiModel, type AiModelType } from "@/types";
 import { AiModelFormDialog } from "./_components/AiModelFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
@@ -40,6 +41,14 @@ const TYPE_TABS: { value: TypeTab; label: string }[] = [
 // AI 模型管理：扁平列表 + 分页 + 搜索。CRUD：新增/编辑（AiModelFormDialog，编辑走 info 回填）、
 // 删除（AlertDialog 二次确认）。无分组/树。
 export default function ModelManagerPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.ai.model.add);
+  const canEdit = hasPerm(PERM.ai.model.edit);
+  const canDelete = hasPerm(PERM.ai.model.delete);
+  const canToggle = hasPerm(PERM.ai.model.toggle);
+  const showActions = canToggle || canEdit || canDelete;
+  const colSpan = showActions ? 7 : 6;
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [type, setType] = useState<TypeTab>("__all");
@@ -160,10 +169,12 @@ export default function ModelManagerPage() {
                 </ToggleGroupItem>
               ))}
             </ToggleGroup>
-            <Button onClick={openAdd} size="sm" className="h-8">
-              <Plus className="size-3.5" />
-              新增模型
-            </Button>
+            {canAdd && (
+              <Button onClick={openAdd} size="sm" className="h-8">
+                <Plus className="size-3.5" />
+                新增模型
+              </Button>
+            )}
           </>
         }
       />
@@ -212,14 +223,14 @@ export default function ModelManagerPage() {
                 渠道
               </TableHead>
               <TableHead className="hidden lg:table-cell">描述</TableHead>
-              <TableHead className="w-24 text-right">操作</TableHead>
+              {showActions && <TableHead className="w-24 text-right">操作</TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 7 }).map((_, j) => (
+                  {Array.from({ length: colSpan }).map((_, j) => (
                     <TableCell
                       key={j}
                       className={j === 3 || j === 4 ? "hidden md:table-cell" : j === 5 ? "hidden lg:table-cell" : ""}
@@ -230,7 +241,11 @@ export default function ModelManagerPage() {
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={7} title="暂无模型" description="调整搜索条件，或点右上角新增。" />
+              <TableEmptyRow
+                colSpan={colSpan}
+                title="暂无模型"
+                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+              />
             ) : (
               records.map((record) => (
                 <TableRow key={record.id} className="group">
@@ -269,51 +284,58 @@ export default function ModelManagerPage() {
                   <TableCell className="hidden max-w-64 truncate text-xs text-muted-foreground lg:table-cell">
                     {record.description || "-"}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                      {isDefault(record) ? (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8 text-brand"
-                          onClick={() => setClearingDefault(record)}
-                          aria-label="解除默认"
-                          title="解除默认"
-                        >
-                          <Star className="h-4 w-4 fill-current" />
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-8 w-8"
-                          onClick={() => setSettingDefault(record)}
-                          aria-label="设为默认"
-                          title="设为默认"
-                        >
-                          <Star className="h-4 w-4" />
-                        </Button>
-                      )}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => openEdit(record)}
-                        aria-label="编辑"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(record)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {showActions && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                        {canToggle &&
+                          (isDefault(record) ? (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 text-brand"
+                              onClick={() => setClearingDefault(record)}
+                              aria-label="解除默认"
+                              title="解除默认"
+                            >
+                              <Star className="h-4 w-4 fill-current" />
+                            </Button>
+                          ) : (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8"
+                              onClick={() => setSettingDefault(record)}
+                              aria-label="设为默认"
+                              title="设为默认"
+                            >
+                              <Star className="h-4 w-4" />
+                            </Button>
+                          ))}
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => openEdit(record)}
+                            aria-label="编辑"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(record)}
+                            aria-label="删除"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}

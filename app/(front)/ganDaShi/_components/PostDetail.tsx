@@ -17,10 +17,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAccess } from "@/hooks/useAccess";
 import { useUser } from "@/hooks/useUser";
 import { notifyApiError } from "@/lib/api";
 import { getPostInfo, removePost } from "@/lib/api/ganDaShi";
-import type { GanDaShiPost } from "@/types";
+import { PERM } from "@/lib/permission-codes";
+import { PERMISSION_SCOPE, type GanDaShiPost } from "@/types";
 import { CommentSection } from "./CommentSection";
 import { RichContent } from "./RichContent";
 
@@ -39,6 +41,8 @@ export function PostDetail({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const { user } = useUser();
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.FRONT);
+  const canDeletePostPerm = hasPerm(PERM.gandashi.post.delete);
 
   // postId 变化时回到加载态（render 期内条件 setState；effect 内不 sync setState）。
   const [prevPostId, setPrevPostId] = useState(postId);
@@ -81,6 +85,7 @@ export function PostDetail({
   }
 
   const canDelete = !!(
+    canDeletePostPerm &&
     post &&
     user &&
     (String(post.createBy) === String(user.userId) || user.admin)

@@ -9,37 +9,41 @@ import { Container } from "@/components/Container";
 import { LogoMark } from "@/components/LogoMark";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
-import { useMenuTree } from "@/hooks/useMenuTree";
-import { findActiveLeaf, menuContains } from "@/lib/nav-match";
+import { useAccess } from "@/hooks/useAccess";
+import { useCurrentSearch } from "@/hooks/useActiveMenu";
+import { menuContains, resolveActiveMenuPath } from "@/lib/nav-match";
 import { cn } from "@/lib/utils";
-import { MENU_TYPE, type Menu as NavMenu } from "@/types";
+import { PERMISSION_SCOPE, type PermissionNavNode } from "@/types";
 import { DesktopNavIsland, NAV_PILL_RADIUS } from "./DesktopNavIsland";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { UserMenu } from "./UserMenu";
 
-const HOME_ITEM: NavMenu = {
+const HOME_ITEM: PermissionNavNode = {
+  id: 0,
+  parentId: 0,
+  type: "MENU",
   path: "/",
   name: "首页",
   icon: "Home",
-  whiteList: "1",
+  sort: -1,
 };
 
 // 前台头部（方案 A「浮岛」）：左 logo / 中 DesktopNavIsland / 右 搜索 + AI + 外观 + 用户入口或 MobileNavDrawer。
 // 保持 h-16（4rem）以对齐 --front-chrome-h 与 SystemPromptBanner top-16。
-// 导航由后端 /menu/menuTree(menuType=-2) 驱动。
+// 导航由 /permission/myAccess?scope=FRONT 驱动。
 export function Header() {
   const { authenticated } = useAuth();
   const pathname = usePathname();
-  const { menu } = useMenuTree(MENU_TYPE.FRONT);
+  const search = useCurrentSearch();
+  const { menus, routes } = useAccess(PERMISSION_SCOPE.FRONT);
 
   // 首页固定常驻首位（logo 也回首页）；接口若也返回 "/" 则去重。
-  const menuItems = (menu ?? []).filter((m) => m.path !== "/");
-  const navItems: NavMenu[] = [HOME_ITEM, ...menuItems];
-  const activePath = findActiveLeaf(menuItems, pathname);
+  const menuItems = (menus ?? []).filter((m) => m.path !== "/");
+  const navItems: PermissionNavNode[] = [HOME_ITEM, ...menuItems];
+  const activePath = resolveActiveMenuPath(menuItems, routes, pathname, search);
+  const matchedRoot = menuItems.find((m) => menuContains(m, activePath));
   const activeKey =
-    pathname === "/"
-      ? "/"
-      : (menuItems.find((m) => menuContains(m, activePath))?.path ?? null);
+    pathname === "/" ? String(HOME_ITEM.id) : matchedRoot ? String(matchedRoot.id) : null;
 
   return (
     <header

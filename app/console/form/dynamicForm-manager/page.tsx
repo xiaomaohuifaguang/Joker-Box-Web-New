@@ -2,6 +2,9 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useAccess } from "@/hooks/useAccess";
+import { PERM } from "@/lib/permission-codes";
+import { PERMISSION_SCOPE } from "@/types";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FormListPanel } from "./_components/FormListPanel";
 import { FormDesigner } from "./_components/FormDesigner";
@@ -32,7 +35,17 @@ function parseView(search: string): View {
 
 function Inner() {
   const searchParams = useSearchParams();
+  const { loading: accessLoading, hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.form.design.add);
+  const canEdit = hasPerm(PERM.form.design.edit);
   const [view, setView] = useState<View>(() => parseView(searchParams.toString()));
+
+  // 无新增权限直进 ?design=new 时复位地址栏到列表（不触发额外 setState，渲染期已回退列表）。
+  useEffect(() => {
+    if (!accessLoading && view.name === "design" && view.id == null && !canAdd) {
+      window.history.replaceState(null, "", "/console/form/dynamicForm-manager");
+    }
+  }, [accessLoading, view, canAdd]);
 
   useEffect(() => {
     const onPop = () => setView(parseView(window.location.search));
@@ -67,10 +80,29 @@ function Inner() {
     [go],
   );
 
+  const renderList = () => (
+    <FormListPanel
+      onDesign={(id) => go({ name: "design", id })}
+      onView={(form) =>
+        form.id &&
+        go({
+          name: "view",
+          id: form.id,
+          version: form.status === "1" ? form.version : undefined,
+        })
+      }
+    />
+  );
+
   if (view.name === "design") {
+    if (accessLoading) return <Skeleton className="h-64 w-full" />;
+    if (view.id == null && !canAdd) {
+      return renderList();
+    }
     return (
       <FormDesigner
         id={view.id}
+        readOnly={view.id != null && !canEdit}
         onBack={() => go({ name: "list" })}
         onSaved={replaceDesignId}
       />
@@ -87,10 +119,5 @@ function Inner() {
       />
     );
   }
-  return (
-    <FormListPanel
-      onDesign={(id) => go({ name: "design", id })}
-      onView={(form) => form.id && go({ name: "view", id: form.id, version: form.version })}
-    />
-  );
+  return renderList();
 }

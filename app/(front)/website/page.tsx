@@ -7,7 +7,7 @@ import { RequirePermission } from "@/components/RequirePermission";
 import { Button } from "@/components/ui/button";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { useWebsiteGroups } from "@/hooks/useWebsiteGroups";
-import { MENU_TYPE, type WebsiteGroup } from "@/types";
+import { PERMISSION_SCOPE, type WebsiteGroup } from "@/types";
 import { ALL_WEBSITE_GROUPS, GroupNav } from "./_components/GroupNav";
 import { WebsiteCard } from "./_components/WebsiteCard";
 import { WebsiteEmptyState } from "./_components/WebsiteEmptyState";
@@ -47,7 +47,7 @@ export default function WebsitePage() {
 // 方案 B · 搜寻门户：居中标题 + 悬浮搜索胶囊 + 分组筛选胶囊 + 4 列轻盈卡片网格。
 function Website() {
   const { groups, loading } = useWebsiteGroups();
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const [query, setQuery] = useState("");
   const [selectedGroup, setSelectedGroup] = useState<string>(ALL_WEBSITE_GROUPS);
   const searchRef = useRef<HTMLInputElement>(null);

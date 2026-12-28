@@ -6,9 +6,11 @@ import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { useAccess } from "@/hooks/useAccess";
 import { useAiSystemPromptPage } from "@/hooks/useAiSystemPromptPage";
 import { deleteSystemPrompt } from "@/lib/api/aiSystemPrompt";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import type { AiSystemPrompt } from "@/types";
+import { PERMISSION_SCOPE, type AiSystemPrompt } from "@/types";
 import { AiSystemPromptFormDialog } from "./_components/AiSystemPromptFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
@@ -28,6 +30,13 @@ import { TableEmptyRow } from "@/components/TableEmptyRow";
 // 系统提示词管理：扁平列表 + 分页 + 搜索。CRUD：新增/编辑（AiSystemPromptFormDialog，
 // 编辑走 info 回填含 prompt）、删除（AlertDialog 二次确认，query 传参 id）。无分组/树。
 export default function SystemPromptManagerPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.ai.systemprompt.add);
+  const canEdit = hasPerm(PERM.ai.systemprompt.edit);
+  const canDelete = hasPerm(PERM.ai.systemprompt.delete);
+  const showActions = canEdit || canDelete;
+  const colSpan = showActions ? 4 : 3;
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [current, setCurrent] = useState(1);
@@ -93,10 +102,12 @@ export default function SystemPromptManagerPage() {
         icon={MessageSquareText}
         defaultSubtitle={`共 ${total.toLocaleString()} 条 AI 系统提示词模板`}
         actions={
-          <Button onClick={openAdd} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增提示词
-          </Button>
+          canAdd ? (
+            <Button onClick={openAdd} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增提示词
+            </Button>
+          ) : undefined
         }
       />
 
@@ -148,16 +159,18 @@ export default function SystemPromptManagerPage() {
               <TableHead className="hidden md:table-cell">
                 更新时间
               </TableHead>
-              <TableHead className="w-24 text-right">
-                操作
-              </TableHead>
+              {showActions && (
+                <TableHead className="w-24 text-right">
+                  操作
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 4 }).map((_, j) => (
+                  {Array.from({ length: colSpan }).map((_, j) => (
                     <TableCell
                       key={j}
                       className={
@@ -170,7 +183,11 @@ export default function SystemPromptManagerPage() {
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={4} title="暂无提示词" description="调整搜索条件，或点右上角新增。" />
+              <TableEmptyRow
+                colSpan={colSpan}
+                title="暂无提示词"
+                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+              />
             ) : (
               records.map((record) => (
                 <TableRow key={record.id} className="group">
@@ -183,28 +200,34 @@ export default function SystemPromptManagerPage() {
                   <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                     {record.updateTime ?? "-"}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => openEdit(record)}
-                        aria-label="编辑"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(record)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {showActions && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => openEdit(record)}
+                            aria-label="编辑"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(record)}
+                            aria-label="删除"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}

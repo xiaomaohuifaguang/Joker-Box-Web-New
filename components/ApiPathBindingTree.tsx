@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TriCheckbox, triState } from "@/components/TriCheckbox";
 import { cn } from "@/lib/utils";
-import { apiPathKey, type MenuApiPath, type MenuApiPathServer } from "@/types";
+import { apiPathKey, type ApiPathBindItem, type ApiPathBindServer } from "@/types";
 
 type StatusFilter = "all" | "selected" | "unselected" | "diff";
 
@@ -33,7 +33,7 @@ interface IndexedGroup {
   server: string;
   groupName: string;
   id: string;
-  apiPaths: MenuApiPath[];
+  apiPaths: ApiPathBindItem[];
   selectableKeys: string[];
   whitelistCount: number;
 }
@@ -49,7 +49,7 @@ interface FilteredGroup {
   server: string;
   groupName: string;
   id: string;
-  apiPaths: MenuApiPath[];
+  apiPaths: ApiPathBindItem[];
   selectableKeys: string[];
   allGroupSelectableKeys: string[];
 }
@@ -100,19 +100,22 @@ function HighlightText({
 // api 绑定选择器：左服务/分组导航 + 右接口明细（Master-Detail）。
 // 白名单 api（whiteList=1）不计入可选、禁用勾选（无需绑定），默认隐藏可切换显示。
 // 选中集合由父级持有（受控）；传入 initialSelected 可展示本次改动 (+N / -M) 并支持查看变更与重置。
-// 共用于 menu-manager（菜单绑 api）与 role-manager（角色绑 api）。
+// disabled=true 时保持搜索/筛选/浏览可用，仅禁用勾选与重置操作。
+// 共用于 permission-manager（权限节点绑 api）与 role-manager（角色绑 api）。
 export function ApiPathBindingTree({
   tree,
   loading,
   selected,
   initialSelected,
+  disabled = false,
   onSelectedChange,
   className,
 }: {
-  tree: MenuApiPathServer[] | null;
+  tree: ApiPathBindServer[] | null;
   loading: boolean;
   selected: Set<string>;
   initialSelected?: Set<string>;
+  disabled?: boolean;
   onSelectedChange: (next: Set<string>) => void;
   className?: string;
 }) {
@@ -208,7 +211,7 @@ export function ApiPathBindingTree({
     for (const svc of indexed.servers) {
       const groups: FilteredGroup[] = [];
       for (const grp of svc.groups) {
-        const matchedApis: MenuApiPath[] = [];
+        const matchedApis: ApiPathBindItem[] = [];
         const matchedSelectableKeys: string[] = [];
 
         for (const ap of grp.apiPaths) {
@@ -336,7 +339,7 @@ export function ApiPathBindingTree({
 
   // 批量勾选 / 取消工具函数。
   function toggleKeys(keys: string[], forceSelect?: boolean) {
-    if (keys.length === 0) return;
+    if (disabled || keys.length === 0) return;
     const next = new Set(selected);
     const shouldSelect =
       forceSelect !== undefined
@@ -351,6 +354,7 @@ export function ApiPathBindingTree({
   }
 
   function toggleOne(key: string) {
+    if (disabled) return;
     const next = new Set(selected);
     if (next.has(key)) next.delete(key);
     else next.add(key);
@@ -621,7 +625,7 @@ export function ApiPathBindingTree({
                         </button>
                         <TriCheckbox
                           state={svcState}
-                          disabled={svc.allServerSelectableKeys.length === 0}
+                          disabled={disabled || svc.allServerSelectableKeys.length === 0}
                           ariaLabel={`全选服务 ${svc.server}`}
                           onChange={() =>
                             toggleKeys(svc.allServerSelectableKeys)
@@ -681,7 +685,7 @@ export function ApiPathBindingTree({
                                 <TriCheckbox
                                   state={grpState}
                                   disabled={
-                                    grp.allGroupSelectableKeys.length === 0
+                                    disabled || grp.allGroupSelectableKeys.length === 0
                                   }
                                   ariaLabel={`全选分组 ${grp.groupName}`}
                                   onChange={() =>
@@ -755,6 +759,7 @@ export function ApiPathBindingTree({
                 size="sm"
                 className="h-6 gap-1 px-2 text-xs"
                 disabled={
+                  disabled ||
                   visibleSelectableKeys.length === 0 ||
                   visibleSelectedCount === visibleSelectableKeys.length
                 }
@@ -768,7 +773,7 @@ export function ApiPathBindingTree({
                 variant="ghost"
                 size="sm"
                 className="h-6 gap-1 px-2 text-xs"
-                disabled={visibleSelectedCount === 0}
+                disabled={disabled || visibleSelectedCount === 0}
                 onClick={() => toggleKeys(visibleSelectableKeys, false)}
               >
                 <Square className="h-3.5 w-3.5" />
@@ -823,7 +828,7 @@ export function ApiPathBindingTree({
                         <div className="sticky top-0 z-10 flex items-center gap-2 rounded-md border bg-muted/85 px-2.5 py-1 backdrop-blur-xs">
                           <TriCheckbox
                             state={grpDisplayedState}
-                            disabled={grp.selectableKeys.length === 0}
+                            disabled={disabled || grp.selectableKeys.length === 0}
                             ariaLabel={`勾选分组 ${grp.groupName}`}
                             onChange={() => toggleKeys(grp.selectableKeys)}
                           />
@@ -860,7 +865,7 @@ export function ApiPathBindingTree({
                             <div
                               key={key}
                               onClick={() => {
-                                if (!isWhite) toggleOne(key);
+                                if (!isWhite && !disabled) toggleOne(key);
                               }}
                               title={
                                 isWhite
@@ -869,8 +874,8 @@ export function ApiPathBindingTree({
                               }
                               className={cn(
                                 "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 transition-colors",
-                                isWhite
-                                  ? "cursor-not-allowed opacity-60"
+                                isWhite || disabled
+                                  ? "cursor-not-allowed opacity-70"
                                   : "cursor-pointer hover:bg-accent/60",
                                 isAdded && "bg-success/6",
                                 isRemoved && "bg-destructive/6",
@@ -882,10 +887,10 @@ export function ApiPathBindingTree({
                               >
                                 <TriCheckbox
                                   state={checked ? "all" : "none"}
-                                  disabled={isWhite}
+                                  disabled={isWhite || disabled}
                                   ariaLabel={`绑定 ${ap.path}`}
                                   onChange={() => {
-                                    if (!isWhite) toggleOne(key);
+                                    if (!isWhite && !disabled) toggleOne(key);
                                   }}
                                 />
                               </span>
@@ -1000,7 +1005,7 @@ export function ApiPathBindingTree({
           )}
         </div>
 
-        {initialSelected && hasDiff && (
+        {initialSelected && hasDiff && !disabled && (
           <Button
             type="button"
             variant="ghost"

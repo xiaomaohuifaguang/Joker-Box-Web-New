@@ -3,9 +3,11 @@
 import { Fragment, useEffect, useState } from "react";
 import { ChevronRight, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAccess } from "@/hooks/useAccess";
 import { useOrgPage } from "@/hooks/useOrgPage";
 import { removeOrg } from "@/lib/api/org";
 import { notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +22,7 @@ import {
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 import { cn } from "@/lib/utils";
-import type { Org, OrgTree } from "@/types";
+import { PERMISSION_SCOPE, type Org, type OrgTree } from "@/types";
 import { OrgFormDialog } from "./OrgFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 
@@ -50,6 +52,13 @@ export function OrgListPanel({
   onSelect: (id: number) => void;
   onMutated: () => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.system.org.add);
+  const canEdit = hasPerm(PERM.system.org.edit);
+  const canDelete = hasPerm(PERM.system.org.delete);
+  const showActions = canEdit || canDelete;
+  const colSpan = showActions ? 5 : 4;
+
   const [current, setCurrent] = useState(1);
   const [size, setSize] = useState(10);
   const [searchInput, setSearchInput] = useState("");
@@ -140,10 +149,12 @@ export function OrgListPanel({
             className="h-8 w-52 bg-background/60 pl-8 text-xs focus-visible:bg-surface"
           />
         </div>
-        <Button onClick={openAdd} size="sm" className="h-8 shrink-0">
-          <Plus className="size-3.5" />
-          新增
-        </Button>
+        {canAdd && (
+          <Button onClick={openAdd} size="sm" className="h-8 shrink-0">
+            <Plus className="size-3.5" />
+            新增
+          </Button>
+        )}
       </div>
 
       {/* 表格 */}
@@ -163,16 +174,18 @@ export function OrgListPanel({
               <TableHead>
                 更新时间
               </TableHead>
-              <TableHead className="w-24 text-right">
-                操作
-              </TableHead>
+              {showActions && (
+                <TableHead className="w-24 text-right">
+                  操作
+                </TableHead>
+              )}
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading ? (
               Array.from({ length: 5 }).map((_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 5 }).map((_, j) => (
+                  {Array.from({ length: colSpan }).map((_, j) => (
                     <TableCell key={j}>
                       <Skeleton className="h-6 w-full" />
                     </TableCell>
@@ -181,14 +194,16 @@ export function OrgListPanel({
               ))
             ) : records.length === 0 ? (
               <TableEmptyRow
-                colSpan={5}
+                colSpan={colSpan}
                 title="暂无子机构"
-                description="在这里新建一个机构。"
+                description={canAdd ? "在这里新建一个机构。" : "当前节点下暂无子机构。"}
                 action={
-                  <Button size="sm" variant="outline" onClick={openAdd}>
-                    <Plus className="size-3.5" />
-                    新增机构
-                  </Button>
+                  canAdd ? (
+                    <Button size="sm" variant="outline" onClick={openAdd}>
+                      <Plus className="size-3.5" />
+                      新增机构
+                    </Button>
+                  ) : undefined
                 }
               />
             ) : (
@@ -204,28 +219,34 @@ export function OrgListPanel({
                   <TableCell className="text-xs text-muted-foreground tabular-nums">
                     {org.updateTime}
                   </TableCell>
-                  <TableCell className="text-right">
-                    <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8"
-                        onClick={() => openEdit(org)}
-                        aria-label="编辑"
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(org)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </TableCell>
+                  {showActions && (
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                        {canEdit && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8"
+                            onClick={() => openEdit(org)}
+                            aria-label="编辑"
+                          >
+                            <Pencil className="h-4 w-4" />
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => setDeleting(org)}
+                            aria-label="删除"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  )}
                 </TableRow>
               ))
             )}

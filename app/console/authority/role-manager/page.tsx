@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus, RotateCcw, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { Eye, Pencil, Plus, RotateCcw, Search, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
 import { ConsoleTableCard } from "@/components/console/ConsoleTableCard";
 import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialog";
+import { invalidateAccessCache, useAccess } from "@/hooks/useAccess";
 import { useRolePage } from "@/hooks/useRolePage";
 import { deleteRole, destroyRole } from "@/lib/api/roleManage";
 import { getRoleSelector } from "@/lib/api/apiPath";
 import { ApiError, notifyApiError } from "@/lib/api";
+import { PERM } from "@/lib/permission-codes";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -23,14 +25,21 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { AlertDialogAction } from "@/components/ui/alert-dialog";
-import type { RoleRecord, SelectOption } from "@/types";
+import { PERMISSION_SCOPE, type RoleRecord, type SelectOption } from "@/types";
 import { RoleFormDialog } from "./_components/RoleFormDialog";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
-// 角色管理：列表 + 分页 + 搜索。行操作：编辑（配置 apiPath + 菜单权限）/ 删除（软删 / 强制删除）。
-// 新增仅 name（可选复制源角色）；编辑走 /role/save（role + apiPathTree + menuChoose 前后台合并）。
+// 角色管理：列表 + 分页 + 搜索。行操作：编辑（配置前后台权限树 + API 兜底权限）/ 删除（软删 / 强制删除，内置角色禁删）。
+// 新增仅 name（可选复制源角色）；编辑走 /role/save（role + apiPathTree + permissionIds 前后台合并）。
 export default function RoleManagerPage() {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.system.role.add);
+  const canSave = hasPerm(PERM.system.role.save);
+  const canDelete = hasPerm(PERM.system.role.delete);
+  const canDestroy = hasPerm(PERM.system.role.destroy);
+  const canRemoveAny = canDelete || canDestroy;
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [current, setCurrent] = useState(1);
@@ -62,10 +71,11 @@ export default function RoleManagerPage() {
 
   // 拉取全量角色（复制权限选择器用，走 /role/selector 避免分页 size 上限）。
   useEffect(() => {
+    if (!canAdd) return;
     getRoleSelector()
       .then(setAllRoles)
       .catch(() => setAllRoles([]));
-  }, [refreshKey]);
+  }, [canAdd, refreshKey]);
 
   const records = page?.records ?? [];
   const total = page?.total ?? 0;
@@ -88,6 +98,7 @@ export default function RoleManagerPage() {
       await deleteRole(deleting.id);
       toast.success("已删除");
       setDeleting(null);
+      invalidateAccessCache();
       handleMutated();
     } catch (err) {
       if (err instanceof ApiError && err.handled) return;
@@ -104,6 +115,7 @@ export default function RoleManagerPage() {
       await destroyRole(deleting.id);
       toast.success("已强制删除");
       setDeleting(null);
+      invalidateAccessCache();
       handleMutated();
     } catch (err) {
       notifyApiError(err, "强制删除失败");
@@ -117,10 +129,12 @@ export default function RoleManagerPage() {
         icon={ShieldCheck}
         defaultSubtitle={`共 ${total.toLocaleString()} 个角色 · 支持复制权限与批量授权`}
         actions={
-          <Button onClick={openAdd} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增角色
-          </Button>
+          canAdd ? (
+            <Button onClick={openAdd} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增角色
+            </Button>
+          ) : undefined
         }
       />
 
@@ -185,11 +199,24 @@ export default function RoleManagerPage() {
                 </TableRow>
               ))
             ) : records.length === 0 ? (
-              <TableEmptyRow colSpan={4} title="暂无角色" description="调整搜索条件，或点右上角新增。" />
+              <TableEmptyRow
+                colSpan={4}
+                title="暂无角色"
+                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+              />
             ) : (
               records.map((role) => (
                 <TableRow key={role.id} className="group">
-                  <TableCell className="text-sm font-medium">{role.name}</TableCell>
+                  <TableCell className="text-sm font-medium">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span>{role.name}</span>
+                      {role.builtIn && (
+                        <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
+                          内置
+                        </Badge>
+                      )}
+                    </span>
+                  </TableCell>
                   <TableCell>
                     {role.admin === "1" ? (
                       <Badge variant="info">后台管理</Badge>
@@ -207,19 +234,30 @@ export default function RoleManagerPage() {
                         size="icon"
                         className="h-8 w-8"
                         onClick={() => openEdit(role)}
-                        aria-label="编辑"
+                        aria-label={canSave ? "编辑" : "查看"}
+                        title={canSave ? "编辑" : "查看"}
                       >
-                        <Pencil className="h-4 w-4" />
+                        {canSave ? (
+                          <Pencil className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                        onClick={() => setDeleting(role)}
-                        aria-label="删除"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {canRemoveAny && (
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                          disabled={role.builtIn}
+                          title={role.builtIn ? "系统内置角色禁止删除" : "删除"}
+                          onClick={() => {
+                            if (!role.builtIn) setDeleting(role);
+                          }}
+                          aria-label={role.builtIn ? "系统内置角色禁止删除" : "删除"}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -234,6 +272,7 @@ export default function RoleManagerPage() {
         onOpenChange={setFormOpen}
         editing={editing}
         roles={allRoles}
+        readOnly={!!editing && !canSave}
         onSuccess={handleMutated}
       />
 
@@ -241,21 +280,29 @@ export default function RoleManagerPage() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={`确认删除角色「${deleting?.name ?? ""}」？`}
-        description="普通删除：若角色已绑定用户 / 菜单 / API 会失败。强制删除：级联删除所有绑定，不可撤销。"
-        confirmLabel="删除"
-        destructive={false}
-        onConfirm={confirmDelete}
+        description={
+          canDelete && canDestroy
+            ? "普通删除：若角色已绑定用户 / 权限 / API 会失败。强制删除：级联删除所有绑定，不可撤销。"
+            : canDelete
+              ? "普通删除：若角色已绑定用户 / 权限 / API 将被拒绝。"
+              : "强制删除：将级联删除所有关联绑定，不可撤销。"
+        }
+        confirmLabel={!canDelete && canDestroy ? "强制删除" : "删除"}
+        destructive={!canDelete && canDestroy}
+        onConfirm={!canDelete && canDestroy ? confirmDestroy : confirmDelete}
         extraAction={
-          <AlertDialogAction
-            size="sm"
-            variant="destructive"
-            onClick={(e) => {
-              e.preventDefault();
-              void confirmDestroy();
-            }}
-          >
-            强制删除
-          </AlertDialogAction>
+          canDelete && canDestroy ? (
+            <AlertDialogAction
+              size="sm"
+              variant="destructive"
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDestroy();
+              }}
+            >
+              强制删除
+            </AlertDialogAction>
+          ) : undefined
         }
       />
     </div>

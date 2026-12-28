@@ -7,7 +7,7 @@ import type { ApiResponse } from "@/types";
 /** 业务成功码（后端 HttpResultStatus.SUCCESS = 200）。 */
 export const SUCCESS_CODE = 200;
 
-export type QueryParams = Record<string, string | number | undefined>;
+export type QueryParams = Record<string, string | number | boolean | undefined>;
 
 export interface ApiErrorOptions {
   /** 业务状态码（网络异常为 0；非 JSON 异常回退为 HTTP 状态码）。 */

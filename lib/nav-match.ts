@@ -1,20 +1,11 @@
-import type { Menu } from "@/types";
+import type { PermissionNavNode, PermissionRoute } from "@/types";
 
-// 导航匹配（前台顶栏/侧栏、后台侧栏、移动菜单、全局搜索共用）。
+// 导航匹配与路由守卫匹配（基于 myAccess 的 menus 与 routes）。
 
 export interface MenuLeaf {
-  menu: Menu;
-  /** 祖先菜单名（从顶级到直接父级） */
+  menu: PermissionNavNode;
+  /** 祖先导航节点名（从顶级到直接父级） */
   parents: string[];
-}
-
-/** 把菜单树拍平成叶子节点（父级通常没有真实页面，不作为导航目标）。 */
-export function flattenMenuLeaves(items: Menu[], parents: string[] = []): MenuLeaf[] {
-  return items.flatMap((item) =>
-    item.children?.length
-      ? flattenMenuLeaves(item.children, [...parents, item.name])
-      : [{ menu: item, parents }],
-  );
 }
 
 /** 规范化 query 串（非空且不以 ? 开头时自动补 ?）。 */
@@ -24,14 +15,62 @@ function normalizeSearch(search?: string): string {
   return s.startsWith("?") ? s : `?${s}`;
 }
 
+/** 拆分可能包含 ? 的路径为 [pathname, search]。 */
+function splitRoutePath(fullPath: string): [string, string] {
+  const idx = fullPath.indexOf("?");
+  if (idx < 0) return [fullPath, ""];
+  return [fullPath.slice(0, idx), fullPath.slice(idx)];
+}
+
+/** 把导航菜单树拍平成有真实路径的叶子节点（跳过 path 为空的 DIR 分组）。 */
+export function flattenMenuLeaves(
+  items: PermissionNavNode[],
+  parents: string[] = [],
+): MenuLeaf[] {
+  return items.flatMap((item) => {
+    if (item.children?.length) {
+      return flattenMenuLeaves(item.children, [...parents, item.name]);
+    }
+    if (!item.path) return [];
+    return [{ menu: item, parents }];
+  });
+}
+
 /**
- * 当前路由命中的叶子条目：
- * 1) 带 query 时优先精确匹配 `pathname + search`（解决动态表单等「同 path 不同 query」场景）；
- * 2) 否则对不含 `?` 的叶子路径做 `pathname === path || pathname.startsWith(path + "/")` 最长匹配；
- * 3) 完全相同的重复路由按菜单树排序第一条生效。
+ * 精确匹配已授权路由（MENU + ROUTE）：
+ * 1) 带 query 时优先匹配含 `?` 的路由（`pathname + search === r.path`）；
+ * 2) 否则匹配不含 `?` 的路由（`pathname === r.path`）。
+ */
+export function matchAuthorizedRoute(
+  routes: readonly PermissionRoute[],
+  pathname: string,
+  search?: string,
+): PermissionRoute | undefined {
+  const query = normalizeSearch(search);
+  if (query) {
+    const full = `${pathname}${query}`;
+    const exactQuery = routes.find((r) => r.path.includes("?") && r.path === full);
+    if (exactQuery) return exactQuery;
+  }
+  return routes.find((r) => !r.path.includes("?") && r.path === pathname);
+}
+
+/** 当前 URL 是否在已授权 routes 集合内（前台/后台守卫共用）。 */
+export function hasRouteAccess(
+  routes: readonly PermissionRoute[],
+  pathname: string,
+  search?: string,
+): boolean {
+  return matchAuthorizedRoute(routes, pathname, search) !== undefined;
+}
+
+/**
+ * 当前路由在导航菜单树中命中的叶子条目：
+ * 1) 带 query 时优先精确匹配 `pathname + search`；
+ * 2) 否则对不含 `?` 的叶子路径做 `pathname === path || pathname.startsWith(path + "/")` 最长匹配。
  */
 export function findActiveLeafEntry(
-  items: Menu[],
+  items: PermissionNavNode[],
   pathname: string,
   search?: string,
 ): MenuLeaf | undefined {
@@ -45,47 +84,94 @@ export function findActiveLeafEntry(
   return leaves
     .filter((leaf) => {
       const p = leaf.menu.path;
-      if (p.includes("?")) return false;
+      if (!p || p.includes("?")) return false;
       return pathname === p || pathname.startsWith(p + "/");
     })
-    .sort((a, b) => b.menu.path.length - a.menu.path.length)[0];
+    .sort((a, b) => (b.menu.path?.length ?? 0) - (a.menu.path?.length ?? 0))[0];
 }
 
-/**
- * 当前路由命中的叶子路径：取最长匹配。
- * 菜单路径可能互为前缀（/process/application 与 /process/application/oa），
- * 裸 startsWith 会同时点亮两项，所以只认最具体的一项。
- */
-export function findActiveLeaf(items: Menu[], pathname: string, search?: string): string | undefined {
-  return findActiveLeafEntry(items, pathname, search)?.menu.path;
-}
-
-/** 当前路由命中的菜单对象（供动态标题/图标/副标题/浏览器页签复用）。 */
-export function findActiveMenu(
-  items: Menu[],
+/** 当前路由在导航菜单树中命中的叶子路径（最长匹配）。 */
+export function findActiveLeaf(
+  items: PermissionNavNode[],
   pathname: string,
   search?: string,
-): Menu | undefined {
+): string | undefined {
+  return findActiveLeafEntry(items, pathname, search)?.menu.path ?? undefined;
+}
+
+/** 当前路由在导航菜单树中命中的菜单对象。 */
+export function findActiveMenu(
+  items: PermissionNavNode[],
+  pathname: string,
+  search?: string,
+): PermissionNavNode | undefined {
   return findActiveLeafEntry(items, pathname, search)?.menu;
 }
 
+/**
+ * 结合 routes[].activeMenu 解析侧边栏/顶栏应高亮的菜单路径：
+ * ROUTE 非菜单路由命中后自动高亮其 activeMenu（或最近 MENU 祖先）。
+ */
+export function resolveActiveMenuPath(
+  menus: PermissionNavNode[],
+  routes: readonly PermissionRoute[],
+  pathname: string,
+  search?: string,
+): string | undefined {
+  const route = matchAuthorizedRoute(routes, pathname, search);
+  if (route) {
+    const target = route.activeMenu || route.path;
+    const [tPath, tSearch] = splitRoutePath(target);
+    return findActiveLeaf(menus, tPath, tSearch) ?? target;
+  }
+  return findActiveLeaf(menus, pathname, search);
+}
+
 /** 菜单项自身或其后代是否命中 activePath。 */
-export function menuContains(item: Menu, activePath: string | undefined): boolean {
+export function menuContains(
+  item: PermissionNavNode,
+  activePath: string | undefined,
+): boolean {
   if (!activePath) return false;
   return item.children?.length
     ? item.children.some((child) => menuContains(child, activePath))
     : item.path === activePath;
 }
 
-/** 当前路由在菜单树中的完整面包屑路径链（从顶级到当前叶子）；未命中返回空数组。 */
-export function findMenuTrail(items: Menu[], pathname: string, search?: string): string[] {
+/** 当前路由在菜单树中的完整面包屑路径链；未命中返回空数组。 */
+function findMenuTrail(
+  items: PermissionNavNode[],
+  pathname: string,
+  search?: string,
+): string[] {
   const leaf = findActiveLeafEntry(items, pathname, search);
   return leaf ? [...leaf.parents, leaf.menu.name] : [];
 }
 
-/** 菜单树（任意层级）中是否有 path 完全等于 pathname 的项。路由守卫（前台/后台）共用。 */
-export function hasMenuPath(menus: Menu[], pathname: string): boolean {
-  return menus.some(
-    (m) => m.path === pathname || (!!m.children?.length && hasMenuPath(m.children, pathname)),
-  );
+/** 结合 routes 与 activeMenu 计算完整面包屑路径链（ROUTE 会追加自身名称）。 */
+export function findNavTrail(
+  menus: PermissionNavNode[],
+  routes: readonly PermissionRoute[],
+  pathname: string,
+  search?: string,
+): string[] {
+  const route = matchAuthorizedRoute(routes, pathname, search);
+  if (route) {
+    if (route.type === "ROUTE") {
+      const baseTrail = route.activeMenu
+        ? (() => {
+            const [tPath, tSearch] = splitRoutePath(route.activeMenu);
+            return findMenuTrail(menus, tPath, tSearch);
+          })()
+        : [];
+      if (baseTrail.length === 0) return [route.name];
+      return baseTrail[baseTrail.length - 1] === route.name
+        ? baseTrail
+        : [...baseTrail, route.name];
+    }
+    const [tPath, tSearch] = splitRoutePath(route.path);
+    const trail = findMenuTrail(menus, tPath, tSearch);
+    return trail.length > 0 ? trail : [route.name];
+  }
+  return findMenuTrail(menus, pathname, search);
 }

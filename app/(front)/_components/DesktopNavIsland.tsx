@@ -15,7 +15,7 @@ import { useNavTo } from "@/hooks/useNavTo";
 import { useSlidingIndicator } from "@/hooks/useSlidingIndicator";
 import { menuContains } from "@/lib/nav-match";
 import { cn } from "@/lib/utils";
-import type { Menu as NavMenu } from "@/types";
+import type { PermissionNavNode } from "@/types";
 
 // 胶囊/药丸圆角：跟随主题 --radius（圆润主题为完整胶囊，直角主题 --radius:0 自动退化为利落方条）。
 export const NAV_PILL_RADIUS = "rounded-[min(9999px,calc(var(--radius)*4))]";
@@ -34,8 +34,8 @@ export function DesktopNavIsland({
   activePath,
   activeKey,
 }: {
-  navItems: NavMenu[];
-  menuItems: NavMenu[];
+  navItems: PermissionNavNode[];
+  menuItems: PermissionNavNode[];
   pathname: string;
   activePath?: string;
   activeKey: string | null;
@@ -102,11 +102,11 @@ export function DesktopNavIsland({
     }
   };
 
-  const layoutKey = navItems.map((m) => m.path).join(",");
+  const layoutKey = navItems.map((m) => m.id).join(",");
   const activeRef = useSlidingIndicator<HTMLSpanElement>(capsuleRef, activeKey, layoutKey);
   const hoverRef = useSlidingIndicator<HTMLSpanElement>(capsuleRef, hoverKey, layoutKey);
 
-  const openItem = menuItems.find((m) => m.path === openKey && m.children?.length);
+  const openItem = menuItems.find((m) => String(m.id) === openKey && m.children?.length);
   const openChildren = openItem?.children ?? [];
   const multiCol = openChildren.length > 5;
 
@@ -153,15 +153,16 @@ export function DesktopNavIsland({
           )}
         />
         {navItems.map((item) => {
-          const active = item.path === activeKey;
+          const itemKey = String(item.id);
+          const active = itemKey === activeKey;
           const hasChildren = !!item.children?.length;
-          const isOpen = openKey === item.path;
+          const isOpen = openKey === itemKey;
           const onEnter = () => {
             cancelClose();
-            setHoverKey(item.path);
-            setOpenKey(hasChildren ? item.path : null);
+            setHoverKey(itemKey);
+            setOpenKey(hasChildren ? itemKey : null);
           };
-          const onFocus = () => setHoverKey(item.path);
+          const onFocus = () => setHoverKey(itemKey);
           const itemClass = cn(
             navItemBaseClass,
             active
@@ -172,14 +173,14 @@ export function DesktopNavIsland({
           if (hasChildren) {
             return (
               <button
-                key={item.path}
+                key={item.id}
                 type="button"
-                data-nav-key={item.path}
+                data-nav-key={itemKey}
                 aria-expanded={isOpen}
                 aria-haspopup="true"
                 onMouseEnter={onEnter}
                 onFocus={onFocus}
-                onClick={() => setOpenKey(isOpen ? null : item.path)}
+                onClick={() => setOpenKey(isOpen ? null : itemKey)}
                 className={itemClass}
               >
                 {item.name}
@@ -194,15 +195,16 @@ export function DesktopNavIsland({
             );
           }
 
+          const href = item.path ?? "/";
           return (
             <Link
-              key={item.path}
-              href={item.path}
-              data-nav-key={item.path}
+              key={item.id}
+              href={href}
+              data-nav-key={itemKey}
               aria-current={active ? "page" : undefined}
               onMouseEnter={onEnter}
               onFocus={onFocus}
-              onClick={(e) => handleLinkClick(e, item.path)}
+              onClick={(e) => handleLinkClick(e, href)}
               className={itemClass}
             >
               {item.name}
@@ -215,7 +217,7 @@ export function DesktopNavIsland({
       {openItem && (
         <div className="absolute top-full left-1/2 z-30 -translate-x-1/2 pt-3">
           <div
-            key={openItem.path}
+            key={openItem.id}
             data-slot="nav-island-panel"
             className={cn(
               "grid max-w-[calc(100vw-2rem)] gap-1.5 rounded-[calc(var(--radius)*2)] border border-border/70 bg-surface/88 p-1.5 shadow-2xl backdrop-blur-xl",
@@ -246,12 +248,13 @@ export function DesktopNavIsland({
             <ul className={cn("gap-0.5 p-1", multiCol ? "grid grid-cols-2" : "flex flex-col")}>
               {openChildren.map((c) => {
                 const childActive = menuContains(c, activePath);
+                const childHref = c.path ?? "/";
                 return (
-                  <li key={c.path}>
+                  <li key={c.id}>
                     <Link
-                      href={c.path}
+                      href={childHref}
                       aria-current={childActive ? "page" : undefined}
-                      onClick={(e) => handleLinkClick(e, c.path)}
+                      onClick={(e) => handleLinkClick(e, childHref)}
                       className={cn(
                         "group/item flex w-full items-center gap-3 rounded-lg px-2.5 py-2 text-left outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/50",
                         childActive

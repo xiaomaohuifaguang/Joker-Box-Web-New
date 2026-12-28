@@ -9,9 +9,10 @@
 - `useMounted`：跳首帧（token 是 client-only，守卫避免已登录刷新闪 404）。
 - `useCredentials`：记住密码（base64）。
 
-## 菜单树（backend-driven 导航）
-- `useMenuTree`：按 `menuType`(-1 后台 / -2 前台)拉**后端已按 token 过滤**的菜单树。Module 级缓存 keyed by `menuType + token`（后端过滤菜单的依据就是 token；登录/登出/换用户 → token 变 → key 变 → 重拉）。不用 authed+userId 做 key：过期 token 拿到的匿名菜单会污染"已登录"key，登录软导航后命中 → 菜单为空。
-- `useMenuTreeAll`：菜单管理页用，拉全量树 + refresh。
+## 权限快照与树（backend-driven）
+- `useAccess`：按 `scope`（`ADMIN` / `FRONT`）拉取 `GET /permission/myAccess?scope=`（`menus`/`routes`/`actionCodes`，无 `superAdmin`）。模块级缓存 keyed by `${scope}:${token ?? "anon"}`（并发去重、失败不缓存），暴露 `invalidateAccessCache(scope?)` 实现 stale-while-revalidate 刷新（同身份下不清空旧快照防守卫卸载当前页）；导出纯函数 `hasPerm`/`hasAnyPerm`/`hasAllPerms`。
+- `usePermissionTree`：权限管理页与角色授权用，拉完整四类节点树（`GET /permission/tree?scope=&includeDisabled=`）+ `refresh(silent?)`。
+- `useActiveMenu`：优先匹配 `routes`（支持 `MENU`/`ROUTE` 的 `icon`/`description`/`activeMenu`），再回退 `menus` 最长前缀匹配。
 
 ## 业务分页 / 数据（一模块一 hook）
 `useOrgTree` `useOrgPage` `useUserPage` `useRolePage` `useApiPathPage` `useCodeTablePage` `useCodeItems` `useWebsiteGroups` `useWebsitePage` `useMailPage` `usePostPage` `useComments` `useDynamicFormPage` `useFileList`

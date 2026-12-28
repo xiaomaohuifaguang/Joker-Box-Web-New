@@ -1,16 +1,16 @@
 import { apiPathKey } from "@/types";
-import type { MenuApiPathSaveServer, MenuApiPathServer } from "@/types";
+import type { ApiPathBindServer, ApiPathSaveServer } from "@/types";
 
 // 由选中集合 + api 关系树构建保存回传的 apiPathTree：
 // 仅含选中项，按 server -> 分组 嵌套，apiPath 保留 path + server + roleBind: true。
-// 共用于 menu-manager（菜单绑 api）与 role-manager（角色绑 api）的保存。
+// 共用于 permission-manager（权限节点绑 api）与 role-manager（角色绑 api）的保存。
 export function buildApiPathSaveTree(
-  tree: MenuApiPathServer[],
+  tree: ApiPathBindServer[],
   selected: Set<string>,
-): MenuApiPathSaveServer[] {
-  const result: MenuApiPathSaveServer[] = [];
+): ApiPathSaveServer[] {
+  const result: ApiPathSaveServer[] = [];
   for (const svc of tree) {
-    const groups: MenuApiPathSaveServer["groups"] = [];
+    const groups: ApiPathSaveServer["groups"] = [];
     for (const grp of svc.groups) {
       const apiPaths = grp.apiPaths
         .filter((ap) => selected.has(apiPathKey(ap.server, ap.path)))

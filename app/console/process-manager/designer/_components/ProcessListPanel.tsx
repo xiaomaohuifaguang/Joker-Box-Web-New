@@ -33,7 +33,9 @@ import {
   removeProcessDefinition,
   stopProcessDefinition,
 } from "@/lib/api/process";
+import { useAccess } from "@/hooks/useAccess";
 import { useProcessDefinitionPage } from "@/hooks/useProcessDefinitionPage";
+import { PERM } from "@/lib/permission-codes";
 import { PROCESS_TYPES } from "@/lib/process-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,7 +57,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { ProcessDefinition, ProcessValidationIssue } from "@/types";
+import { PERMISSION_SCOPE, type ProcessDefinition, type ProcessValidationIssue } from "@/types";
 import { ProcessVersionsDialog } from "./ProcessVersionsDialog";
 import { ProcessValidationIssuesList } from "./ProcessValidationPanel";
 
@@ -116,6 +118,13 @@ export function ProcessListPanel({
   onDesign: (id: number | null, opts?: { autoValidate?: boolean }) => void;
   onView: (id: number, version?: string) => void;
 }) {
+  const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+  const canAdd = hasPerm(PERM.process.definition.add);
+  const canSave = hasPerm(PERM.process.definition.save);
+  const canDeploy = hasPerm(PERM.process.definition.deploy);
+  const canToggle = hasPerm(PERM.process.definition.toggle);
+  const canDeletePerm = hasPerm(PERM.process.definition.delete);
+
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   // 分类筛选：""=全部（不传后端），否则传 PROCESS_TYPES 的 type。
@@ -206,10 +215,12 @@ export function ProcessListPanel({
         icon={GitBranch}
         defaultSubtitle={`共 ${total.toLocaleString()} 条流程定义 · 支持版本回滚与发布预校验`}
         actions={
-          <Button onClick={() => onDesign(null)} size="sm" className="h-8">
-            <Plus className="size-3.5" />
-            新增流程
-          </Button>
+          canAdd ? (
+            <Button onClick={() => onDesign(null)} size="sm" className="h-8">
+              <Plus className="size-3.5" />
+              新增流程
+            </Button>
+          ) : undefined
         }
       />
 
@@ -301,7 +312,9 @@ export function ProcessListPanel({
                   description={
                     search || category
                       ? "试试调整分类或搜索词。"
-                      : "点右上角「新增流程」开始设计。"
+                      : canAdd
+                        ? "点右上角「新增流程」开始设计。"
+                        : "当前暂无流程定义。"
                   }
                 />
               ) : (
@@ -309,8 +322,12 @@ export function ProcessListPanel({
                   const status = p.status ?? "0";
                   const isPublished = status === "1";
                   const canEdit = status === "0" || status === "-1";
+                  const canDesign = canEdit && canSave;
+                  const showDeploy = canEdit && canDeploy;
                   const hasHistory = status !== "0" || p.deletable === false;
-                  const canDelete = status === "0" && p.deletable !== false;
+                  const showStop = isPublished && canToggle;
+                  const showDelete = status === "0" && p.deletable !== false && canDeletePerm;
+                  const hasRightIcons = canDesign || hasHistory || showStop || showDelete;
                   return (
                     <TableRow key={p.id} className="group">
                       <TableCell className="max-w-64">
@@ -318,7 +335,7 @@ export function ProcessListPanel({
                           type="button"
                           onClick={() => {
                             if (p.id == null) return;
-                            if (canEdit) onDesign(p.id);
+                            if (canDesign) onDesign(p.id);
                             else onView(p.id);
                           }}
                           className="group/name inline-flex max-w-full items-center gap-1 text-left text-sm font-medium transition-colors hover:text-brand"
@@ -372,27 +389,16 @@ export function ProcessListPanel({
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <div className="flex items-center gap-1">
-                            {canEdit ? (
-                              <>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="h-7 shrink-0 gap-1 border-brand/30 bg-brand/5 px-2.5 text-xs font-medium text-brand hover:border-brand/50 hover:bg-brand/12 hover:text-brand"
-                                  onClick={() => p.id != null && onDesign(p.id)}
-                                >
-                                  <PencilRuler className="size-3.5" />
-                                  设计
-                                </Button>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  className="h-7 shrink-0 gap-1 px-2.5 text-xs hover:border-success/50 hover:bg-success/10 hover:text-success"
-                                  onClick={() => setPublishing(p)}
-                                >
-                                  <Send className="size-3.5" />
-                                  发布
-                                </Button>
-                              </>
+                            {canDesign ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 shrink-0 gap-1 border-brand/30 bg-brand/5 px-2.5 text-xs font-medium text-brand hover:border-brand/50 hover:bg-brand/12 hover:text-brand"
+                                onClick={() => p.id != null && onDesign(p.id)}
+                              >
+                                <PencilRuler className="size-3.5" />
+                                设计
+                              </Button>
                             ) : (
                               <Button
                                 variant="outline"
@@ -404,40 +410,55 @@ export function ProcessListPanel({
                                 查看
                               </Button>
                             )}
-                          </div>
-                          <span className="h-4 w-px bg-border/80" aria-hidden />
-                          <div className="flex items-center gap-0.5">
-                            {canEdit && (
-                              <RowIconAction
-                                icon={Eye}
-                                label="只读查看"
-                                onClick={() => p.id != null && onView(p.id)}
-                              />
-                            )}
-                            {hasHistory && (
-                              <RowIconAction
-                                icon={History}
-                                label="版本历史"
-                                onClick={() => setVersionsFor(p)}
-                              />
-                            )}
-                            {isPublished && (
-                              <RowIconAction
-                                icon={Ban}
-                                label="停用流程"
-                                className="h-7 w-7 text-muted-foreground hover:text-warning"
-                                onClick={() => setStopping(p)}
-                              />
-                            )}
-                            {canDelete && (
-                              <RowIconAction
-                                icon={Trash2}
-                                label="删除流程"
-                                className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                                onClick={() => setDeleting(p)}
-                              />
+                            {showDeploy && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 shrink-0 gap-1 px-2.5 text-xs hover:border-success/50 hover:bg-success/10 hover:text-success"
+                                onClick={() => setPublishing(p)}
+                              >
+                                <Send className="size-3.5" />
+                                发布
+                              </Button>
                             )}
                           </div>
+                          {hasRightIcons && (
+                            <>
+                              <span className="h-4 w-px bg-border/80" aria-hidden />
+                              <div className="flex items-center gap-0.5">
+                                {canDesign && (
+                                  <RowIconAction
+                                    icon={Eye}
+                                    label="只读查看"
+                                    onClick={() => p.id != null && onView(p.id)}
+                                  />
+                                )}
+                                {hasHistory && (
+                                  <RowIconAction
+                                    icon={History}
+                                    label="版本历史"
+                                    onClick={() => setVersionsFor(p)}
+                                  />
+                                )}
+                                {showStop && (
+                                  <RowIconAction
+                                    icon={Ban}
+                                    label="停用流程"
+                                    className="h-7 w-7 text-muted-foreground hover:text-warning"
+                                    onClick={() => setStopping(p)}
+                                  />
+                                )}
+                                {showDelete && (
+                                  <RowIconAction
+                                    icon={Trash2}
+                                    label="删除流程"
+                                    className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                                    onClick={() => setDeleting(p)}
+                                  />
+                                )}
+                              </div>
+                            </>
+                          )}
                         </div>
                       </TableCell>
                     </TableRow>
@@ -503,7 +524,7 @@ export function ProcessListPanel({
               <Button variant="outline" size="sm" onClick={() => setDeployFailure(null)}>
                 关闭
               </Button>
-              {deployFailure?.process.id != null && (
+              {canSave && deployFailure?.process.id != null && (
                 <Button
                   size="sm"
                   onClick={() => {

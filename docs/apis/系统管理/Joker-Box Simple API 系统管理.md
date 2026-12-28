@@ -862,6 +862,8 @@ _无请求体_
 | `data[].id` | integer/int32 | 否 | 角色 ID |
 | `data[].name` | string | 否 | 角色名称 |
 | `data[].admin` | string | 否 | 后台管理权限（0-否，1-是） |
+| `data[].builtIn` | boolean | 否 | 是否系统内置角色（内置角色禁止删除） |
+| `data[].permissionReadonly` | boolean | 否 | 权限配置是否只读（系统全权限角色置灰权限/API/admin 开关，仅允许改名） |
 | `data[].createTime` | string | 否 | 创建时间 |
 | `data[].updateTime` | string | 否 | 更新时间 |
 | `msg` | string | 否 | 响应消息 |
@@ -879,6 +881,8 @@ _无请求体_
       "id": 0,
       "name": "",
       "admin": "",
+      "builtIn": true,
+      "permissionReadonly": true,
       "createTime": "2025-01-01 12:00:00",
       "updateTime": "2025-01-01 12:00:00"
     }
@@ -999,8 +1003,8 @@ _无请求参数_
 | `apiPathTree[].groups[].apiPaths[].updateTime` | string | 否 | 更新时间 |
 | `apiPathTree[].groups[].apiPaths[].roleBind` | boolean | 否 | 是否已绑定 |
 | `apiPathTree[].groups[].apiPaths[].whiteListStr` | string | 否 | 是否白名单文案 |
-| `menuChoose` | integer/int32[] | 否 | 关联菜单 ID 集合 |
-| `menuChoose[]` | integer/int32 | 否 |  |
+| `permissionIds` | integer/int32[] | 否 | 关联权限节点 ID 集合（全端合并提交，后端自动补齐 ROLE 祖先链） |
+| `permissionIds[]` | integer/int32 | 否 |  |
 
 #### 请求示例
 
@@ -1036,7 +1040,7 @@ _无请求参数_
       ]
     }
   ],
-  "menuChoose": [
+  "permissionIds": [
     0
   ]
 }
@@ -1123,6 +1127,8 @@ _无请求参数_
 | `data.records[].id` | integer/int32 | 否 | 角色 ID |
 | `data.records[].name` | string | 否 | 角色名称 |
 | `data.records[].admin` | string | 否 | 后台管理权限（0-否，1-是） |
+| `data.records[].builtIn` | boolean | 否 | 是否系统内置角色（内置角色禁止删除） |
+| `data.records[].permissionReadonly` | boolean | 否 | 权限配置是否只读（系统全权限角色置灰权限/API/admin 开关，仅允许改名） |
 | `data.records[].createTime` | string | 否 | 创建时间 |
 | `data.records[].updateTime` | string | 否 | 更新时间 |
 | `data.total` | integer/int64 | 否 | 总记录数 |
@@ -1145,6 +1151,8 @@ _无请求参数_
         "id": 0,
         "name": "",
         "admin": "",
+        "builtIn": true,
+        "permissionReadonly": true,
         "createTime": "2025-01-01 12:00:00",
         "updateTime": "2025-01-01 12:00:00"
       }
@@ -1406,6 +1414,8 @@ _无请求体_
 | `data.id` | integer/int32 | 否 | 角色 ID |
 | `data.name` | string | 否 | 角色名称 |
 | `data.admin` | string | 否 | 后台管理权限（0-否，1-是） |
+| `data.builtIn` | boolean | 否 | 是否系统内置角色（内置角色禁止删除） |
+| `data.permissionReadonly` | boolean | 否 | 权限配置是否只读（系统全权限角色置灰权限/API/admin 开关，仅允许改名） |
 | `data.createTime` | string | 否 | 创建时间 |
 | `data.updateTime` | string | 否 | 更新时间 |
 | `msg` | string | 否 | 响应消息 |
@@ -1422,6 +1432,8 @@ _无请求体_
     "id": 0,
     "name": "",
     "admin": "",
+    "builtIn": true,
+    "permissionReadonly": true,
     "createTime": "2025-01-01 12:00:00",
     "updateTime": "2025-01-01 12:00:00"
   },
@@ -1525,6 +1537,8 @@ _无请求体_
 | `data.id` | integer/int32 | 否 | 角色 ID |
 | `data.name` | string | 否 | 角色名称 |
 | `data.admin` | string | 否 | 后台管理权限（0-否，1-是） |
+| `data.builtIn` | boolean | 否 | 是否系统内置角色（内置角色禁止删除） |
+| `data.permissionReadonly` | boolean | 否 | 权限配置是否只读（系统全权限角色置灰权限/API/admin 开关，仅允许改名） |
 | `data.createTime` | string | 否 | 创建时间 |
 | `data.updateTime` | string | 否 | 更新时间 |
 | `msg` | string | 否 | 响应消息 |
@@ -1541,6 +1555,8 @@ _无请求体_
     "id": 0,
     "name": "",
     "admin": "",
+    "builtIn": true,
+    "permissionReadonly": true,
     "createTime": "2025-01-01 12:00:00",
     "updateTime": "2025-01-01 12:00:00"
   },
@@ -1644,6 +1660,1094 @@ _无请求体_
 | `roleId` | query | integer/int32 | 是 | 角色 ID |
 
 #### 请求参数 `roleId`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListApiPathServerTreeVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListApiPathServerTreeVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ApiPathServerTreeVO[] | 否 | 响应数据 |
+| `data[]` | ApiPathServerTreeVO | 否 | API路径服务树节点 |
+| `data[].server` | string | 否 | 服务名称 |
+| `data[].groups` | ApiPathGroupVO[] | 否 | 分组列表 |
+| `data[].groups[]` | ApiPathGroupVO | 否 | API路径分组节点 |
+| `data[].groups[].groupName` | string | 否 | 分组名称 |
+| `data[].groups[].apiPaths` | ApiPathBindVO[] | 否 | 分组下的接口列表 |
+| `data[].groups[].apiPaths[]` | ApiPathBindVO | 否 | 带绑定状态的 API 路径视图对象 |
+| `data[].groups[].apiPaths[].path` | string | 否 | API 路径 |
+| `data[].groups[].apiPaths[].server` | string | 否 | 服务名称 |
+| `data[].groups[].apiPaths[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
+| `data[].groups[].apiPaths[].name` | string | 否 | 接口名称 |
+| `data[].groups[].apiPaths[].groupName` | string | 否 | 分组名称 |
+| `data[].groups[].apiPaths[].createTime` | string | 否 | 创建时间 |
+| `data[].groups[].apiPaths[].updateTime` | string | 否 | 更新时间 |
+| `data[].groups[].apiPaths[].roleBind` | boolean | 否 | 是否已绑定 |
+| `data[].groups[].apiPaths[].whiteListStr` | string | 否 | 是否白名单文案 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "server": "",
+      "groups": [
+        {
+          "groupName": "",
+          "apiPaths": [
+            {
+              "path": "",
+              "server": "",
+              "whiteList": "",
+              "name": "",
+              "groupName": "",
+              "createTime": "2025-01-01 12:00:00",
+              "updateTime": "2025-01-01 12:00:00",
+              "roleBind": true,
+              "whiteListStr": ""
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+# 权限管理
+
+## 修改权限节点
+
+**POST** `/permission/update`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `PermissionUpdateDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | integer/int32 | 是 | 节点 ID |
+| `parentId` | integer/int32 | 否 | 父节点 ID（禁止跨端移动或成环） |
+| `scope` | string | 否 | 所属端（ADMIN/FRONT，不允许跨端变更） |
+| `type` | string | 是 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `name` | string | 是 | 节点展示名称 |
+| `code` | string | 否 | 权限标识码（BUTTON 必填且全局唯一） |
+| `path` | string | 否 | 前端路由路径（MENU/ROUTE 必填，DIR 可选，BUTTON 强制为空） |
+| `activeMenu` | string | 否 | 仅 ROUTE 使用：侧边栏高亮菜单 path |
+| `icon` | string | 否 | 图标 |
+| `sort` | integer/int32 | 否 | 同级升序排序 |
+| `accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC；ADMIN 端禁配 PUBLIC） |
+| `status` | string | 否 | 状态（1-启用，0-停用） |
+| `description` | string | 否 | 备注说明 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "id": 0,
+  "name": "",
+  "type": "a",
+  "parentId": 0,
+  "scope": "",
+  "code": "",
+  "path": "",
+  "activeMenu": "",
+  "icon": "",
+  "sort": 0,
+  "accessMode": "",
+  "status": "0",
+  "description": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 切换权限节点启用/停用状态
+
+**POST** `/permission/toggleStatus`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | query | integer/int32 | 是 | 权限节点 ID |
+| `status` | query | string | 是 | 目标状态（1-启用，0-停用） |
+
+#### 请求参数 `id`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+#### 请求参数 `status`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+a
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 保存权限节点及关联API
+
+**POST** `/permission/save`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `PermissionSaveDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `permission` | PermissionUpdateDTO | 是 | 权限节点信息 修改权限资源节点入参 |
+| `permission.id` | integer/int32 | 是 | 节点 ID |
+| `permission.parentId` | integer/int32 | 否 | 父节点 ID（禁止跨端移动或成环） |
+| `permission.scope` | string | 否 | 所属端（ADMIN/FRONT，不允许跨端变更） |
+| `permission.type` | string | 是 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `permission.name` | string | 是 | 节点展示名称 |
+| `permission.code` | string | 否 | 权限标识码（BUTTON 必填且全局唯一） |
+| `permission.path` | string | 否 | 前端路由路径（MENU/ROUTE 必填，DIR 可选，BUTTON 强制为空） |
+| `permission.activeMenu` | string | 否 | 仅 ROUTE 使用：侧边栏高亮菜单 path |
+| `permission.icon` | string | 否 | 图标 |
+| `permission.sort` | integer/int32 | 否 | 同级升序排序 |
+| `permission.accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC；ADMIN 端禁配 PUBLIC） |
+| `permission.status` | string | 否 | 状态（1-启用，0-停用） |
+| `permission.description` | string | 否 | 备注说明 |
+| `apiPathTree` | ApiPathServerTreeVO[] | 否 | 关联的 API 路径关系树 |
+| `apiPathTree[]` | ApiPathServerTreeVO | 否 | API路径服务树节点 |
+| `apiPathTree[].server` | string | 否 | 服务名称 |
+| `apiPathTree[].groups` | ApiPathGroupVO[] | 否 | 分组列表 |
+| `apiPathTree[].groups[]` | ApiPathGroupVO | 否 | API路径分组节点 |
+| `apiPathTree[].groups[].groupName` | string | 否 | 分组名称 |
+| `apiPathTree[].groups[].apiPaths` | ApiPathBindVO[] | 否 | 分组下的接口列表 |
+| `apiPathTree[].groups[].apiPaths[]` | ApiPathBindVO | 否 | 带绑定状态的 API 路径视图对象 |
+| `apiPathTree[].groups[].apiPaths[].path` | string | 否 | API 路径 |
+| `apiPathTree[].groups[].apiPaths[].server` | string | 否 | 服务名称 |
+| `apiPathTree[].groups[].apiPaths[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
+| `apiPathTree[].groups[].apiPaths[].name` | string | 否 | 接口名称 |
+| `apiPathTree[].groups[].apiPaths[].groupName` | string | 否 | 分组名称 |
+| `apiPathTree[].groups[].apiPaths[].createTime` | string | 否 | 创建时间 |
+| `apiPathTree[].groups[].apiPaths[].updateTime` | string | 否 | 更新时间 |
+| `apiPathTree[].groups[].apiPaths[].roleBind` | boolean | 否 | 是否已绑定 |
+| `apiPathTree[].groups[].apiPaths[].whiteListStr` | string | 否 | 是否白名单文案 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "permission": {
+    "id": 0,
+    "name": "",
+    "type": "a",
+    "parentId": 0,
+    "scope": "",
+    "code": "",
+    "path": "",
+    "activeMenu": "",
+    "icon": "",
+    "sort": 0,
+    "accessMode": "",
+    "status": "0",
+    "description": ""
+  },
+  "apiPathTree": [
+    {
+      "server": "",
+      "groups": [
+        {
+          "groupName": "",
+          "apiPaths": [
+            {
+              "path": "",
+              "server": "",
+              "whiteList": "",
+              "name": "",
+              "groupName": "",
+              "createTime": "2025-01-01 12:00:00",
+              "updateTime": "2025-01-01 12:00:00",
+              "roleBind": true,
+              "whiteListStr": ""
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 删除权限节点
+
+**POST** `/permission/remove`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | query | integer/int32 | 是 | 权限节点 ID |
+| `cascadeButtons` | query | boolean | 否 | 仅含按钮子节点时是否级联删除按钮 |
+
+#### 请求参数 `id`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+#### 请求参数 `cascadeButtons`
+
+**类型:** `boolean`
+
+##### 请求示例
+
+```
+false
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 分页查询权限节点
+
+**POST** `/permission/queryPage`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `PermissionQueryDTO` · **必填:** 否
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `scope` | string | 否 | 所属端（ADMIN/FRONT） |
+| `type` | string | 否 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `status` | string | 否 | 状态（1-启用，0-停用） |
+| `accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "size": 10,
+  "current": 1,
+  "search": "",
+  "scope": "ADMIN",
+  "type": "",
+  "status": "",
+  "accessMode": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultPermissionVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultPermissionVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultPermissionVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | PermissionVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | PermissionVO | 否 | 权限资源视图对象 |
+| `data.records[].id` | integer/int32 | 否 | 节点 ID |
+| `data.records[].parentId` | integer/int32 | 否 | 父节点 ID（0 表示根节点） |
+| `data.records[].scope` | string | 否 | 所属端（ADMIN/FRONT） |
+| `data.records[].type` | string | 否 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `data.records[].name` | string | 否 | 节点展示名称 |
+| `data.records[].code` | string | 否 | 权限标识码 |
+| `data.records[].path` | string | 否 | 前端路由路径 |
+| `data.records[].activeMenu` | string | 否 | 侧边栏高亮菜单路径（仅 ROUTE 使用） |
+| `data.records[].icon` | string | 否 | 图标 |
+| `data.records[].sort` | integer/int32 | 否 | 同级升序排序 |
+| `data.records[].accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC） |
+| `data.records[].status` | string | 否 | 状态（1-启用，0-停用） |
+| `data.records[].description` | string | 否 | 备注说明 |
+| `data.records[].createBy` | integer/int32 | 否 | 创建人用户 ID |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 更新时间 |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "parentId": 0,
+        "scope": "",
+        "type": "",
+        "name": "",
+        "code": "",
+        "path": "",
+        "activeMenu": "",
+        "icon": "",
+        "sort": 0,
+        "accessMode": "",
+        "status": "",
+        "description": "",
+        "createBy": 0,
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 批量拖拽排序/改挂
+
+**POST** `/permission/batchSort`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `PermissionBatchSortDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `[]` | PermissionSortItemDTO[] | 是 | 待更新节点排序项列表（至少包含一项） |
+| `[][]` | PermissionSortItemDTO | 否 | 权限节点排序项 |
+| `[][].id` | integer/int32 | 是 | 节点 ID |
+| `[][].parentId` | integer/int32 | 是 | 目标父节点 ID（根节点为 0） |
+| `[][].sort` | integer/int32 | 是 | 目标排序值 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "items": [
+    {
+      "id": 0,
+      "parentId": 0,
+      "sort": 0
+    }
+  ]
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 新增权限节点
+
+**POST** `/permission/add`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `PermissionCreateDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `parentId` | integer/int32 | 否 | 父节点 ID（默认 0 表示根节点） |
+| `scope` | string | 否 | 所属端（ADMIN/FRONT；父节点 > 0 时自动继承父节点 scope） |
+| `type` | string | 是 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `name` | string | 是 | 节点展示名称 |
+| `code` | string | 否 | 权限标识码（BUTTON 必填且全局唯一，如 system:user:add） |
+| `path` | string | 否 | 前端路由路径（MENU/ROUTE 必填，DIR 可选，BUTTON 强制为空） |
+| `activeMenu` | string | 否 | 仅 ROUTE 使用：进入该非菜单路由时侧边栏高亮的菜单 path |
+| `icon` | string | 否 | 图标 |
+| `sort` | integer/int32 | 否 | 同级升序排序 |
+| `accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC；ADMIN 端禁配 PUBLIC） |
+| `status` | string | 否 | 状态（1-启用，0-停用） |
+| `description` | string | 否 | 备注说明 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "name": "",
+  "type": "MENU",
+  "parentId": 0,
+  "scope": "ADMIN",
+  "code": "",
+  "path": "",
+  "activeMenu": "",
+  "icon": "",
+  "sort": 0,
+  "accessMode": "ROLE",
+  "status": "1",
+  "description": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultInteger |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultInteger`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | integer/int32 | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": 0,
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 权限资源管理树（完整四类节点）
+
+**GET** `/permission/tree`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `scope` | query | string | 否 | 所属端（ADMIN 后台，FRONT 前台） |
+| `includeDisabled` | query | boolean | 否 | 是否包含已停用及祖先停用节点 |
+
+#### 请求参数 `scope`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+ADMIN
+```
+
+#### 请求参数 `includeDisabled`
+
+**类型:** `boolean`
+
+##### 请求示例
+
+```
+true
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListPermissionTreeVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListPermissionTreeVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PermissionTreeVO[] | 否 | 响应数据 |
+| `data[]` | PermissionTreeVO | 否 | 权限资源管理树节点 |
+| `data[].id` | integer/int32 | 否 | 节点 ID |
+| `data[].parentId` | integer/int32 | 否 | 父节点 ID（0 表示根节点） |
+| `data[].scope` | string | 否 | 所属端（ADMIN/FRONT） |
+| `data[].type` | string | 否 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `data[].name` | string | 否 | 节点展示名称 |
+| `data[].code` | string | 否 | 权限标识码 |
+| `data[].path` | string | 否 | 前端路由路径 |
+| `data[].activeMenu` | string | 否 | 侧边栏高亮菜单路径（仅 ROUTE 使用） |
+| `data[].icon` | string | 否 | 图标 |
+| `data[].sort` | integer/int32 | 否 | 同级升序排序 |
+| `data[].accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC） |
+| `data[].status` | string | 否 | 状态（1-启用，0-停用） |
+| `data[].description` | string | 否 | 备注说明 |
+| `data[].createBy` | integer/int32 | 否 | 创建人用户 ID |
+| `data[].createTime` | string | 否 | 创建时间 |
+| `data[].updateTime` | string | 否 | 更新时间 |
+| `data[].effectiveEnabled` | boolean | 否 | 有效启用状态（自身及全部祖先均为启用时为 true） |
+| `data[].children` | PermissionTreeVO[] | 否 | 子节点列表 |
+| `data[].children[]` | PermissionTreeVO (循环引用) | 否 |  |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 0,
+      "parentId": 0,
+      "scope": "",
+      "type": "",
+      "name": "",
+      "code": "",
+      "path": "",
+      "activeMenu": "",
+      "icon": "",
+      "sort": 0,
+      "accessMode": "",
+      "status": "",
+      "description": "",
+      "createBy": 0,
+      "createTime": "2025-01-01 12:00:00",
+      "updateTime": "2025-01-01 12:00:00",
+      "effectiveEnabled": true,
+      "children": []
+    }
+  ],
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 角色已选权限节点集合
+
+**GET** `/permission/roleChoose`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `roleId` | query | integer/int32 | 是 | 角色 ID |
+| `scope` | query | string | 否 | 所属端（ADMIN 后台，FRONT 前台） |
+
+#### 请求参数 `roleId`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+#### 请求参数 `scope`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+ADMIN
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultRolePermissionChooseVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultRolePermissionChooseVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | RolePermissionChooseVO | 否 | 响应数据 角色已选权限节点回显 |
+| `data.checkedIds` | integer/int32[] | 否 | 已选中的实质节点（MENU/ROUTE/BUTTON）及全选 DIR 节点 ID 列表 |
+| `data.checkedIds[]` | integer/int32 | 否 |  |
+| `data.halfCheckedIds` | integer/int32[] | 否 | 部分子孙被选中的半选 DIR 节点 ID 列表 |
+| `data.halfCheckedIds[]` | integer/int32 | 否 |  |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "checkedIds": [
+      0
+    ],
+    "halfCheckedIds": [
+      0
+    ]
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 当前用户按端访问权限快照
+
+**GET** `/permission/myAccess`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `scope` | query | string | 否 | 所属端（ADMIN 后台，FRONT 前台） |
+
+#### 请求参数 `scope`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+FRONT
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultUserAccessVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultUserAccessVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | UserAccessVO | 否 | 响应数据 当前用户访问权限快照 |
+| `data.scope` | string | 否 | 所属端（ADMIN/FRONT） |
+| `data.menus` | PermissionNavTreeVO[] | 否 | 侧边栏导航菜单树（已裁剪空目录） |
+| `data.menus[]` | PermissionNavTreeVO | 否 | 导航菜单树节点 |
+| `data.menus[].id` | integer/int32 | 否 | 节点 ID |
+| `data.menus[].parentId` | integer/int32 | 否 | 父节点 ID |
+| `data.menus[].type` | string | 否 | 节点类型（DIR/MENU） |
+| `data.menus[].name` | string | 否 | 展示名称 |
+| `data.menus[].path` | string | 否 | 前端路由路径 |
+| `data.menus[].icon` | string | 否 | 图标 |
+| `data.menus[].description` | string | 否 | 描述说明 |
+| `data.menus[].sort` | integer/int32 | 否 | 排序值 |
+| `data.menus[].children` | PermissionNavTreeVO[] | 否 | 子菜单列表 |
+| `data.menus[].children[]` | PermissionNavTreeVO (循环引用) | 否 |  |
+| `data.routes` | PermissionRouteVO[] | 否 | 已授权路由列表（MENU + ROUTE） |
+| `data.routes[]` | PermissionRouteVO | 否 | 已授权路由视图对象 |
+| `data.routes[].id` | integer/int32 | 否 | 节点 ID |
+| `data.routes[].parentId` | integer/int32 | 否 | 父节点 ID |
+| `data.routes[].type` | string | 否 | 节点类型（MENU/ROUTE） |
+| `data.routes[].name` | string | 否 | 展示名称 |
+| `data.routes[].path` | string | 否 | 前端路由路径 |
+| `data.routes[].activeMenu` | string | 否 | 侧边栏高亮菜单路径（ROUTE 缺省时后端自动回溯最近 MENU 祖先） |
+| `data.routes[].icon` | string | 否 | 图标 |
+| `data.routes[].description` | string | 否 | 描述说明 |
+| `data.buttonCodes` | string[] | 否 | 已授权按钮权限码集合 |
+| `data.buttonCodes[]` | string | 否 |  |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "scope": "",
+    "menus": [
+      {
+        "id": 0,
+        "parentId": 0,
+        "type": "",
+        "name": "",
+        "path": "",
+        "icon": "",
+        "description": "",
+        "sort": 0,
+        "children": []
+      }
+    ],
+    "routes": [
+      {
+        "id": 0,
+        "parentId": 0,
+        "type": "",
+        "name": "",
+        "path": "",
+        "activeMenu": "",
+        "icon": "",
+        "description": ""
+      }
+    ],
+    "buttonCodes": [
+      ""
+    ]
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 权限节点详情
+
+**GET** `/permission/info`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | query | integer/int32 | 是 | 权限节点 ID |
+
+#### 请求参数 `id`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPermissionVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPermissionVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PermissionVO | 否 | 响应数据 权限资源视图对象 |
+| `data.id` | integer/int32 | 否 | 节点 ID |
+| `data.parentId` | integer/int32 | 否 | 父节点 ID（0 表示根节点） |
+| `data.scope` | string | 否 | 所属端（ADMIN/FRONT） |
+| `data.type` | string | 否 | 节点类型（DIR/MENU/ROUTE/BUTTON） |
+| `data.name` | string | 否 | 节点展示名称 |
+| `data.code` | string | 否 | 权限标识码 |
+| `data.path` | string | 否 | 前端路由路径 |
+| `data.activeMenu` | string | 否 | 侧边栏高亮菜单路径（仅 ROUTE 使用） |
+| `data.icon` | string | 否 | 图标 |
+| `data.sort` | integer/int32 | 否 | 同级升序排序 |
+| `data.accessMode` | string | 否 | 访问策略（ROLE/LOGIN/PUBLIC） |
+| `data.status` | string | 否 | 状态（1-启用，0-停用） |
+| `data.description` | string | 否 | 备注说明 |
+| `data.createBy` | integer/int32 | 否 | 创建人用户 ID |
+| `data.createTime` | string | 否 | 创建时间 |
+| `data.updateTime` | string | 否 | 更新时间 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "id": 0,
+    "parentId": 0,
+    "scope": "",
+    "type": "",
+    "name": "",
+    "code": "",
+    "path": "",
+    "activeMenu": "",
+    "icon": "",
+    "sort": 0,
+    "accessMode": "",
+    "status": "",
+    "description": "",
+    "createBy": 0,
+    "createTime": "2025-01-01 12:00:00",
+    "updateTime": "2025-01-01 12:00:00"
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 权限节点关联API路径关系树
+
+**GET** `/permission/apiPathTree`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `permissionId` | query | integer/int32 | 是 | 权限节点 ID |
+
+#### 请求参数 `permissionId`
 
 **类型:** `integer/int32`
 
@@ -2188,849 +3292,6 @@ _无请求体_
     "parentName": "",
     "children": []
   },
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-# 菜单管理
-
-## 修改菜单
-
-**POST** `/menu/update`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `MenuUpdateDTO` · **必填:** 是
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | integer/int32 | 是 | 菜单 ID |
-| `parentId` | integer/int32 | 否 | 父级菜单 ID |
-| `path` | string | 是 | 路由路径 |
-| `name` | string | 是 | 菜单名称 |
-| `description` | string | 否 | 描述 |
-| `icon` | string | 否 | 图标 |
-| `sort` | integer/int32 | 否 | 排序 |
-| `menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "id": 0,
-  "name": "",
-  "path": "",
-  "parentId": 0,
-  "description": "",
-  "icon": "",
-  "sort": 0,
-  "menuType": 0,
-  "whiteList": "0"
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultVoid |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | unknown | 否 | 响应数据 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {},
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 保存菜单及关联API
-
-**POST** `/menu/save`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `MenuSaveDTO` · **必填:** 是
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `menu` | MenuUpdateDTO | 是 | 菜单信息 修改菜单入参 |
-| `menu.id` | integer/int32 | 是 | 菜单 ID |
-| `menu.parentId` | integer/int32 | 否 | 父级菜单 ID |
-| `menu.path` | string | 是 | 路由路径 |
-| `menu.name` | string | 是 | 菜单名称 |
-| `menu.description` | string | 否 | 描述 |
-| `menu.icon` | string | 否 | 图标 |
-| `menu.sort` | integer/int32 | 否 | 排序 |
-| `menu.menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `menu.whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `apiPathTree` | ApiPathServerTreeVO[] | 否 | 关联的 API 路径关系树 |
-| `apiPathTree[]` | ApiPathServerTreeVO | 否 | API路径服务树节点 |
-| `apiPathTree[].server` | string | 否 | 服务名称 |
-| `apiPathTree[].groups` | ApiPathGroupVO[] | 否 | 分组列表 |
-| `apiPathTree[].groups[]` | ApiPathGroupVO | 否 | API路径分组节点 |
-| `apiPathTree[].groups[].groupName` | string | 否 | 分组名称 |
-| `apiPathTree[].groups[].apiPaths` | ApiPathBindVO[] | 否 | 分组下的接口列表 |
-| `apiPathTree[].groups[].apiPaths[]` | ApiPathBindVO | 否 | 带绑定状态的 API 路径视图对象 |
-| `apiPathTree[].groups[].apiPaths[].path` | string | 否 | API 路径 |
-| `apiPathTree[].groups[].apiPaths[].server` | string | 否 | 服务名称 |
-| `apiPathTree[].groups[].apiPaths[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `apiPathTree[].groups[].apiPaths[].name` | string | 否 | 接口名称 |
-| `apiPathTree[].groups[].apiPaths[].groupName` | string | 否 | 分组名称 |
-| `apiPathTree[].groups[].apiPaths[].createTime` | string | 否 | 创建时间 |
-| `apiPathTree[].groups[].apiPaths[].updateTime` | string | 否 | 更新时间 |
-| `apiPathTree[].groups[].apiPaths[].roleBind` | boolean | 否 | 是否已绑定 |
-| `apiPathTree[].groups[].apiPaths[].whiteListStr` | string | 否 | 是否白名单文案 |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "menu": {
-    "id": 0,
-    "name": "",
-    "path": "",
-    "parentId": 0,
-    "description": "",
-    "icon": "",
-    "sort": 0,
-    "menuType": 0,
-    "whiteList": "0"
-  },
-  "apiPathTree": [
-    {
-      "server": "",
-      "groups": [
-        {
-          "groupName": "",
-          "apiPaths": [
-            {
-              "path": "",
-              "server": "",
-              "whiteList": "",
-              "name": "",
-              "groupName": "",
-              "createTime": "2025-01-01 12:00:00",
-              "updateTime": "2025-01-01 12:00:00",
-              "roleBind": true,
-              "whiteListStr": ""
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultVoid |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | unknown | 否 | 响应数据 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {},
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 删除菜单
-
-**POST** `/menu/remove`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `id` | query | integer/int32 | 是 | 菜单 ID |
-
-#### 请求参数 `id`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
-0
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultVoid |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | unknown | 否 | 响应数据 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {},
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 分页查询菜单
-
-**POST** `/menu/queryPage`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `MenuQueryDTO` · **必填:** 否
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
-| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
-| `search` | string | 否 | 通用搜索关键字 |
-| `menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "size": 10,
-  "current": 1,
-  "search": "",
-  "menuType": -1
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultPageResultMenuVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultPageResultMenuVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | PageResultMenuVO | 否 | 响应数据 分页响应结果 |
-| `data.records` | MenuVO[] | 否 | 当前页数据列表 |
-| `data.records[]` | MenuVO | 否 | 菜单视图对象 |
-| `data.records[].id` | integer/int32 | 否 | 菜单 ID |
-| `data.records[].parentId` | integer/int32 | 否 | 父级菜单 ID |
-| `data.records[].path` | string | 否 | 路由路径 |
-| `data.records[].name` | string | 否 | 菜单名称 |
-| `data.records[].description` | string | 否 | 描述 |
-| `data.records[].userId` | string | 否 | 创建人 ID |
-| `data.records[].icon` | string | 否 | 图标 |
-| `data.records[].sort` | integer/int32 | 否 | 排序 |
-| `data.records[].menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `data.records[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `data.records[].createTime` | string | 否 | 创建时间 |
-| `data.records[].updateTime` | string | 否 | 更新时间 |
-| `data.total` | integer/int64 | 否 | 总记录数 |
-| `data.size` | integer/int64 | 否 | 每页条数 |
-| `data.current` | integer/int64 | 否 | 当前页码 |
-| `data.pages` | integer/int64 | 否 | 总页数 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {
-    "records": [
-      {
-        "id": 0,
-        "parentId": 0,
-        "path": "",
-        "name": "",
-        "description": "",
-        "userId": "",
-        "icon": "",
-        "sort": 0,
-        "menuType": 0,
-        "whiteList": "",
-        "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00"
-      }
-    ],
-    "total": 0,
-    "size": 0,
-    "current": 0,
-    "pages": 0
-  },
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 新增菜单
-
-**POST** `/menu/add`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `MenuCreateDTO` · **必填:** 是
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `parentId` | integer/int32 | 否 | 父级菜单 ID（默认 -1 后台根，-2 前台根） |
-| `path` | string | 是 | 路由路径 |
-| `name` | string | 是 | 菜单名称 |
-| `description` | string | 否 | 描述 |
-| `icon` | string | 否 | 图标 |
-| `sort` | integer/int32 | 否 | 排序 |
-| `menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "name": "",
-  "path": "",
-  "parentId": -1,
-  "description": "",
-  "icon": "",
-  "sort": 0,
-  "menuType": -1,
-  "whiteList": "0"
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultInteger |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultInteger`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | integer/int32 | 否 | 响应数据 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": 0,
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 当前用户有权限的菜单树
-
-**GET** `/menu/menuTree`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `menuType` | query | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-
-#### 请求参数 `menuType`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
--2
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultListMenuTreeVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultListMenuTreeVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | MenuTreeVO[] | 否 | 响应数据 |
-| `data[]` | MenuTreeVO | 否 | 菜单树节点 |
-| `data[].id` | integer/int32 | 否 | 菜单 ID |
-| `data[].parentId` | integer/int32 | 否 | 父级菜单 ID |
-| `data[].path` | string | 否 | 路由路径 |
-| `data[].name` | string | 否 | 菜单名称 |
-| `data[].description` | string | 否 | 描述 |
-| `data[].userId` | string | 否 | 创建人 ID |
-| `data[].icon` | string | 否 | 图标 |
-| `data[].sort` | integer/int32 | 否 | 排序 |
-| `data[].menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `data[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `data[].createTime` | string | 否 | 创建时间 |
-| `data[].updateTime` | string | 否 | 更新时间 |
-| `data[].children` | MenuTreeVO[] | 否 | 子菜单列表 |
-| `data[].children[]` | MenuTreeVO (循环引用) | 否 |  |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 0,
-      "parentId": 0,
-      "path": "",
-      "name": "",
-      "description": "",
-      "userId": "",
-      "icon": "",
-      "sort": 0,
-      "menuType": 0,
-      "whiteList": "",
-      "createTime": "2025-01-01 12:00:00",
-      "updateTime": "2025-01-01 12:00:00",
-      "children": []
-    }
-  ],
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 全部菜单树
-
-**GET** `/menu/menuTreeAll`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `menuType` | query | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-
-#### 请求参数 `menuType`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
--1
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultListMenuTreeVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultListMenuTreeVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | MenuTreeVO[] | 否 | 响应数据 |
-| `data[]` | MenuTreeVO | 否 | 菜单树节点 |
-| `data[].id` | integer/int32 | 否 | 菜单 ID |
-| `data[].parentId` | integer/int32 | 否 | 父级菜单 ID |
-| `data[].path` | string | 否 | 路由路径 |
-| `data[].name` | string | 否 | 菜单名称 |
-| `data[].description` | string | 否 | 描述 |
-| `data[].userId` | string | 否 | 创建人 ID |
-| `data[].icon` | string | 否 | 图标 |
-| `data[].sort` | integer/int32 | 否 | 排序 |
-| `data[].menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `data[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `data[].createTime` | string | 否 | 创建时间 |
-| `data[].updateTime` | string | 否 | 更新时间 |
-| `data[].children` | MenuTreeVO[] | 否 | 子菜单列表 |
-| `data[].children[]` | MenuTreeVO (循环引用) | 否 |  |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": [
-    {
-      "id": 0,
-      "parentId": 0,
-      "path": "",
-      "name": "",
-      "description": "",
-      "userId": "",
-      "icon": "",
-      "sort": 0,
-      "menuType": 0,
-      "whiteList": "",
-      "createTime": "2025-01-01 12:00:00",
-      "updateTime": "2025-01-01 12:00:00",
-      "children": []
-    }
-  ],
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 角色已选菜单 ID 集合
-
-**GET** `/menu/menuChoose`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `roleId` | query | integer/int32 | 是 | 角色 ID |
-| `menuType` | query | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-
-#### 请求参数 `roleId`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
-0
-```
-
-#### 请求参数 `menuType`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
--1
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultListInteger |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultListInteger`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | integer/int32[] | 否 | 响应数据 |
-| `data[]` | integer/int32 | 否 |  |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": [
-    0
-  ],
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 菜单详情
-
-**GET** `/menu/info`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `id` | query | integer/int32 | 是 | 菜单 ID |
-
-#### 请求参数 `id`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
-0
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultMenuVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultMenuVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | MenuVO | 否 | 响应数据 菜单视图对象 |
-| `data.id` | integer/int32 | 否 | 菜单 ID |
-| `data.parentId` | integer/int32 | 否 | 父级菜单 ID |
-| `data.path` | string | 否 | 路由路径 |
-| `data.name` | string | 否 | 菜单名称 |
-| `data.description` | string | 否 | 描述 |
-| `data.userId` | string | 否 | 创建人 ID |
-| `data.icon` | string | 否 | 图标 |
-| `data.sort` | integer/int32 | 否 | 排序 |
-| `data.menuType` | integer/int32 | 否 | 菜单类型（-1 后台，-2 前台） |
-| `data.whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `data.createTime` | string | 否 | 创建时间 |
-| `data.updateTime` | string | 否 | 更新时间 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {
-    "id": 0,
-    "parentId": 0,
-    "path": "",
-    "name": "",
-    "description": "",
-    "userId": "",
-    "icon": "",
-    "sort": 0,
-    "menuType": 0,
-    "whiteList": "",
-    "createTime": "2025-01-01 12:00:00",
-    "updateTime": "2025-01-01 12:00:00"
-  },
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 菜单关联API路径关系树
-
-**GET** `/menu/apiPathTreeWithMenu`
-
-### 请求参数
-
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `menuId` | query | integer/int32 | 是 | 菜单 ID |
-
-#### 请求参数 `menuId`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
-0
-```
-
-### 请求体
-
-_无请求体_
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultListApiPathServerTreeVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultListApiPathServerTreeVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | ApiPathServerTreeVO[] | 否 | 响应数据 |
-| `data[]` | ApiPathServerTreeVO | 否 | API路径服务树节点 |
-| `data[].server` | string | 否 | 服务名称 |
-| `data[].groups` | ApiPathGroupVO[] | 否 | 分组列表 |
-| `data[].groups[]` | ApiPathGroupVO | 否 | API路径分组节点 |
-| `data[].groups[].groupName` | string | 否 | 分组名称 |
-| `data[].groups[].apiPaths` | ApiPathBindVO[] | 否 | 分组下的接口列表 |
-| `data[].groups[].apiPaths[]` | ApiPathBindVO | 否 | 带绑定状态的 API 路径视图对象 |
-| `data[].groups[].apiPaths[].path` | string | 否 | API 路径 |
-| `data[].groups[].apiPaths[].server` | string | 否 | 服务名称 |
-| `data[].groups[].apiPaths[].whiteList` | string | 否 | 是否白名单（1-是，0-否） |
-| `data[].groups[].apiPaths[].name` | string | 否 | 接口名称 |
-| `data[].groups[].apiPaths[].groupName` | string | 否 | 分组名称 |
-| `data[].groups[].apiPaths[].createTime` | string | 否 | 创建时间 |
-| `data[].groups[].apiPaths[].updateTime` | string | 否 | 更新时间 |
-| `data[].groups[].apiPaths[].roleBind` | boolean | 否 | 是否已绑定 |
-| `data[].groups[].apiPaths[].whiteListStr` | string | 否 | 是否白名单文案 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": [
-    {
-      "server": "",
-      "groups": [
-        {
-          "groupName": "",
-          "apiPaths": [
-            {
-              "path": "",
-              "server": "",
-              "whiteList": "",
-              "name": "",
-              "groupName": "",
-              "createTime": "2025-01-01 12:00:00",
-              "updateTime": "2025-01-01 12:00:00",
-              "roleBind": true,
-              "whiteListStr": ""
-            }
-          ]
-        }
-      ]
-    }
-  ],
   "msg": "请求成功",
   "timestamp": 0
 }

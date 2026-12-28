@@ -12,10 +12,10 @@ import {
 import { usePathname } from "next/navigation";
 import { readLastChatSessionId, useAiChat } from "@/hooks/useAiChat";
 import { useAuth } from "@/hooks/useAuth";
-import { useMenuTree } from "@/hooks/useMenuTree";
+import { useAccess } from "@/hooks/useAccess";
 import { useMounted } from "@/hooks/useMounted";
-import { hasMenuPath } from "@/lib/nav-match";
-import { MENU_TYPE } from "@/types";
+import { hasRouteAccess } from "@/lib/nav-match";
+import { PERMISSION_SCOPE } from "@/types";
 
 export type AiPanelMode = "dock" | "float";
 
@@ -68,8 +68,6 @@ export interface AiChatContextValue {
   isChatRoute: boolean;
   /** 当前是否处于桌面挤压停靠展开态（用于同步 --ai-panel-w 与自动折叠左栏） */
   dockActive: boolean;
-  /** 是否拥有 /chat 菜单权限（策略 A：控制「全屏打开」按钮显隐） */
-  canAccessFullChat: boolean;
   /** 正在拖拽调整面板宽度（禁用过渡动画与页面文字选中） */
   dragging: boolean;
   setDragging: (v: boolean) => void;
@@ -96,13 +94,25 @@ export function AiChatProvider({ children }: { children: ReactNode }) {
     );
   }
 
+  return <AiChatAccessGuard>{children}</AiChatAccessGuard>;
+}
+
+// 伴随面板与右侧触发器统一跟随 /chat（FRONT 路由权限）显隐：无权限时不挂载状态机与快捷键。
+function AiChatAccessGuard({ children }: { children: ReactNode }) {
+  const { routes: frontRoutes } = useAccess(PERMISSION_SCOPE.FRONT);
+
+  if (!hasRouteAccess(frontRoutes, AI_CHAT_ROUTE)) {
+    return (
+      <AiChatContext.Provider value={null}>{children}</AiChatContext.Provider>
+    );
+  }
+
   return <AiChatAuthedProvider>{children}</AiChatAuthedProvider>;
 }
 
 function AiChatAuthedProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const chat = useAiChat();
-  const { menu: frontMenu } = useMenuTree(MENU_TYPE.FRONT);
 
   const [open, setOpen] = useState(false);
   const [mode, setModeState] = useState<AiPanelMode>(readStoredMode);
@@ -130,7 +140,6 @@ function AiChatAuthedProvider({ children }: { children: ReactNode }) {
     maxAllowedWidth,
   );
   const dockActive = open && !isChatRoute && canDock && mode === "dock";
-  const canAccessFullChat = !!(frontMenu && hasMenuPath(frontMenu, AI_CHAT_ROUTE));
 
   // 同步根 CSS 变量 --ai-panel-w，供 SystemPromptBanner 等 fixed 元素避让右侧挤压面板。
   useEffect(() => {
@@ -247,7 +256,6 @@ function AiChatAuthedProvider({ children }: { children: ReactNode }) {
         canDock,
         isChatRoute,
         dockActive,
-        canAccessFullChat,
         dragging,
         setDragging,
         openPanel,

@@ -23,7 +23,7 @@ import { UserMobilePanel } from "@/components/user-menu/UserMobilePanel";
 import { useNavTo } from "@/hooks/useNavTo";
 import { menuContains } from "@/lib/nav-match";
 import { cn } from "@/lib/utils";
-import type { Menu as NavMenu } from "@/types";
+import type { PermissionNavNode } from "@/types";
 
 // 移动菜单一级行：选中 = 反白实心胶囊 + 右侧品牌圆点。
 function mobileRowClass(active: boolean) {
@@ -42,7 +42,7 @@ export function MobileNavDrawer({
   activeKey,
   authenticated,
 }: {
-  navItems: NavMenu[];
+  navItems: PermissionNavNode[];
   activePath?: string;
   activeKey: string | null;
   authenticated: boolean;
@@ -72,10 +72,10 @@ export function MobileNavDrawer({
         </SheetHeader>
         <nav className="flex flex-1 flex-col gap-0.5 overflow-y-auto p-3">
           {navItems.map((item) => {
-            const active = item.path === activeKey;
+            const active = String(item.id) === activeKey;
             if (item.children?.length) {
               return (
-                <Collapsible key={item.path} defaultOpen={active} className="group/mobile">
+                <Collapsible key={item.id} defaultOpen={active} className="group/mobile">
                   <CollapsibleTrigger
                     className={cn(mobileRowClass(false), active && "font-medium text-foreground")}
                   >
@@ -87,14 +87,15 @@ export function MobileNavDrawer({
                     <div className="mx-1 mt-1 mb-1.5 flex flex-col gap-0.5 rounded-lg bg-foreground/[0.04] p-1 dark:bg-black/28">
                       {item.children.map((c) => {
                         const childActive = menuContains(c, activePath);
+                        const childHref = c.path ?? "/";
                         return (
                           <Link
-                            key={c.path}
-                            href={c.path}
+                            key={c.id}
+                            href={childHref}
                             aria-current={childActive ? "page" : undefined}
                             onClick={(e) => {
                               close();
-                              navTo(e, c.path);
+                              if (c.path) navTo(e, c.path);
                             }}
                             className={cn(
                               "relative flex min-h-9 w-full flex-col items-start justify-center gap-0.5 rounded-[calc(var(--radius)*0.75)] py-1.5 pr-3 pl-7 text-sm transition-[background-color,color,box-shadow] duration-150",
@@ -124,14 +125,15 @@ export function MobileNavDrawer({
               );
             }
 
+            const href = item.path ?? "/";
             return (
               <Link
-                key={item.path}
-                href={item.path}
+                key={item.id}
+                href={href}
                 aria-current={active ? "page" : undefined}
                 onClick={(e) => {
                   close();
-                  navTo(e, item.path);
+                  if (item.path) navTo(e, item.path);
                 }}
                 className={mobileRowClass(active)}
               >

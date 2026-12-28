@@ -2,17 +2,19 @@
 
 import { Fragment } from "react";
 import { usePathname } from "next/navigation";
-import { useMenuTree } from "@/hooks/useMenuTree";
-import { findMenuTrail } from "@/lib/nav-match";
-import { MENU_TYPE } from "@/types";
+import { useAccess } from "@/hooks/useAccess";
+import { useCurrentSearch } from "@/hooks/useActiveMenu";
+import { findNavTrail } from "@/lib/nav-match";
+import { PERMISSION_SCOPE } from "@/types";
 import { cn } from "@/lib/utils";
 
 // 前台侧栏模式面包屑（方案 B 无界画布）：轻量斜杠路径，未配在菜单里的页面走友好兜底。
 export function FrontBreadcrumb() {
   const pathname = usePathname();
-  const { menu } = useMenuTree(MENU_TYPE.FRONT);
+  const search = useCurrentSearch();
+  const { menus, routes } = useAccess(PERMISSION_SCOPE.FRONT);
 
-  let trail = findMenuTrail(menu ?? [], pathname);
+  let trail = findNavTrail(menus ?? [], routes, pathname, search);
   if (trail.length === 0) {
     if (pathname === "/") {
       trail = ["首页"];

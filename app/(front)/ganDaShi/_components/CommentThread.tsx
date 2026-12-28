@@ -36,11 +36,15 @@ const REPLY_PAGE_SIZE = 10;
 export function CommentThread({
   comment: root,
   postId,
+  canAddComment = false,
+  canDeleteCommentPerm = false,
   onRootDeleted,
   onReplayCountDelta,
 }: {
   comment: GanDaShiComment;
   postId: string;
+  canAddComment?: boolean;
+  canDeleteCommentPerm?: boolean;
   onRootDeleted: () => void;
   onReplayCountDelta: (delta: number) => void;
 }) {
@@ -220,6 +224,7 @@ export function CommentThread({
 
   const canDeleteComment = (c: GanDaShiComment) =>
     !!(
+      canDeleteCommentPerm &&
       user &&
       (user.admin ||
         (c.createBy != null &&
@@ -275,32 +280,36 @@ export function CommentThread({
           />
         </div>
 
-        <div className="mt-2.5 flex items-center gap-4 pl-10 text-xs text-muted-foreground">
-          <button
-            type="button"
-            onClick={openReplyToRoot}
-            className="transition-colors hover:text-foreground"
-          >
-            回复
-          </button>
-          {root.replayCount > 0 && (
-            <button
-              type="button"
-              onClick={toggleExpanded}
-              className="inline-flex items-center gap-1 font-medium text-foreground/75 transition-colors hover:text-brand"
-            >
-              <span>
-                {expanded ? "收起回复" : `展开 ${root.replayCount} 条回复`}
-              </span>
-              <ChevronDown
-                className={cn(
-                  "size-3.5 transition-transform",
-                  expanded && "rotate-180",
-                )}
-              />
-            </button>
-          )}
-        </div>
+        {(canAddComment || root.replayCount > 0) && (
+          <div className="mt-2.5 flex items-center gap-4 pl-10 text-xs text-muted-foreground">
+            {canAddComment && (
+              <button
+                type="button"
+                onClick={openReplyToRoot}
+                className="transition-colors hover:text-foreground"
+              >
+                回复
+              </button>
+            )}
+            {root.replayCount > 0 && (
+              <button
+                type="button"
+                onClick={toggleExpanded}
+                className="inline-flex items-center gap-1 font-medium text-foreground/75 transition-colors hover:text-brand"
+              >
+                <span>
+                  {expanded ? "收起回复" : `展开 ${root.replayCount} 条回复`}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    "size-3.5 transition-transform",
+                    expanded && "rotate-180",
+                  )}
+                />
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 二级楼中楼（柔和浅底从属容器，明显弱于主评层级） */}
@@ -374,15 +383,17 @@ export function CommentThread({
                       />
                     </div>
 
-                    <div className="mt-1.5 pl-8">
-                      <button
-                        type="button"
-                        onClick={() => openReplyToReply(r)}
-                        className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        回复
-                      </button>
-                    </div>
+                    {canAddComment && (
+                      <div className="mt-1.5 pl-8">
+                        <button
+                          type="button"
+                          onClick={() => openReplyToReply(r)}
+                          className="text-[11px] text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          回复
+                        </button>
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -406,7 +417,7 @@ export function CommentThread({
       )}
 
       {/* 内嵌回复表单 */}
-      {replyOpen && (
+      {canAddComment && replyOpen && (
         <div className="mt-3 ml-10 space-y-2.5 rounded-xl border border-border/60 bg-background/70 p-3">
           {replayTarget && (
             <span className="block text-xs text-muted-foreground">

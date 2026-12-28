@@ -13,7 +13,7 @@ import { RequireAdmin } from "@/components/RequireAdmin";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 import { ConsoleBreadcrumb } from "./_components/ConsoleBreadcrumb";
 import { ConsoleSidebar } from "./_components/ConsoleSidebar";
 
@@ -21,7 +21,7 @@ import { ConsoleSidebar } from "./_components/ConsoleSidebar";
 // 用 MutationObserver 防止 Next.js 在仅改 query 的软导航（如 ?tableId=）时把 <title> 覆写回默认值。
 function ConsoleTitleSync() {
   const pathname = usePathname();
-  const activeMenu = useActiveMenu(MENU_TYPE.CONSOLE);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.ADMIN);
 
   useEffect(() => {
     const label = activeMenu?.name ?? (pathname === "/console" ? "仪表盘" : "");

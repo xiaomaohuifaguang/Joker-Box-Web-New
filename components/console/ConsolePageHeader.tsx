@@ -7,7 +7,7 @@ import { MenuIcon } from "@/components/menuIcons";
 import { OBSIDIAN_INK_VARS } from "@/components/user-menu/obsidian";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { cn } from "@/lib/utils";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 
 /** 曜石冠顶条上的次要描边按钮样式，供各后台页右侧操作按钮复用。 */
 export const CREST_OUTLINE_BTN_CLASS =
@@ -47,7 +47,7 @@ export function ConsolePageHeader({
   actions?: ReactNode;
   className?: string;
 }) {
-  const activeMenu = useActiveMenu(MENU_TYPE.CONSOLE);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.ADMIN);
   const menuName = activeMenu?.name?.trim() || undefined;
   const menuDesc = activeMenu?.description?.trim() || undefined;
   const resolvedTitle = title ?? menuName ?? defaultTitle ?? "";
@@ -68,7 +68,7 @@ export function ConsolePageHeader({
         {leading}
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-white/12 bg-white/8 text-(--ink-brand)">
           {useMenuIcon ? (
-            <MenuIcon name={activeMenu.icon} className="size-4.5" />
+            <MenuIcon name={activeMenu.icon ?? undefined} className="size-4.5" />
           ) : Icon ? (
             <Icon className="size-4.5" />
           ) : (

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-import type {DynamicFormFieldGroupTemplate} from "@/types";
+import { PERMISSION_SCOPE, type DynamicFormFieldGroupTemplate } from "@/types";
 import {Button} from "@/components/ui/button";
 import { LayoutGrid, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
 import { ConsolePageHeader } from "@/components/console/ConsolePageHeader";
@@ -11,10 +11,12 @@ import { ObsidianConfirmDialog } from "@/components/console/ObsidianConfirmDialo
 import {Input} from "@/components/ui/input";
 import {Table, TableBody, TableCell, TableHead, TableHeader, TableRow} from "@/components/ui/table";
 import {Skeleton} from "@/components/ui/skeleton";
+import { useAccess } from "@/hooks/useAccess";
 import {useDynamicFormFieldGroupTemplatePage} from "@/hooks/useDynamicFormFieldGroupTemplatePage";
 import {toast} from "sonner";
 import { notifyApiError } from "@/lib/api";
 import {removeDynamicFormFieldGroupTemplate} from "@/lib/api/dynamicFormFieldGroupTemplate";
+import { PERM } from "@/lib/permission-codes";
 import { DynamicFormFieldGroupTemplateFormDialog } from "./_components/DynamicFormFieldGroupTemplateFormDialog";
 import { fieldsFromTemplate, rulesFromTemplate } from "@/app/console/form/fieldTemplate";
 import { DataPagination } from "@/components/DataPagination";
@@ -34,6 +36,12 @@ function rulesSummary(raw?: string): string {
 
 
 export default function DynamicFormFieldGroupTemplatePage() {
+    const { hasPerm } = useAccess(PERMISSION_SCOPE.ADMIN);
+    const canAdd = hasPerm(PERM.form.grouptemplate.add);
+    const canEdit = hasPerm(PERM.form.grouptemplate.edit);
+    const canDelete = hasPerm(PERM.form.grouptemplate.delete);
+    const showActions = canEdit || canDelete;
+    const colSpan = showActions ? 6 : 5;
 
     const [searchInput, setSearchInput] = useState("");
     const [search, setSearch] = useState("");
@@ -101,10 +109,12 @@ export default function DynamicFormFieldGroupTemplatePage() {
                 icon={LayoutGrid}
                 defaultSubtitle={`共 ${total.toLocaleString()} 个字段组合模板`}
                 actions={
-                    <Button onClick={openAdd} size="sm" className="h-8">
-                        <Plus className="size-3.5" />
-                        新增模板
-                    </Button>
+                    canAdd ? (
+                        <Button onClick={openAdd} size="sm" className="h-8">
+                            <Plus className="size-3.5" />
+                            新增模板
+                        </Button>
+                    ) : undefined
                 }
             />
 
@@ -152,14 +162,14 @@ export default function DynamicFormFieldGroupTemplatePage() {
                             <TableHead className="hidden md:table-cell">描述</TableHead>
                             <TableHead className="hidden md:table-cell">字段模板集</TableHead>
                             <TableHead className="hidden md:table-cell">联动规则</TableHead>
-                            <TableHead className="w-24 text-right">操作</TableHead>
+                            {showActions && <TableHead className="w-24 text-right">操作</TableHead>}
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {loading ? (
                             Array.from({ length: 5 }).map((_, i) => (
                                 <TableRow key={i}>
-                                    {Array.from({ length: 6 }).map((_, j) => (
+                                    {Array.from({ length: colSpan }).map((_, j) => (
                                         <TableCell
                                             key={j}
                                             className={j === 0 || j === 2 || j === 3 || j === 4 ? "hidden md:table-cell" : ""}
@@ -170,7 +180,11 @@ export default function DynamicFormFieldGroupTemplatePage() {
                                 </TableRow>
                             ))
                         ) : records.length === 0 ? (
-                            <TableEmptyRow colSpan={6} title="暂无字段组模板" description="调整搜索条件，或点右上角新增。" />
+                            <TableEmptyRow
+                                colSpan={colSpan}
+                                title="暂无字段组模板"
+                                description={canAdd ? "调整搜索条件，或点右上角新增。" : "调整搜索条件后再试。"}
+                            />
                         ) : (
                             records.map((record) => (
                                 <TableRow key={record.id} className="group">
@@ -189,28 +203,34 @@ export default function DynamicFormFieldGroupTemplatePage() {
                                     <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                                         {rulesSummary(record.linkageRules)}
                                     </TableCell>
-                            <TableCell className="text-right">
-                                <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
-                                    <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8"
-                                            onClick={() => openEdit(record)}
-                                    aria-label="编辑"
-                                    >
-                                    <Pencil className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                            variant="ghost"
-                                            size="icon"
-                                            className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                                            onClick={() => setDeleting(record)}
-                                    aria-label="删除"
-                                    >
-                                    <Trash2 className="h-4 w-4" />
-                                    </Button>
-                                </div>
-                            </TableCell>
+                            {showActions && (
+                                <TableCell className="text-right">
+                                    <div className="flex justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
+                                        {canEdit && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8"
+                                                onClick={() => openEdit(record)}
+                                                aria-label="编辑"
+                                            >
+                                                <Pencil className="h-4 w-4" />
+                                            </Button>
+                                        )}
+                                        {canDelete && (
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
+                                                className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                                                onClick={() => setDeleting(record)}
+                                                aria-label="删除"
+                                            >
+                                                <Trash2 className="h-4 w-4" />
+                                            </Button>
+                                        )}
+                                    </div>
+                                </TableCell>
+                            )}
                         </TableRow>
                         ))
                         )}

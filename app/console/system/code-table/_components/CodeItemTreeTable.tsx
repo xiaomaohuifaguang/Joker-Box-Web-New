@@ -272,6 +272,9 @@ export function CodeItemTreeTable({
   loading,
   isTree,
   dragDisabled = false,
+  canAdd = true,
+  canEdit = true,
+  canDelete = true,
   onEdit,
   onAddChild,
   onDelete,
@@ -281,6 +284,9 @@ export function CodeItemTreeTable({
   loading: boolean;
   isTree: boolean;
   dragDisabled?: boolean;
+  canAdd?: boolean;
+  canEdit?: boolean;
+  canDelete?: boolean;
   onEdit: (item: CodeItem) => void;
   onAddChild: (parent: CodeItem) => void;
   onDelete: (item: CodeItem) => void;
@@ -319,7 +325,7 @@ export function CodeItemTreeTable({
     }),
   );
 
-  const canDrag = !reordering && !dragDisabled;
+  const canDrag = !reordering && !dragDisabled && canEdit;
   const totalCount = useMemo(() => collectAllIds(localTree).size, [localTree]);
   const activeSubtree = useMemo(
     () => (activeId != null ? findNodeAndSubtree(localTree, activeId) : null),
@@ -561,7 +567,7 @@ export function CodeItemTreeTable({
               <div>
                 <p className="text-sm font-medium text-foreground">暂无码表项</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  新建一个码表项开始。
+                  {canAdd ? "新建一个码表项开始。" : "当前码表下暂无码表项。"}
                 </p>
               </div>
             </div>
@@ -588,6 +594,9 @@ export function CodeItemTreeTable({
                       dropPos={rowDropPos}
                       canDrag={canDrag}
                       dragDisabled={dragDisabled}
+                      canAdd={canAdd}
+                      canEdit={canEdit}
+                      canDelete={canDelete}
                       descendantCount={
                         activeId === node.id ? activeDescendantCount : 0
                       }
@@ -679,6 +688,9 @@ function SortableRow({
   dropPos,
   canDrag,
   dragDisabled,
+  canAdd,
+  canEdit,
+  canDelete,
   descendantCount,
   onToggleExpand,
   onEdit,
@@ -694,6 +706,9 @@ function SortableRow({
   dropPos: DropZone | null;
   canDrag: boolean;
   dragDisabled: boolean;
+  canAdd: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   descendantCount: number;
   onToggleExpand: () => void;
   onEdit: () => void;
@@ -734,7 +749,13 @@ function SortableRow({
         disabled={!canDrag}
         {...attributes}
         {...listeners}
-        title={dragDisabled ? "筛选状态下暂不支持拖拽排序" : "拖拽排序"}
+        title={
+          dragDisabled
+            ? "筛选状态下暂不支持拖拽排序"
+            : !canEdit
+              ? "无排序权限"
+              : "拖拽排序"
+        }
         className="flex h-8 w-8 cursor-grab touch-none items-center justify-center rounded text-muted-foreground hover:text-foreground active:cursor-grabbing disabled:cursor-not-allowed disabled:opacity-35"
         aria-label="拖拽排序"
       >
@@ -798,16 +819,18 @@ function SortableRow({
             : "opacity-60 group-hover:opacity-100",
         )}
       >
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7"
-          onClick={onEdit}
-          aria-label="编辑"
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        {isTree && (
+        {canEdit && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7"
+            onClick={onEdit}
+            aria-label="编辑"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </Button>
+        )}
+        {isTree && canAdd && (
           <Button
             variant="ghost"
             size="icon"
@@ -818,15 +841,17 @@ function SortableRow({
             <Plus className="h-3.5 w-3.5" />
           </Button>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
-          aria-label="删除"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
+        {canDelete && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+            onClick={onDelete}
+            aria-label="删除"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </Button>
+        )}
       </div>
 
       {dropPos === "inside" && (

@@ -4,16 +4,16 @@ import { Fragment } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronRight } from "lucide-react";
 import { useCurrentSearch } from "@/hooks/useActiveMenu";
-import { useMenuTree } from "@/hooks/useMenuTree";
-import { findMenuTrail } from "@/lib/nav-match";
-import { MENU_TYPE } from "@/types";
+import { useAccess } from "@/hooks/useAccess";
+import { findNavTrail } from "@/lib/nav-match";
+import { PERMISSION_SCOPE } from "@/types";
 
-// 后台顶栏面包屑（方案 C 精工壳体）：纯文本祖先 + 末段精工边框胶囊。
+// 后台顶栏面包屑（方案 C 精工壳体）：纯文本祖先 + 末段精工边框胶囊（支持 ROUTE 追加自身名称）。
 export function ConsoleBreadcrumb() {
   const pathname = usePathname();
   const search = useCurrentSearch();
-  const { menu } = useMenuTree(MENU_TYPE.CONSOLE);
-  let trail = findMenuTrail(menu ?? [], pathname, search);
+  const { menus, routes } = useAccess(PERMISSION_SCOPE.ADMIN);
+  let trail = findNavTrail(menus ?? [], routes, pathname, search);
 
   if (trail.length === 0 && pathname === "/console") {
     trail = ["仪表盘"];

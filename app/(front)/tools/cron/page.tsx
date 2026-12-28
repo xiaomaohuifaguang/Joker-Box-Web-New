@@ -7,7 +7,7 @@ import { Container } from "@/components/Container";
 import { RequirePermission } from "@/components/RequirePermission";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { useMounted } from "@/hooks/useMounted";
-import { MENU_TYPE } from "@/types";
+import { PERMISSION_SCOPE } from "@/types";
 import { CronSidebar } from "./_components/CronSidebar";
 import { CronTimeline } from "./_components/CronTimeline";
 import { CronWorkbench } from "./_components/CronWorkbench";
@@ -51,7 +51,7 @@ export default function CronPage() {
 
 // 方案 B · 浮岛工作坊：杂志感页头 + 居中超大五段舞台卡 + 聚焦单段编辑浮岛条 + 时间轴/预设双浮岛。
 function CronTool() {
-  const activeMenu = useActiveMenu(MENU_TYPE.FRONT);
+  const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle = activeMenu?.name?.trim() || "Cron 时间表达式";
   const menuDesc =
     activeMenu?.description?.trim() ||

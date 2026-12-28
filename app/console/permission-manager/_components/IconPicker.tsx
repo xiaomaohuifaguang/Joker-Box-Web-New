@@ -24,6 +24,13 @@ export function IconPicker({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const rootRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      panelRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    }
+  }, [open]);
 
   // 搜索跨类别过滤；无命中的类别整体隐藏。
   const filteredGroups = useMemo(() => {
@@ -91,7 +98,10 @@ export function IconPicker({
       </div>
 
       {open && (
-        <div className="absolute top-full left-0 z-50 mt-1 w-72 rounded-md border bg-popover p-0 text-popover-foreground shadow-md">
+        <div
+          ref={panelRef}
+          className="absolute top-full left-0 z-50 mt-1 w-72 rounded-md border bg-popover p-0 text-popover-foreground shadow-md"
+        >
           <div className="border-b p-2">
             <div className="relative">
               <Search className="absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
