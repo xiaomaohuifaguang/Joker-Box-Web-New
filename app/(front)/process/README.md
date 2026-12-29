@@ -35,7 +35,7 @@ state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分�
 ## 视觉与布局（方案 A 列表 + 方案 B1 自适应工单页）
 
 - **申请中心 / 审批中心列表**（**方案 A · 浮岛签批台**）：通过 `useActiveMenu(PERMISSION_SCOPE.FRONT)` 优先带入菜单图标/标题/描述（回退 `${processTypeName(processType)}申请中心` / `审批中心`）。申请中心顶部为快捷发起浮岛网格（`StartProcessSection`，超 6 项出现筛选框）；两中心列表均为圆角浮岛卡 + 胶囊页签 + 圆角搜索框 + 底部分页栏。
-- **四工单视图**（`StartView` / `EditView` / `DetailView` / `HandleView`，**方案 B1 · 自适应居中收束**）：通过 `useHasVisibleProcessForm` 判定当前是否有可见表单字段——有可见字段时走 **8/4 双栏签批台**（左表单单据 / 右粘性工单信息与操作栏，`ProcessFlowButtons` 用 `fullWidth`）；无表单或全部隐藏时自动收束为 **居中 `max-w-2xl` 精致批办卡**，避免左侧大片留白。
+- **四工单视图**（`StartView` / `EditView` / `DetailView` / `HandleView`，**方案 B1 · 自适应居中收束**）：外层统一固定 `@container/work max-w-6xl`（消除加载态→无表单态及联动切换时的水平跳动）。通过 `useHasVisibleProcessForm` 判定当前是否有可见表单字段——有可见字段时走 **`@4xl/work` 8/4 双栏签批台**（按容器宽度自动缩单栏，兼容 `side` 侧栏与右侧 AI 伴随面板；左表单单据 / 右粘性工单信息与操作栏，`ProcessFlowButtons` 用 `fullWidth`）；无表单或全部隐藏时自动收束为 **居中 `w-full max-w-4xl` 自适应批办卡**（与独立动态表单纸宽度对齐，避免左侧大片留白）。
 
 ## 各 `_components/`
 
