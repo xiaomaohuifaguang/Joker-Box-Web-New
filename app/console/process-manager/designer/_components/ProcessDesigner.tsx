@@ -1061,10 +1061,16 @@ function DesignerInner({
         id: `n_${newNodeIdSuffix()}`,
         type: kind as ProcessNodeKind,
         position: centerPos(kind as ProcessNodeKind),
-        // 默认名=类型标签+下一个同类序号（用户任务2）；新建 userTask 默认预勾「通过」操作按钮（与发布强校验对齐）。
+        // 默认名=类型标签+下一个同类序号（用户任务2）；新建 userTask 默认预填指定+单人审批+「通过」操作按钮（与发布强校验对齐）。
         data: {
           label: nextKindLabel(kind as ProcessNodeKind, nodes),
-          ...(kind === "userTask" ? { actionButtons: "pass" } : {}),
+          ...(kind === "userTask"
+            ? {
+                assigneeStrategy: "specified",
+                approvalMode: "single",
+                actionButtons: "pass",
+              }
+            : {}),
         },
       };
       setNodes((nds) => nds.concat(node));
@@ -1322,6 +1328,8 @@ function DesignerInner({
             deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
             nodesDraggable={editing}
             nodesConnectable={editing}
+            // 关闭点击连线：避免误触锚点进入无视觉反馈的 clickconnecting 态导致仅出点 startEvent 摘掉 connectionindicator 无法拉线
+            connectOnClick={false}
             elementsSelectable={!sim}
             fitView
             proOptions={{ hideAttribution: true }}

@@ -767,10 +767,13 @@ _无请求体_
 | `data.taskForm.globalForm.formInstanceId` | string | 否 | 关联表单实例 ID（实例详情回填时有值） |
 | `data.nextUserTaskInfos` | NextUserTaskInfoVO[] | 否 | 下一跳用户任务候选信息 |
 | `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
-| `data.nextUserTaskInfos[].type` | integer/int32 | 否 | 审批类型编码（0~9） |
+| `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
+| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / or_sign） |
+| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
+| `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
 | `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
 | `data.nextUserTaskInfos[].nodeName` | string | 否 | 节点名称 |
-| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 CHOOSE / CHOOSE_COUNTERSIGN / CHOOSE_OR_SIGN 类型有值） |
+| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseRequired=true 时有值） |
 | `data.nextUserTaskInfos[].candidateUsers[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
 | `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
 | `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
@@ -1028,7 +1031,10 @@ _无请求体_
     },
     "nextUserTaskInfos": [
       {
-        "type": 0,
+        "assigneeStrategy": "",
+        "approvalMode": "",
+        "chooseRequired": true,
+        "chooseMultiple": true,
         "nodeId": "",
         "nodeName": "",
         "candidateUsers": [
@@ -2871,10 +2877,13 @@ _无请求体_
 | `data.startForm.globalForm.formInstanceId` | string | 否 | 关联表单实例 ID（实例详情回填时有值） |
 | `data.nextUserTaskInfos` | NextUserTaskInfoVO[] | 否 | 下一跳用户任务候选信息 |
 | `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
-| `data.nextUserTaskInfos[].type` | integer/int32 | 否 | 审批类型编码（0~9） |
+| `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
+| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / or_sign） |
+| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
+| `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
 | `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
 | `data.nextUserTaskInfos[].nodeName` | string | 否 | 节点名称 |
-| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 CHOOSE / CHOOSE_COUNTERSIGN / CHOOSE_OR_SIGN 类型有值） |
+| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseRequired=true 时有值） |
 | `data.nextUserTaskInfos[].candidateUsers[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
 | `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
 | `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
@@ -3062,7 +3071,10 @@ _无请求体_
     },
     "nextUserTaskInfos": [
       {
-        "type": 0,
+        "assigneeStrategy": "",
+        "approvalMode": "",
+        "chooseRequired": true,
+        "chooseMultiple": true,
         "nodeId": "",
         "nodeName": "",
         "candidateUsers": [

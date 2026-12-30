@@ -48,11 +48,11 @@ import {
 } from "../../application/_components/ProcessForm";
 import {
   NextTaskCandidatePicker,
+  chooseTypeInfos,
   missingChooseNodes,
 } from "../../application/_components/NextTaskCandidatePicker";
 import { ProcessWorkHeader } from "../../application/_components/ProcessWorkHeader";
 import {
-  NEXT_TASK_CHOOSE_TYPES,
   PROCESS_BUTTON_ACTIONS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
@@ -60,8 +60,8 @@ import {
 } from "@/types";
 
 // 处理任务视图（方案 B1 · 自适应居中收束）：
-// 有可见表单时走 8/4 双栏签批台（左表单 / 右粘性工单信息与签批决策）；
-// 未绑定表单或节点无可见字段时收束为居中 max-w-2xl 精致批办卡，避免左侧大片留白。
+// 外层固定 @container/work max-w-6xl；有可见表单时 @4xl/work 走 8/4 双栏签批台（左表单 / 右粘性工单信息与签批决策），窄容器自动缩单栏；
+// 未绑定表单或节点无可见字段时收束为居中 w-full max-w-4xl 精致批办卡，避免左侧大片留白。
 export function HandleView({
   instanceId,
   taskId,
@@ -79,7 +79,7 @@ export function HandleView({
   const [loading, setLoading] = useState(true);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // 下一用户任务候选人选择（7/8/9）：nodeId -> 选中人员 id 集合。
+  // 下一用户任务候选人选择（prev_choose）：nodeId -> 选中人员 id 集合。
   const [choose, setChoose] = useState<Record<string, number[]>>({});
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
@@ -144,13 +144,7 @@ export function HandleView({
 
   const hasChooseCandidates =
     pendingDirectReturn?.gatewayGuardEnabled === true &&
-    (detail?.nextUserTaskInfos?.some(
-      (n) =>
-        n.type != null &&
-        (NEXT_TASK_CHOOSE_TYPES as readonly number[]).includes(n.type) &&
-        (n.candidateUsers?.length ?? 0) > 0,
-    ) ??
-      false);
+    chooseTypeInfos(detail?.nextUserTaskInfos).length > 0;
 
   // 点按钮 -> 通过/提交前前置校验表单与候选人（避免先填意见后报错白填、弹窗遮挡字段）；通过后开确认框（清空意见/节点/重置重提策略）。
   function openConfirm(action: "pass" | "reject" | "back") {
@@ -202,7 +196,7 @@ export function HandleView({
       toast.error("请选择驳回的目标节点");
       return;
     }
-    // 通过时校验 7/8/9 候选人已选；命中直返栈时跳过前置强拦（未触发网关降级直返无需选人，真降级由后端提示补选）。
+    // 通过时校验 prev_choose 候选人已选；命中直返栈时跳过前置强拦（未触发网关降级直返无需选人，真降级由后端提示补选）。
     if (confirmAction === "pass" && pendingDirectReturn == null) {
       const missing = missingChooseNodes(detail?.nextUserTaskInfos, choose);
       if (missing.length > 0) {
@@ -320,12 +314,7 @@ export function HandleView({
   const hasPass = actions.includes("pass");
 
   return (
-    <Container
-      className={cn(
-        "flex-1 py-8 md:py-10",
-        loading || hasVisibleForm ? "max-w-6xl" : "max-w-2xl",
-      )}
-    >
+    <Container className="@container/work max-w-6xl flex-1 py-8 md:py-10">
       <div className="mb-3">
         <Button
           variant="ghost"
@@ -339,8 +328,8 @@ export function HandleView({
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="space-y-4 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm lg:col-span-8">
+        <div className="grid grid-cols-1 gap-5 @4xl/work:grid-cols-12">
+          <div className="space-y-4 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm @4xl/work:col-span-8">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-9 w-72 max-w-full" />
             <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
@@ -349,19 +338,19 @@ export function HandleView({
               <Skeleton className="h-24 w-full rounded-xl sm:col-span-2" />
             </div>
           </div>
-          <div className="space-y-4 lg:col-span-4">
+          <div className="space-y-4 @4xl/work:col-span-4">
             <Skeleton className="h-40 w-full rounded-2xl" />
             <Skeleton className="h-44 w-full rounded-2xl" />
           </div>
         </div>
       ) : detail == null ? (
-        <div className="rounded-2xl border border-border/65 bg-surface px-6 py-16 text-center text-sm text-muted-foreground shadow-sm">
+        <div className="mx-auto w-full max-w-4xl rounded-2xl border border-border/65 bg-surface px-6 py-16 text-center text-sm text-muted-foreground shadow-sm">
           加载失败，请返回重试。
         </div>
       ) : hasVisibleForm ? (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-5 @4xl/work:grid-cols-12">
           {/* 左 8 列：表单单据 */}
-          <article className="space-y-6 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-7 lg:col-span-8">
+          <article className="space-y-6 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-7 @4xl/work:col-span-8">
             <header className="border-b border-border/60 pb-5">
               <p className="font-mono text-xs tracking-wider text-muted-foreground">
                 <span className="mr-0.5 text-foreground/70">№</span>
@@ -389,7 +378,7 @@ export function HandleView({
           </article>
 
           {/* 右 4 列：粘性工单信息 + 签批决策台 */}
-          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--front-chrome-h,4rem)+1rem)] lg:col-span-4 lg:self-start">
+          <aside className="space-y-4 @4xl/work:sticky @4xl/work:top-[calc(var(--front-chrome-h,4rem)+1rem)] @4xl/work:col-span-4 @4xl/work:self-start">
             <section className="rounded-2xl border border-border/65 bg-surface p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">工单信息</span>
@@ -478,8 +467,8 @@ export function HandleView({
           </aside>
         </div>
       ) : (
-        /* 无可见表单：收束为居中 max-w-2xl 精致批办卡 */
-        <article className="rounded-2xl border border-border/65 bg-surface shadow-sm">
+        /* 无可见表单：收束为居中 w-full max-w-4xl 自适应批办卡 */
+        <article className="mx-auto w-full max-w-4xl rounded-2xl border border-border/65 bg-surface shadow-sm">
           <div className="rounded-t-2xl border-b border-border/65 bg-background/40 px-6 py-6 sm:px-7">
             <ProcessWorkHeader
               code={detail.code}

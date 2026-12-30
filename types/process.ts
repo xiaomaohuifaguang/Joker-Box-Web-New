@@ -196,7 +196,7 @@ export interface ProcessValidationIssue {
   targetId?: string | null;
   /** 节点或连线显示名称 */
   targetName?: string | null;
-  /** 出错配置项键名（如 approvalType / candidateUsers / ruleTree / defaultFlow 等） */
+  /** 出错配置项键名（如 assigneeStrategy / approvalMode / candidateUsers / ruleTree / defaultFlow 等） */
   field?: string | null;
   /** 面向用户的中文提示 */
   message: string;
@@ -341,7 +341,7 @@ export interface ProcessInstance {
   pendingDirectReturn?: PendingDirectReturn | null;
   /** 任务表单（含已存数据 value；无表单缺省） */
   taskForm?: TaskFormVO;
-  /** 可能的下一个用户任务（info 返回，与 processDefinitionName 同级；含 7/8/9 时需处理人预选定人） */
+  /** 可能的下一个用户任务（info 返回，与 processDefinitionName 同级；含 prev_choose 时需处理人预选定人） */
   nextUserTaskInfos?: NextUserTaskInfo[];
   /** 创建时间（yyyy-MM-dd HH:mm:ss） */
   createTime?: string;
@@ -388,7 +388,7 @@ export interface ProcessStartPayload {
   title?: string;
   /** 全局主表单填报数据（fieldId -> value） */
   globalFormData?: Record<string, unknown>;
-  /** 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表；仅含 7/8/9 节点） */
+  /** 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表；仅含 prev_choose 节点） */
   nodeCandidateUsersChoose?: Record<string, number[]>;
 }
 
@@ -561,7 +561,7 @@ export interface ProcessStartInfo {
   deletable?: boolean;
   /** 发起表单（流程未绑定/节点继承时缺省） */
   startForm?: TaskFormVO;
-  /** 可能的下一个用户任务（startInfo 返回，与 processName 同级；含 7/8/9 时需处理人预选定人） */
+  /** 可能的下一个用户任务（startInfo 返回，与 processName 同级；含 prev_choose 时需处理人预选定人） */
   nextUserTaskInfos?: NextUserTaskInfo[];
 }
 
@@ -595,9 +595,25 @@ export interface TaskFormVO {
   globalForm?: ProcessForm;
 }
 
-// ===== 下一用户任务候选人选择（审批类型 7/8/9 上一节点选择）=====
+// ===== 审批策略正交模型（AssigneeStrategy × ApprovalMode）=====
 
-// 可选候选人（NextUserTaskInfo.candidateUsers 元素）。
+/** 审批人分配策略：applicant_self 申请人本人 / specified 指定候选范围 / random 候选范围随机抽取 / prev_choose 上一节点办理人指定 */
+export type ProcessAssigneeStrategy =
+  | "applicant_self"
+  | "specified"
+  | "random"
+  | "prev_choose";
+
+/** 审批办理模式：single 单人审批 / claim 候选池认领 / countersign 并行会签 / or_sign 并行或签 */
+export type ProcessApprovalMode =
+  | "single"
+  | "claim"
+  | "countersign"
+  | "or_sign";
+
+// ===== 下一用户任务候选人选择（prev_choose 上一节点指定）=====
+
+// 可选候选人（NextUserTaskInfo.candidateUsers 元素，复用 UserSelectorVO）。
 export interface NextTaskCandidate {
   /** 用户id */
   id?: number;
@@ -608,19 +624,20 @@ export interface NextTaskCandidate {
 }
 
 // 可能的下一个用户任务（startInfo 与 processName 同级 / info 与 processDefinitionName 同级）。
-// 仅当 type 为 7/8/9（上一节点选择1人/多人会签/多人或签）时才返回 candidateUsers，需处理人预先选定处理人。
+// 仅当 chooseRequired === true（prev_choose）时返回 candidateUsers，需处理人预先选定处理人。
 export interface NextUserTaskInfo {
-  /** 审批类型（对应后台配置）：7 上一节点选择1人(单选) / 8 上一节点选择多人会签(多选) / 9 上一节点选择多人或签(多选) */
-  type?: number;
+  /** 审批人分配策略编码 */
+  assigneeStrategy?: ProcessAssigneeStrategy | (string & {});
+  /** 审批办理模式编码 */
+  approvalMode?: ProcessApprovalMode | (string & {});
+  /** 是否需要上一节点办理人选择审批人 */
+  chooseRequired?: boolean;
+  /** 选人时是否允许多选（true 多选，false 单选） */
+  chooseMultiple?: boolean;
   /** 节点id */
   nodeId?: string;
   /** 节点名称 */
   nodeName?: string;
-  /** 可选候选人（仅 type=7/8/9 返回；其它审批类型不返回） */
+  /** 可选候选人（仅 chooseRequired=true 返回；其它策略不返回） */
   candidateUsers?: NextTaskCandidate[];
 }
-
-// 需要处理人预先选人的审批类型（上一节点选择）。7=单选，8/9=多选。
-export const NEXT_TASK_CHOOSE_TYPES = [7, 8, 9] as const;
-// 单选类型（上一节点选择1人）；其余 8/9 为多选。
-export const NEXT_TASK_SINGLE_TYPE = 7;

@@ -14,7 +14,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Container } from "@/components/Container";
 import { ProcessFlowButtons } from "@/components/process-flow/ProcessFlowButtons";
-import { cn } from "@/lib/utils";
 import {
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
@@ -29,7 +28,7 @@ import {
 } from "./ProcessForm";
 
 // 查看实例详情视图（方案 B1 · 自适应居中收束）：
-// 有可见表单时走 8/4 双栏；无表单或全隐藏时收束为居中 max-w-2xl 批办卡。
+// 外层固定 @container/work max-w-6xl；有可见表单时 @4xl/work 走 8/4 双栏，窄容器自动缩单栏；无表单或全隐藏时收束为居中 w-full max-w-4xl 批办卡。
 // showClaim=true（待认领进入）时，提供「确认认领」按钮。
 export function DetailView({
   instanceId,
@@ -121,12 +120,7 @@ export function DetailView({
   ) : null;
 
   return (
-    <Container
-      className={cn(
-        "flex-1 py-8 md:py-10",
-        loading || hasVisibleForm ? "max-w-6xl" : "max-w-2xl",
-      )}
-    >
+    <Container className="@container/work max-w-6xl flex-1 py-8 md:py-10">
       <div className="mb-3">
         <Button
           variant="ghost"
@@ -140,8 +134,8 @@ export function DetailView({
       </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
-          <div className="space-y-4 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm lg:col-span-8">
+        <div className="grid grid-cols-1 gap-5 @4xl/work:grid-cols-12">
+          <div className="space-y-4 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm @4xl/work:col-span-8">
             <Skeleton className="h-4 w-32" />
             <Skeleton className="h-9 w-72 max-w-full" />
             <div className="grid grid-cols-1 gap-4 pt-3 sm:grid-cols-2">
@@ -150,18 +144,18 @@ export function DetailView({
               <Skeleton className="h-24 w-full rounded-xl sm:col-span-2" />
             </div>
           </div>
-          <div className="space-y-4 lg:col-span-4">
+          <div className="space-y-4 @4xl/work:col-span-4">
             <Skeleton className="h-44 w-full rounded-2xl" />
           </div>
         </div>
       ) : detail == null ? (
-        <div className="rounded-2xl border border-border/65 bg-surface px-6 py-16 text-center text-sm text-muted-foreground shadow-sm">
+        <div className="mx-auto w-full max-w-4xl rounded-2xl border border-border/65 bg-surface px-6 py-16 text-center text-sm text-muted-foreground shadow-sm">
           加载失败，请返回重试。
         </div>
       ) : hasVisibleForm ? (
-        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <div className="grid grid-cols-1 items-start gap-5 @4xl/work:grid-cols-12">
           {/* 左 8 列：只读表单单据 */}
-          <article className="space-y-6 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-7 lg:col-span-8">
+          <article className="space-y-6 rounded-2xl border border-border/65 bg-surface p-6 shadow-sm sm:p-7 @4xl/work:col-span-8">
             <header className="flex flex-wrap items-end justify-between gap-3 border-b border-border/60 pb-5">
               <div className="min-w-0">
                 <p className="font-mono text-xs tracking-wider text-muted-foreground">
@@ -188,7 +182,7 @@ export function DetailView({
           </article>
 
           {/* 右 4 列：粘性工单信息 + 任务认领 */}
-          <aside className="space-y-4 lg:sticky lg:top-[calc(var(--front-chrome-h,4rem)+1rem)] lg:col-span-4 lg:self-start">
+          <aside className="space-y-4 @4xl/work:sticky @4xl/work:top-[calc(var(--front-chrome-h,4rem)+1rem)] @4xl/work:col-span-4 @4xl/work:self-start">
             <section className="rounded-2xl border border-border/65 bg-surface p-5 shadow-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-muted-foreground">工单信息</span>
@@ -251,8 +245,8 @@ export function DetailView({
           </aside>
         </div>
       ) : (
-        /* 无可见表单：居中 max-w-2xl 精致详情卡 */
-        <article className="rounded-2xl border border-border/65 bg-surface shadow-sm">
+        /* 无可见表单：居中 w-full max-w-4xl 自适应详情卡 */
+        <article className="mx-auto w-full max-w-4xl rounded-2xl border border-border/65 bg-surface shadow-sm">
           <div className="rounded-t-2xl border-b border-border/65 bg-background/40 px-6 py-6 sm:px-7">
             <ProcessWorkHeader
               code={detail.code}

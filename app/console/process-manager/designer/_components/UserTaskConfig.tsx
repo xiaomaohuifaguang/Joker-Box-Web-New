@@ -27,6 +27,7 @@ import {
   type ProcessFlowNode,
   type ProcessNodeData,
 } from "@/components/process-flow/nodes";
+import type { ProcessApprovalMode, ProcessAssigneeStrategy } from "@/types";
 import {
   CandidateDeptsSelect,
   CandidateRolesSelect,
@@ -43,26 +44,49 @@ import {
   type UserTaskActionKey,
 } from "./UserTaskActionsDialog";
 
-// 审批类型（approvalType）。value 为字符串入 node.data。
-const APPROVAL_TYPES = [
-  { value: "0", label: "申请人自审" },
-  { value: "1", label: "会签" },
-  { value: "2", label: "或签" },
-  { value: "3", label: "随机1人" },
-  { value: "4", label: "认领" },
-  { value: "5", label: "随机多人会签" },
-  { value: "6", label: "随机多人或签" },
-  { value: "7", label: "上一节点选择1人" },
-  { value: "8", label: "上一节点选择多人会签" },
-  { value: "9", label: "上一节点选择多人或签" },
+// 审批人分配策略与合法办理模式矩阵（单一真源，与后端 AssigneeStrategyEnum 对齐）。
+const ASSIGNEE_STRATEGIES: ReadonlyArray<{
+  value: ProcessAssigneeStrategy;
+  label: string;
+  shortLabel: string;
+  modes: readonly ProcessApprovalMode[];
+}> = [
+  {
+    value: "applicant_self",
+    label: "申请人本人",
+    shortLabel: "申请人本人",
+    modes: ["single"],
+  },
+  {
+    value: "specified",
+    label: "指定候选范围",
+    shortLabel: "指定",
+    modes: ["single", "claim", "countersign", "or_sign"],
+  },
+  {
+    value: "random",
+    label: "候选范围随机抽取",
+    shortLabel: "随机",
+    modes: ["single", "countersign", "or_sign"],
+  },
+  {
+    value: "prev_choose",
+    label: "上一节点指定",
+    shortLabel: "上节点选",
+    modes: ["single", "countersign", "or_sign"],
+  },
 ];
 
-// 申请人自审：申请人本人审批，无需候选人/通过率/随机人数等联动配置。
-const SELF_REVIEW_TYPE = "0";
-// 随机多人审批类型（可配 randomCount 随机人数）：随机多人会签5/或签6。
-const RANDOM_MULTI_TYPES = ["5", "6"];
-// 会签类审批类型（可配 passRate 通过率）：会签1 / 随机多人会签5 / 上一节点选择多人会签8。
-const COUNTERSIGN_TYPES = ["1", "5", "8"];
+// 审批办理模式（单一真源，与后端 ApprovalModeEnum 对齐）。
+const APPROVAL_MODES: ReadonlyArray<{
+  value: ProcessApprovalMode;
+  label: string;
+}> = [
+  { value: "single", label: "单人审批" },
+  { value: "claim", label: "候选池认领" },
+  { value: "countersign", label: "并行会签" },
+  { value: "or_sign", label: "并行或签" },
+];
 
 // 会签节点被退回时的重审粒度（backMultiInstancePolicy，默认 re_approve_all）。
 const BACK_MULTI_INSTANCE_POLICIES = [
@@ -71,13 +95,43 @@ const BACK_MULTI_INSTANCE_POLICIES = [
 ];
 
 const APPROVAL_SECTION_FIELDS = new Set([
-  "approvalType",
+  "assigneeStrategy",
+  "approvalMode",
   "autoApproveIfSelf",
   "passRate",
   "backMultiInstancePolicy",
   "randomCount",
   "candidateUsers",
 ]);
+
+function isRandomMultiMode(strategy: string, mode: string): boolean {
+  return strategy === "random" && (mode === "countersign" || mode === "or_sign");
+}
+
+// 策略/模式切换时的附属字段清理（所见即所存）。
+function buildApprovalPatch(
+  nextStrategy: string,
+  nextMode: string,
+  current: ProcessNodeData,
+): Partial<ProcessNodeData> {
+  const isCountersign = nextMode === "countersign";
+  const isRandomMulti = isRandomMultiMode(nextStrategy, nextMode);
+  const patch: Partial<ProcessNodeData> = {
+    assigneeStrategy: nextStrategy,
+    approvalMode: nextMode,
+    randomCount: isRandomMulti ? (current.randomCount ?? 1) : undefined,
+    passRate: isCountersign ? (current.passRate ?? "1.00") : undefined,
+    backMultiInstancePolicy: isCountersign
+      ? current.backMultiInstancePolicy
+      : undefined,
+  };
+  if (nextStrategy === "applicant_self") {
+    patch.candidateUsers = undefined;
+    patch.candidateRoles = undefined;
+    patch.candidateDepts = undefined;
+  }
+  return patch;
+}
 const ACTION_SECTION_FIELDS = new Set(["actionButtons", "backTargetAllowed"]);
 const FORM_SECTION_FIELDS = new Set(["inheritMainForm", "fieldPermissions"]);
 
@@ -302,7 +356,8 @@ export function UserTaskConfig({
   const [activeAction, setActiveAction] = useState<UserTaskActionKey>("back");
 
   const d = node.data;
-  const approvalType = d.approvalType ?? "";
+  const assigneeStrategy = d.assigneeStrategy ?? "";
+  const approvalMode = d.approvalMode ?? "";
   const passRate = d.passRate ?? "1.00";
   const names = d.__names ?? {};
   const actionButtons = splitCsv(d.actionButtons);
@@ -312,7 +367,12 @@ export function UserTaskConfig({
   const backTargetAllowed = d.backTargetAllowed !== false;
   const backMultiInstancePolicy = d.backMultiInstancePolicy ?? "re_approve_all";
   const randomCount = d.randomCount ?? 1;
-  const isSelfReview = approvalType === SELF_REVIEW_TYPE;
+  const isSelfReview = assigneeStrategy === "applicant_self";
+  const isCountersign = approvalMode === "countersign";
+  const isRandomMulti = isRandomMultiMode(assigneeStrategy, approvalMode);
+  const isSpecifiedSingle =
+    assigneeStrategy === "specified" && approvalMode === "single";
+  const candidateUserCount = splitCsv(d.candidateUsers).length;
   const isApplyNode = node.id === APPLY_NODE.nodeId;
   const autoApproveIfSelf = d.autoApproveIfSelf === "1";
 
@@ -399,9 +459,16 @@ export function UserTaskConfig({
     onChange(patch);
   }
 
-  const isCountersign = COUNTERSIGN_TYPES.includes(approvalType);
-  const approvalLabel = APPROVAL_TYPES.find((t) => t.value === approvalType)?.label ?? "未选择";
-  const approvalSummary = isCountersign ? `${approvalLabel} ${passRate}` : approvalLabel;
+  const strategyMeta = ASSIGNEE_STRATEGIES.find((s) => s.value === assigneeStrategy);
+  const allowedModes = strategyMeta
+    ? APPROVAL_MODES.filter((m) => strategyMeta.modes.includes(m.value))
+    : APPROVAL_MODES;
+  const modeLabel = APPROVAL_MODES.find((m) => m.value === approvalMode)?.label;
+  const approvalSummary = isSelfReview
+    ? "申请人本人"
+    : strategyMeta && modeLabel
+      ? `${strategyMeta.shortLabel} · ${modeLabel}${isCountersign ? ` ${passRate}` : ""}`
+      : strategyMeta?.label ?? modeLabel ?? "未配置";
 
   const enabledWithConfig = USER_TASK_ACTIONS.filter(
     (a) => a.hasConfig && actionButtons.includes(a.key),
@@ -432,38 +499,53 @@ export function UserTaskConfig({
         forceOpenToken={forceApprovalToken}
       >
         <div
-          data-validation-field="approvalType"
-          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "approvalType"))}
+          data-validation-field="assigneeStrategy"
+          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "assigneeStrategy"))}
         >
-          <Label className="text-xs text-muted-foreground">审批类型</Label>
+          <Label className="text-xs text-muted-foreground">分配策略</Label>
           <Select
-            value={approvalType}
+            value={assigneeStrategy}
             onValueChange={(v) => {
-              const patch: Partial<ProcessNodeData> = { approvalType: v };
-              if (RANDOM_MULTI_TYPES.includes(v)) patch.randomCount = d.randomCount ?? 1;
-              else patch.randomCount = undefined;
-              if (COUNTERSIGN_TYPES.includes(v)) {
-                patch.passRate = d.passRate ?? "1.00";
-              } else {
-                patch.passRate = undefined;
-                patch.backMultiInstancePolicy = undefined;
-              }
-              if (v === SELF_REVIEW_TYPE) {
-                patch.candidateUsers = undefined;
-                patch.candidateRoles = undefined;
-                patch.candidateDepts = undefined;
-              }
-              onChange(patch);
+              const allowed =
+                ASSIGNEE_STRATEGIES.find((s) => s.value === v)?.modes ??
+                (["single"] as const);
+              const nextMode = allowed.some((m) => m === approvalMode)
+                ? approvalMode
+                : allowed[0];
+              onChange(buildApprovalPatch(v, nextMode, d));
             }}
             disabled={readOnly || isApplyNode}
           >
             <SelectTrigger className="h-8 w-full text-xs">
-              <SelectValue placeholder="选择审批类型" />
+              <SelectValue placeholder="选择分配策略" />
             </SelectTrigger>
             <SelectContent position="popper">
-              {APPROVAL_TYPES.map((t) => (
-                <SelectItem key={t.value} value={t.value} className="text-xs">
-                  {t.label}
+              {ASSIGNEE_STRATEGIES.map((s) => (
+                <SelectItem key={s.value} value={s.value} className="text-xs">
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div
+          data-validation-field="approvalMode"
+          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "approvalMode"))}
+        >
+          <Label className="text-xs text-muted-foreground">办理模式</Label>
+          <Select
+            value={approvalMode}
+            onValueChange={(v) => onChange(buildApprovalPatch(assigneeStrategy, v, d))}
+            disabled={readOnly || isApplyNode || isSelfReview}
+          >
+            <SelectTrigger className="h-8 w-full text-xs">
+              <SelectValue placeholder="选择办理模式" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {allowedModes.map((m) => (
+                <SelectItem key={m.value} value={m.value} className="text-xs">
+                  {m.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -524,7 +606,7 @@ export function UserTaskConfig({
           </div>
         )}
 
-        {RANDOM_MULTI_TYPES.includes(approvalType) && (
+        {isRandomMulti && (
           <div
             data-validation-field="randomCount"
             className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "randomCount"))}
@@ -557,6 +639,21 @@ export function UserTaskConfig({
               validationFieldHighlight(highlightField, "candidateUsers"),
             )}
           >
+            {isSpecifiedSingle && (
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                单人审批须最终仅解析出 1 名办理人（如 1 名用户或仅含 1 人的角色/部门）。
+              </p>
+            )}
+
+            {isSpecifiedSingle && candidateUserCount > 1 && (
+              <div className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] leading-relaxed text-warning">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  当前已直接选择 {candidateUserCount} 名用户，单人审批仅允许 1 人；多人请切换为认领、会签、或签或随机抽取。
+                </span>
+              </div>
+            )}
+
             <div className="grid gap-1">
               <Label className="text-xs text-muted-foreground">候选用户</Label>
               <CandidateUsersSelect

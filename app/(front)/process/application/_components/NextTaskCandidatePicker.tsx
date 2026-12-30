@@ -4,31 +4,28 @@ import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
-import {
-  NEXT_TASK_CHOOSE_TYPES,
-  NEXT_TASK_SINGLE_TYPE,
-  type NextUserTaskInfo,
-} from "@/types";
+import type { NextTaskCandidate, NextUserTaskInfo } from "@/types";
 
-// 下一用户任务候选人选择（审批类型 7/8/9「上一节点选择」）。
-// 仅渲染需处理人预先选人的节点（type∈{7,8,9} 且有 candidateUsers）；其它审批类型后端不返回候选人、不展示。
+function candidateLabel(u: NextTaskCandidate): string {
+  return u.nickname || u.username || `#${u.id}`;
+}
+
+// 下一用户任务候选人选择（prev_choose「上一节点指定」）。
+// 仅渲染需处理人预先选人的节点（chooseRequired === true 且有 candidateUsers）；其它策略后端不返回候选人、不展示。
 // 每个节点一个「选择器」：触发器 + 内联绝对定位下拉面板（不 portal——portal 面板易被遮挡/截获点击，且宽度对齐要靠 trigger-width 变量）。
-//   7 单选（点选即关、再选替换；点已选=取消）；8/9 多选（面板常开切换）。面板带搜索过滤。
-// 值=Record<nodeId, number[]>（选中人员 id 集合）：7 单选（集合大小 1），8/9 多选。提交时装进 ProcessHandleParam.nodeCandidateUsersChoose。
+//   chooseMultiple !== true 单选（点选即关、再选替换；点已选=取消）；chooseMultiple === true 多选（面板常开切换）。面板带搜索过滤。
+// 值=Record<nodeId, number[]>（选中人员 id 集合）：单选集合大小 1，多选 ≥1。提交时装进 nodeCandidateUsersChoose。
 
-// 需要选人的下一任务（type∈{7,8/9} 且有候选人可选）。
+// 需要选人的下一任务（chooseRequired === true 且有候选人可选）。
 export function chooseTypeInfos(
   infos?: NextUserTaskInfo[],
 ): NextUserTaskInfo[] {
   return (infos ?? []).filter(
-    (i) =>
-      i.type != null &&
-      (NEXT_TASK_CHOOSE_TYPES as readonly number[]).includes(i.type) &&
-      (i.candidateUsers?.length ?? 0) > 0,
+    (i) => i.chooseRequired === true && (i.candidateUsers?.length ?? 0) > 0,
   );
 }
 
-// 校验：每个需选人节点都已选（7 选 1，8/9 至少 1）。返回缺失的节点名列表（空=通过）。
+// 校验：每个需选人节点都已选（单选选 1，多选至少 1）。返回缺失的节点名列表（空=通过）。
 export function missingChooseNodes(
   infos: NextUserTaskInfo[] | undefined,
   value: Record<string, number[]>,
@@ -47,7 +44,7 @@ export function NextTaskCandidatePicker({
   className,
   onChange,
 }: {
-  /** 可能的下一用户任务（内部过滤出需选人的 7/8/9） */
+  /** 可能的下一用户任务（内部过滤出需选人的 prev_choose 节点） */
   infos?: NextUserTaskInfo[];
   /** 当前选择：nodeId -> 选中人员 id 集合 */
   value: Record<string, number[]>;
@@ -104,7 +101,7 @@ function NodeCandidateSelect({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
-  const single = info.type === NEXT_TASK_SINGLE_TYPE;
+  const single = info.chooseMultiple !== true;
   const candidates = (info.candidateUsers ?? []).filter((u) => u.id != null);
 
   // 点外部收起（pointerdown，与 MultiSelectControl 一致）。
@@ -142,13 +139,15 @@ function NodeCandidateSelect({
 
   const q = query.trim().toLowerCase();
   const filtered = q
-    ? candidates.filter((u) => (u.nickname ?? "").toLowerCase().includes(q))
+    ? candidates.filter((u) =>
+        (u.nickname || u.username || "").toLowerCase().includes(q),
+      )
     : candidates;
 
   // 触发器展示：已选昵称（顿号连），空则占位。
   const selectedNames = candidates
     .filter((u) => selected.includes(u.id!))
-    .map((u) => u.nickname ?? `#${u.id}`);
+    .map(candidateLabel);
 
   return (
     <div className="grid min-w-0 gap-1.5">
@@ -241,7 +240,7 @@ function NodeCandidateSelect({
                         )}
                       />
                       <span className="min-w-0 flex-1 truncate">
-                        {u.nickname ?? `#${u.id}`}
+                        {candidateLabel(u)}
                       </span>
                     </div>
                   );
