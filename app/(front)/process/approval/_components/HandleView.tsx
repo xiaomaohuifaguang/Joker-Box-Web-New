@@ -48,11 +48,11 @@ import {
 } from "../../application/_components/ProcessForm";
 import {
   NextTaskCandidatePicker,
+  chooseTypeInfos,
   missingChooseNodes,
 } from "../../application/_components/NextTaskCandidatePicker";
 import { ProcessWorkHeader } from "../../application/_components/ProcessWorkHeader";
 import {
-  NEXT_TASK_CHOOSE_TYPES,
   PROCESS_BUTTON_ACTIONS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
@@ -79,7 +79,7 @@ export function HandleView({
   const [loading, setLoading] = useState(true);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // 下一用户任务候选人选择（7/8/9）：nodeId -> 选中人员 id 集合。
+  // 下一用户任务候选人选择（prev_choose）：nodeId -> 选中人员 id 集合。
   const [choose, setChoose] = useState<Record<string, number[]>>({});
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
@@ -144,13 +144,7 @@ export function HandleView({
 
   const hasChooseCandidates =
     pendingDirectReturn?.gatewayGuardEnabled === true &&
-    (detail?.nextUserTaskInfos?.some(
-      (n) =>
-        n.type != null &&
-        (NEXT_TASK_CHOOSE_TYPES as readonly number[]).includes(n.type) &&
-        (n.candidateUsers?.length ?? 0) > 0,
-    ) ??
-      false);
+    chooseTypeInfos(detail?.nextUserTaskInfos).length > 0;
 
   // 点按钮 -> 通过/提交前前置校验表单与候选人（避免先填意见后报错白填、弹窗遮挡字段）；通过后开确认框（清空意见/节点/重置重提策略）。
   function openConfirm(action: "pass" | "reject" | "back") {
@@ -202,7 +196,7 @@ export function HandleView({
       toast.error("请选择驳回的目标节点");
       return;
     }
-    // 通过时校验 7/8/9 候选人已选；命中直返栈时跳过前置强拦（未触发网关降级直返无需选人，真降级由后端提示补选）。
+    // 通过时校验 prev_choose 候选人已选；命中直返栈时跳过前置强拦（未触发网关降级直返无需选人，真降级由后端提示补选）。
     if (confirmAction === "pass" && pendingDirectReturn == null) {
       const missing = missingChooseNodes(detail?.nextUserTaskInfos, choose);
       if (missing.length > 0) {

@@ -49,7 +49,7 @@ export function EditView({
   const [nextInfos, setNextInfos] = useState<NextUserTaskInfo[] | undefined>(undefined);
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
-  // 下一用户任务候选人选择（7/8/9）：nodeId -> 选中人员 id 集合。
+  // 下一用户任务候选人选择（prev_choose）：nodeId -> 选中人员 id 集合。
   const [choose, setChoose] = useState<Record<string, number[]>>({});
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
@@ -103,7 +103,7 @@ export function EditView({
         return;
       }
     }
-    // 发起时校验 7/8/9 候选人已选；存草稿不校验。
+    // 发起时校验 prev_choose 候选人已选；存草稿不校验。
     if (kind === "start") {
       const missing = missingChooseNodes(nextInfos, choose);
       if (missing.length > 0) {

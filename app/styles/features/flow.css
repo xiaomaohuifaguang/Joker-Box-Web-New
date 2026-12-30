@@ -96,12 +96,24 @@
   opacity: 0;
   transition: opacity 140ms ease, background 120ms, border-color 120ms, box-shadow 120ms, transform 120ms;
 }
-/* 20×20px 扩展热区（居中覆盖 8px 视觉圆点），缩放后依然好点中。 */
+/* 18×18px 向外偏置扩展热区（向外扩 8px、向内仅扩 2px），既保缩放后好点中，又减少侵入节点本体导致误触锚点。 */
 .react-flow .react-flow__handle::after {
   content: "";
   position: absolute;
-  inset: -6px;
+  inset: -5px;
   border-radius: 9999px;
+}
+.react-flow .react-flow__handle-right::after {
+  inset: -5px -8px -5px -2px;
+}
+.react-flow .react-flow__handle-left::after {
+  inset: -5px -2px -5px -8px;
+}
+.react-flow .react-flow__handle-top::after {
+  inset: -8px -5px -2px -5px;
+}
+.react-flow .react-flow__handle-bottom::after {
+  inset: -2px -5px -8px -5px;
 }
 /* 仅出点（开始事件）：实心；双向口（任务/网关）：实心细环；仅入点（结束事件）：空心环。 */
 .react-flow .react-flow__handle.flow-handle-out {

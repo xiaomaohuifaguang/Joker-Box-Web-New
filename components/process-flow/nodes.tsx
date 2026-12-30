@@ -3,7 +3,12 @@
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
 import { Play, Square, Settings, User, UserCheck, X, Plus, CircleDot, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { ProcessNodeFieldPermission, ProcessGatewayConditionNode } from "@/types/process";
+import type {
+  ProcessApprovalMode,
+  ProcessAssigneeStrategy,
+  ProcessGatewayConditionNode,
+  ProcessNodeFieldPermission,
+} from "@/types/process";
 
 // 节点「带电/选中」信号色：与画布连线同一工程蓝（恒定，不随主题预设），保证任何预设下反馈一致。
 // 选中=中性 ring（克制，随主题 --ring）；运行/高亮=蓝色实心 glow（图纸「通电」）。
@@ -48,11 +53,13 @@ export interface ProcessNodeData extends Record<string, unknown> {
   __warning?: boolean;
 
   // ---- userTask 专属（BPMN 候选人配置）----
-  /** 审批类型：0 申请人自审 / 1 会签 / 2 或签 / 3 随机1人 / 4 认领 / 5 随机多人会签 / 6 随机多人或签 / 7 上一节点选择1人 / 8 上一节点选择多人会签 / 9 上一节点选择多人或签 */
-  approvalType?: string;
-  /** 会签通过率（0~1 两位小数字符串，如 "1.00"；仅会签类 approvalType=1会签/5随机多人会签/8上一节点选择多人会签 时有效） */
+  /** 审批人分配策略：applicant_self 申请人本人 / specified 指定候选范围 / random 候选范围随机抽取 / prev_choose 上一节点指定 */
+  assigneeStrategy?: ProcessAssigneeStrategy | (string & {});
+  /** 审批办理模式：single 单人审批 / claim 候选池认领 / countersign 并行会签 / or_sign 并行或签 */
+  approvalMode?: ProcessApprovalMode | (string & {});
+  /** 会签通过率（0~1 两位小数字符串，如 "1.00"；仅 approvalMode === "countersign" 时有效） */
   passRate?: string;
-  /** 随机人数（正整数，默认 1；仅 approvalType=5/6 随机多人时可配，切走清空；「上一节点选择」7/8/9 由上一节点定人不配） */
+  /** 随机人数（正整数，默认 1；仅 assigneeStrategy === "random" && (approvalMode === "countersign" || approvalMode === "or_sign") 时可配，切走清空） */
   randomCount?: number;
   /** 候选用户 id 集合（逗号间隔，如 "1,2,3"） */
   candidateUsers?: string;
@@ -78,7 +85,7 @@ export interface ProcessNodeData extends Record<string, unknown> {
   backParallelPolicy?: string;
   /** 目标侧属性（任意 userTask 常驻，默认 true）：false 标记为不可逆节点，禁止退回至此及跨过本节点退回上游 */
   backTargetAllowed?: boolean;
-  /** 目标会签节点重审粒度（approvalType 为 1/5/8 时显示）：re_approve_all 全员重审 / skip_approved 上次已通过免重审 */
+  /** 目标会签节点重审粒度（approvalMode === "countersign" 时显示）：re_approve_all 全员重审 / skip_approved 上次已通过免重审 */
   backMultiInstancePolicy?: string;
   /** 是否开启自审批自动通过（String："1" 开启 / "0" 关闭；默认不开启。处理人为申请人时自动通过） */
   autoApproveIfSelf?: string;
@@ -255,9 +262,10 @@ export const APPLY_NODE = {
   group: "任务" as ProcessNodeGroup,
   icon: UserCheck,
   iconChip: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-  /** 预置配置：申请人自审 + 操作按钮默认「通过」（自动通过默认不勾选） */
+  /** 预置配置：申请人本人 + 单人审批 + 操作按钮默认「通过」（自动通过默认不勾选） */
   data: {
-    approvalType: "0",
+    assigneeStrategy: "applicant_self",
+    approvalMode: "single",
     actionButtons: "pass",
   } satisfies Partial<ProcessNodeData>,
 };

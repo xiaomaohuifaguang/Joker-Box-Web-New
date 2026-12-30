@@ -24,13 +24,13 @@ state 驱动视图 + **原生 `window.history.pushState` 同步 URL**（可分�
 
 - `ProcessForm.tsx`：流程表单接入。`hasProcessForm` 判空、`seedProcessFormValues` 回填草稿 value、`useHasVisibleProcessForm` 实时判断当前权限与联动下是否存在可见字段（驱动 B1 有表双栏 / 无表居中自适应）、`ProcessFormFields` 把节点**字段权限 permission**（HIDDEN/READONLY/REQUIRED，优先级高于表单设计配置）映射进字段后用共享 `DynamicFormRenderer` 渲染。readOnly=整表只读（查看态）；linkage=是否引入联动（查看默认不引入，可用「按联动显示」开关切）。
 - `ProcessWorkHeader.tsx`：详情与无表单居中批办卡头部（№ 钢印编号 + 任务胶囊 + `font-brand` 标题 + 流程名版本 + 微倾斜状态徽标）。
-- `NextTaskCandidatePicker.tsx`：下一用户任务候选人选择（审批类型 **7/8/9 上一节点选择**），支持 `columns`（`1` 窄栏单列 / `2` 居中卡双列 / 默认 `4`）与 `className`。仅渲染需选人的节点（type∈{7,8,9} 且有 candidateUsers，候选人后端已给定、只含 id+nickname，不走远程搜索）；每节点一个**选择器**（触发器 + 内联绝对定位下拉面板不 portal、面板带搜索，交互对齐动态表单 `MultiSelectControl`：div role=button + pointerdown 外部收起），7 单选、8/9 多选。值=`Record<nodeId, number[]>`，提交装进 `ProcessHandleParam.nodeCandidateUsersChoose`；`missingChooseNodes()` 校验。**坑**：`nodeId` 是该功能前提（选择器 React key + `nodeCandidateUsersChoose` 的 map key 都用它），后端若不返回会表现为「选项能 hover 但点击无效 + 控制台 duplicate empty key 警告」——选择器 `onChange` 有 `nodeId != null` 守卫会静默吞掉点击。
+- `NextTaskCandidatePicker.tsx`：下一用户任务候选人选择（`prev_choose` 上一节点指定），支持 `columns`（`1` 窄栏单列 / `2` 居中卡双列 / 默认 `4`）与 `className`。仅渲染需选人的节点（`chooseRequired === true` 且有 `candidateUsers`，候选人后端已给定、复用 `UserSelectorVO` 含 `id`/`username`/`nickname`，不走远程搜索）；每节点一个**选择器**（触发器 + 内联绝对定位下拉面板不 portal、面板带搜索，交互对齐动态表单 `MultiSelectControl`：div role=button + pointerdown 外部收起），`chooseMultiple === true` 多选、否则单选。值=`Record<nodeId, number[]>`，提交装进 `nodeCandidateUsersChoose`；`missingChooseNodes()` 校验。**坑**：`nodeId` 是该功能前提（选择器 React key + `nodeCandidateUsersChoose` 的 map key 都用它），后端若不返回会表现为「选项能 hover 但点击无效 + 控制台 duplicate empty key 警告」——选择器 `onChange` 有 `nodeId != null` 守卫会静默吞掉点击。
 
 ## 表单 + 下一任务选人的提交/校验约定（Start/Edit/Handle 三视图一致）
 
-- 填表单（`taskForm`/`startForm`）+ 选人（`nextUserTaskInfos` 里 7/8/9）→ 提交 `ProcessHandleParam`。
-- 校验时机：**「发起 start / 通过 pass」才强制**——表单必填（`rendererRef.validate()`）+ 7/8/9 选人（`missingChooseNodes`）；**存草稿 saveDraft / 驳回 back / 拒绝 reject 不校验**。
-- `nextUserTaskInfos`：startInfo 与 `processName` 同级、info 与 `processDefinitionName` 同级；**仅 7/8/9 返回 candidateUsers**，其它审批类型不返回、前台不展示。
+- 填表单（`taskForm`/`startForm`）+ 选人（`nextUserTaskInfos` 里 `chooseRequired === true`）→ 提交 `nodeCandidateUsersChoose`。
+- 校验时机：**「发起 start / 通过 pass」才强制**——表单必填（`rendererRef.validate()`）+ `prev_choose` 选人（`missingChooseNodes`）；**存草稿 saveDraft / 驳回 back / 拒绝 reject 不校验**。
+- `nextUserTaskInfos`：startInfo 与 `processName` 同级、info 与 `processDefinitionName` 同级；**仅 `chooseRequired === true`（`prev_choose`）返回 `candidateUsers`**，其它策略不返回、前台不展示。
 
 ## 视觉与布局（方案 A 列表 + 方案 B1 自适应工单页）
 
