@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import type { NextTaskCandidate, NextUserTaskInfo } from "@/types";
@@ -102,7 +102,9 @@ function NodeCandidateSelect({
   const [query, setQuery] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   const single = info.chooseMultiple !== true;
+  const isSequential = !single && info.approvalMode === "sequential_countersign";
   const candidates = (info.candidateUsers ?? []).filter((u) => u.id != null);
+  const candidateById = new Map(candidates.map((u) => [u.id!, u]));
 
   // 点外部收起（pointerdown，与 MultiSelectControl 一致）。
   useEffect(() => {
@@ -137,6 +139,16 @@ function NodeCandidateSelect({
     }
   }
 
+  function move(index: number, delta: -1 | 1) {
+    if (disabled) return;
+    const target = index + delta;
+    if (target < 0 || target >= selected.length) return;
+    const next = [...selected];
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    onChange(next);
+  }
+
   const q = query.trim().toLowerCase();
   const filtered = q
     ? candidates.filter((u) =>
@@ -144,17 +156,27 @@ function NodeCandidateSelect({
       )
     : candidates;
 
-  // 触发器展示：已选昵称（顿号连），空则占位。
-  const selectedNames = candidates
-    .filter((u) => selected.includes(u.id!))
-    .map(candidateLabel);
+  // 按 selected 自身顺序映射展示名，确保顺序会签严格保留用户选定与调序后的顺位。
+  const selectedUsers = selected
+    .map((id) => candidateById.get(id))
+    .filter((u): u is NextTaskCandidate => u != null);
+  const triggerText =
+    selectedUsers.length > 0
+      ? isSequential
+        ? selectedUsers.map((u, idx) => `${idx + 1}. ${candidateLabel(u)}`).join(" → ")
+        : selectedUsers.map(candidateLabel).join("、")
+      : single
+        ? "选择处理人"
+        : isSequential
+          ? "按顺位选择处理人（可多选）"
+          : "选择处理人（可多选）";
 
   return (
     <div className="grid min-w-0 gap-1.5">
       <span className="truncate text-xs font-medium text-foreground">
         {info.nodeName ?? info.nodeId}
         <span className="ml-2 font-normal text-muted-foreground">
-          {single ? "选择 1 人" : "可多选"}
+          {single ? "选择 1 人" : isSequential ? "按顺位依次审批（可多选）" : "可多选"}
         </span>
       </span>
       {/* 相对容器：面板绝对定位在其中，宽度随触发器（填满所在网格格）。 */}
@@ -180,14 +202,10 @@ function NodeCandidateSelect({
           <span
             className={cn(
               "truncate",
-              selectedNames.length === 0 ? "text-muted-foreground" : "text-foreground",
+              selectedUsers.length === 0 ? "text-muted-foreground" : "text-foreground",
             )}
           >
-            {selectedNames.length > 0
-              ? selectedNames.join("、")
-              : single
-                ? "选择处理人"
-                : "选择处理人（可多选）"}
+            {triggerText}
           </span>
           <ChevronDown
             className={cn(
@@ -214,7 +232,8 @@ function NodeCandidateSelect({
                 </p>
               ) : (
                 filtered.map((u) => {
-                  const on = selected.includes(u.id!);
+                  const rank = selected.indexOf(u.id!);
+                  const on = rank !== -1;
                   return (
                     // div role=button（对齐 MultiSelectControl，避开 button 嵌套/默认行为）。
                     <div
@@ -233,12 +252,25 @@ function NodeCandidateSelect({
                         on && "bg-brand/12 font-medium text-foreground",
                       )}
                     >
-                      <Check
-                        className={cn(
-                          "h-3.5 w-3.5 shrink-0 text-foreground",
-                          on ? "opacity-100" : "opacity-0",
-                        )}
-                      />
+                      {isSequential ? (
+                        <span
+                          className={cn(
+                            "flex h-4 min-w-4 shrink-0 items-center justify-center rounded font-mono text-[10px] font-medium",
+                            on
+                              ? "bg-brand text-background"
+                              : "border border-border text-transparent",
+                          )}
+                        >
+                          {on ? rank + 1 : ""}
+                        </span>
+                      ) : (
+                        <Check
+                          className={cn(
+                            "h-3.5 w-3.5 shrink-0 text-foreground",
+                            on ? "opacity-100" : "opacity-0",
+                          )}
+                        />
+                      )}
                       <span className="min-w-0 flex-1 truncate">
                         {candidateLabel(u)}
                       </span>
@@ -250,6 +282,58 @@ function NodeCandidateSelect({
           </div>
         )}
       </div>
+
+      {isSequential && selectedUsers.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1 pt-0.5">
+          {selectedUsers.map((u, idx) => (
+            <div key={u.id} className="inline-flex items-center gap-1">
+              <span className="inline-flex items-center gap-1 rounded-lg border border-border/75 bg-background/80 px-1.5 py-0.5 text-[11px] text-foreground">
+                <span className="inline-flex size-4 shrink-0 items-center justify-center rounded bg-brand/15 font-mono text-[10px] font-medium text-brand">
+                  {idx + 1}
+                </span>
+                <span className="max-w-28 truncate">{candidateLabel(u)}</span>
+                {!disabled && selectedUsers.length > 1 && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={`前移 ${candidateLabel(u)}`}
+                      disabled={idx === 0}
+                      onClick={() => move(idx, -1)}
+                      className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <ChevronLeft className="size-3" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`后移 ${candidateLabel(u)}`}
+                      disabled={idx === selectedUsers.length - 1}
+                      onClick={() => move(idx, 1)}
+                      className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                    >
+                      <ChevronRight className="size-3" />
+                    </button>
+                  </>
+                )}
+                {!disabled && (
+                  <button
+                    type="button"
+                    aria-label={`移除 ${candidateLabel(u)}`}
+                    onClick={() => onChange(selected.filter((id) => id !== u.id))}
+                    className="text-muted-foreground hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                )}
+              </span>
+              {idx < selectedUsers.length - 1 && (
+                <span aria-hidden className="text-[11px] text-muted-foreground">
+                  →
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

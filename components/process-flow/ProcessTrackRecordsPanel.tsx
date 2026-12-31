@@ -19,12 +19,15 @@ const HANDLE_MARKER: Record<string, string> = {
   auto_pass: "bg-info",
   reject: "bg-error",
   back: "bg-warning",
+  transfer: "bg-info",
+  delegate: "bg-warning",
+  resolve_delegate: "bg-info",
   to_claim: "bg-primary",
   to_do: "bg-primary",
 };
 const MARKER_FALLBACK = "bg-muted-foreground/50";
 
-// 安全解析处理记录 extra JSON（退回/直返/网关降级留痕）；非 JSON 或空串静默返回 null。
+// 安全解析处理记录 extra JSON（退回/直返/网关降级/转办/委派留痕）；非 JSON 或空串静默返回 null。
 interface HandleExtraInfo {
   targetNodeId?: string;
   targetNodeName?: string;
@@ -37,6 +40,11 @@ interface HandleExtraInfo {
   originalReturnToNodeId?: string;
   originalReturnToNodeName?: string;
   degradeReason?: string;
+  fromUserId?: string | number;
+  toUserId?: string | number;
+  toUserName?: string;
+  returnToUserId?: string | number;
+  returnToUserName?: string;
 }
 
 function parseHandleExtra(raw?: string): HandleExtraInfo | null {
@@ -70,9 +78,15 @@ function recordItem(
     h.taskName ||
     (h.taskDefinitionKey != null ? opts?.nodeLabelOf?.(h.taskDefinitionKey) : undefined);
   const extra = parseHandleExtra(h.extra);
+  const handleTypeLower = h.handleType?.toLowerCase();
   const backTargetName = extra?.targetNodeName || extra?.targetNodeId;
   const directTargetName = extra?.returnToNodeName || extra?.returnToNodeId;
   const degradeOrigName = extra?.originalReturnToNodeName || extra?.originalReturnToNodeId;
+  const toUserDisplay =
+    extra?.toUserName || (extra?.toUserId != null ? String(extra.toUserId) : undefined);
+  const returnToUserDisplay =
+    extra?.returnToUserName ||
+    (extra?.returnToUserId != null ? String(extra.returnToUserId) : undefined);
   return (
     <li key={key} className="relative pl-5">
       <span
@@ -105,7 +119,7 @@ function recordItem(
           {h.handleTime.slice(0, 19)}
         </time>
       )}
-      {h.handleType?.toLowerCase() === "back" && backTargetName && (
+      {handleTypeLower === "back" && backTargetName && (
         <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
           <span>退回至「{backTargetName}」</span>
           {extra?.returnStrategy === "direct_return" && (
@@ -114,6 +128,21 @@ function recordItem(
           {extra?.backParallelPolicy === "current_branch_only" && (
             <span className="rounded bg-muted px-1.5 py-0.5 text-muted-foreground">仅当前分支</span>
           )}
+        </div>
+      )}
+      {handleTypeLower === "transfer" && toUserDisplay && (
+        <div className="mt-1 text-[11px] text-muted-foreground">
+          转办给「{toUserDisplay}」
+        </div>
+      )}
+      {handleTypeLower === "delegate" && toUserDisplay && (
+        <div className="mt-1 text-[11px] text-muted-foreground">
+          委派给「{toUserDisplay}」协助处理
+        </div>
+      )}
+      {handleTypeLower === "resolve_delegate" && returnToUserDisplay && (
+        <div className="mt-1 text-[11px] text-muted-foreground">
+          回复并归还给「{returnToUserDisplay}」
         </div>
       )}
       {extra?.directReturned && directTargetName && (

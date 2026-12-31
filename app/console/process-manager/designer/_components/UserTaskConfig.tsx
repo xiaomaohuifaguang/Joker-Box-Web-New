@@ -32,13 +32,14 @@ import {
   CandidateDeptsSelect,
   CandidateRolesSelect,
   CandidateUsersSelect,
+  parseCsvIds,
 } from "./CandidateSelects";
 import { InheritMainFormField } from "./InheritMainFormField";
 import { InspectorSection } from "./InspectorPrimitives";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
 import {
   USER_TASK_ACTIONS,
-  USER_TASK_BACK_FIELDS,
+  USER_TASK_ACTION_FIELD_TO_KEY,
   UserTaskActionsDialog,
   summarizeUserTaskAction,
   type UserTaskActionKey,
@@ -61,19 +62,19 @@ const ASSIGNEE_STRATEGIES: ReadonlyArray<{
     value: "specified",
     label: "指定候选范围",
     shortLabel: "指定",
-    modes: ["single", "claim", "countersign", "or_sign"],
+    modes: ["single", "claim", "countersign", "sequential_countersign", "or_sign"],
   },
   {
     value: "random",
     label: "候选范围随机抽取",
     shortLabel: "随机",
-    modes: ["single", "countersign", "or_sign"],
+    modes: ["single", "countersign", "sequential_countersign", "or_sign"],
   },
   {
     value: "prev_choose",
     label: "上一节点指定",
     shortLabel: "上节点选",
-    modes: ["single", "countersign", "or_sign"],
+    modes: ["single", "countersign", "sequential_countersign", "or_sign"],
   },
 ];
 
@@ -85,14 +86,27 @@ const APPROVAL_MODES: ReadonlyArray<{
   { value: "single", label: "单人审批" },
   { value: "claim", label: "候选池认领" },
   { value: "countersign", label: "并行会签" },
+  { value: "sequential_countersign", label: "顺序会签" },
   { value: "or_sign", label: "并行或签" },
 ];
 
 // 会签节点被退回时的重审粒度（backMultiInstancePolicy，默认 re_approve_all）。
 const BACK_MULTI_INSTANCE_POLICIES = [
-  { value: "re_approve_all", label: "全员重审", hint: "被退回至本会签节点时，所有会签人员重新审批" },
-  { value: "skip_approved", label: "已通过人员免重审", hint: "仅未通过或新增人员重审，按整轮总人数折算通过率" },
+  {
+    value: "re_approve_all",
+    label: "全员重审",
+    hint: "被退回至本会签节点时，所有会签人员重新审批",
+    sequentialHint: "被退回至本节点时，所有会签人员按顺位重新审批",
+  },
+  {
+    value: "skip_approved",
+    label: "已通过人员免重审",
+    hint: "仅未通过或新增人员重审，按整轮总人数折算通过率",
+    sequentialHint: "仅未通过或新增人员按顺位重审，全部完成即通过",
+  },
 ];
+
+const APPLY_NODE_DELEGATE_DISABLED_REASON = "申请节点不支持配置转办或委派";
 
 const APPROVAL_SECTION_FIELDS = new Set([
   "assigneeStrategy",
@@ -104,8 +118,21 @@ const APPROVAL_SECTION_FIELDS = new Set([
   "candidateUsers",
 ]);
 
+function supportsPassRateMode(mode: string): boolean {
+  return mode === "countersign";
+}
+
+function isCountersignMode(mode: string): boolean {
+  return mode === "countersign" || mode === "sequential_countersign";
+}
+
 function isRandomMultiMode(strategy: string, mode: string): boolean {
-  return strategy === "random" && (mode === "countersign" || mode === "or_sign");
+  return (
+    strategy === "random" &&
+    (mode === "countersign" ||
+      mode === "sequential_countersign" ||
+      mode === "or_sign")
+  );
 }
 
 // 策略/模式切换时的附属字段清理（所见即所存）。
@@ -114,13 +141,14 @@ function buildApprovalPatch(
   nextMode: string,
   current: ProcessNodeData,
 ): Partial<ProcessNodeData> {
-  const isCountersign = nextMode === "countersign";
+  const hasPassRate = supportsPassRateMode(nextMode);
+  const isCountersign = isCountersignMode(nextMode);
   const isRandomMulti = isRandomMultiMode(nextStrategy, nextMode);
   const patch: Partial<ProcessNodeData> = {
     assigneeStrategy: nextStrategy,
     approvalMode: nextMode,
     randomCount: isRandomMulti ? (current.randomCount ?? 1) : undefined,
-    passRate: isCountersign ? (current.passRate ?? "1.00") : undefined,
+    passRate: hasPassRate ? (current.passRate ?? "1.00") : undefined,
     backMultiInstancePolicy: isCountersign
       ? current.backMultiInstancePolicy
       : undefined,
@@ -129,15 +157,13 @@ function buildApprovalPatch(
     patch.candidateUsers = undefined;
     patch.candidateRoles = undefined;
     patch.candidateDepts = undefined;
+    if (current.transferScope === "candidate_pool") patch.transferScope = "all";
+    if (current.delegateScope === "candidate_pool") patch.delegateScope = "all";
   }
   return patch;
 }
 const ACTION_SECTION_FIELDS = new Set(["actionButtons", "backTargetAllowed"]);
 const FORM_SECTION_FIELDS = new Set(["inheritMainForm", "fieldPermissions"]);
-
-function splitCsv(s?: string): string[] {
-  return (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-}
 
 // ===== 退回前置目标同源拓扑算法（与后端 BackEngine / ProcessDefinitionValidator 100% 对齐）=====
 function isParallelBlockGateway(type?: string): boolean {
@@ -350,29 +376,34 @@ export function UserTaskConfig({
   highlightSeq?: number;
   onChange: (patch: Partial<ProcessNodeData>) => void;
 }) {
-  const [actionsDialogOpen, setActionsDialogOpen] = useState(() =>
-    Boolean(highlightField && USER_TASK_BACK_FIELDS.has(highlightField)),
-  );
-  const [activeAction, setActiveAction] = useState<UserTaskActionKey>("back");
+  const initialActionKey = highlightField ? USER_TASK_ACTION_FIELD_TO_KEY[highlightField] : undefined;
+  const [actionsDialogOpen, setActionsDialogOpen] = useState(() => Boolean(initialActionKey));
+  const [activeAction, setActiveAction] = useState<UserTaskActionKey>(initialActionKey ?? "back");
 
   const d = node.data;
   const assigneeStrategy = d.assigneeStrategy ?? "";
   const approvalMode = d.approvalMode ?? "";
   const passRate = d.passRate ?? "1.00";
   const names = d.__names ?? {};
-  const actionButtons = splitCsv(d.actionButtons);
-  const backCandidateNodeIds = splitCsv(d.backCandidateNodeIds);
+  const actionButtons = parseCsvIds(d.actionButtons);
+  const backCandidateNodeIds = parseCsvIds(d.backCandidateNodeIds);
   const backEnabled = actionButtons.includes("back");
   const backParallelPolicy = d.backParallelPolicy ?? "collapse_all";
   const backTargetAllowed = d.backTargetAllowed !== false;
   const backMultiInstancePolicy = d.backMultiInstancePolicy ?? "re_approve_all";
   const randomCount = d.randomCount ?? 1;
   const isSelfReview = assigneeStrategy === "applicant_self";
-  const isCountersign = approvalMode === "countersign";
+  const hasPassRate = supportsPassRateMode(approvalMode);
+  const isCountersign = isCountersignMode(approvalMode);
+  const isSequentialCountersign = approvalMode === "sequential_countersign";
+  const isSpecifiedSequential =
+    assigneeStrategy === "specified" && isSequentialCountersign;
   const isRandomMulti = isRandomMultiMode(assigneeStrategy, approvalMode);
   const isSpecifiedSingle =
     assigneeStrategy === "specified" && approvalMode === "single";
-  const candidateUserCount = splitCsv(d.candidateUsers).length;
+  const candidateUserCount = parseCsvIds(d.candidateUsers).length;
+  const hasCandidateRolesOrDepts =
+    parseCsvIds(d.candidateRoles).length > 0 || parseCsvIds(d.candidateDepts).length > 0;
   const isApplyNode = node.id === APPLY_NODE.nodeId;
   const autoApproveIfSelf = d.autoApproveIfSelf === "1";
 
@@ -383,19 +414,26 @@ export function UserTaskConfig({
     disableReason: backDisableReason,
   } = analyzeValidBackTargets(node.id, nodes, edges, backParallelPolicy);
 
-  // 校验定位命中驳回策略字段时，自动打开操作规则弹窗并切到「驳回」。
+  // 校验定位命中操作策略字段时，自动打开操作规则弹窗并切到对应操作。
   const [prevSeq, setPrevSeq] = useState(highlightSeq);
   if (prevSeq !== highlightSeq) {
     setPrevSeq(highlightSeq);
-    if (highlightField && USER_TASK_BACK_FIELDS.has(highlightField)) {
-      setActiveAction("back");
+    const targetAction = highlightField ? USER_TASK_ACTION_FIELD_TO_KEY[highlightField] : undefined;
+    if (targetAction) {
+      setActiveAction(targetAction);
       setActionsDialogOpen(true);
     }
   }
 
-  // 回显候选用户名：按已存 candidateUsers ids 拉展示名并入 __names（若无）。
+  // 回显候选/转办/委派用户名：合并三处 user ids 去重，拉展示名并入 __names（若无）。
   useEffect(() => {
-    const ids = splitCsv(d.candidateUsers);
+    const ids = Array.from(
+      new Set([
+        ...parseCsvIds(d.candidateUsers),
+        ...parseCsvIds(d.transferUsers),
+        ...parseCsvIds(d.delegateUsers),
+      ]),
+    );
     const missing = ids.filter((id) => !names[id]);
     if (missing.length === 0) return;
     let cancelled = false;
@@ -412,7 +450,7 @@ export function UserTaskConfig({
     };
     // names 一并入 dep 会因 onChange 写 __names 而循环，故只读最新；node.id 保证切节点重跑。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, d.candidateUsers]);
+  }, [node.id, d.candidateUsers, d.transferUsers, d.delegateUsers]);
 
   function mergeNames(added: Record<string, string>) {
     if (Object.keys(added).length === 0) return;
@@ -434,6 +472,7 @@ export function UserTaskConfig({
     const exists = actionButtons.includes(key);
     if (enable === exists) return;
     if (key === "back" && enable && !hasBaseBackTargets) return;
+    if ((key === "transfer" || key === "delegate") && enable && isApplyNode) return;
 
     const next = enable
       ? [...actionButtons, key]
@@ -455,6 +494,24 @@ export function UserTaskConfig({
       patch.backAssigneePolicy = "auto";
       patch.backReturnStrategy = "normal";
       patch.backParallelPolicy = "collapse_all";
+    } else if (key === "transfer") {
+      if (enable) {
+        patch.transferScope = d.transferScope ?? "all";
+      } else {
+        patch.transferScope = undefined;
+        patch.transferUsers = undefined;
+        patch.transferRoles = undefined;
+        patch.transferDepts = undefined;
+      }
+    } else if (key === "delegate") {
+      if (enable) {
+        patch.delegateScope = d.delegateScope ?? "all";
+      } else {
+        patch.delegateScope = undefined;
+        patch.delegateUsers = undefined;
+        patch.delegateRoles = undefined;
+        patch.delegateDepts = undefined;
+      }
     }
     onChange(patch);
   }
@@ -467,8 +524,29 @@ export function UserTaskConfig({
   const approvalSummary = isSelfReview
     ? "申请人本人"
     : strategyMeta && modeLabel
-      ? `${strategyMeta.shortLabel} · ${modeLabel}${isCountersign ? ` ${passRate}` : ""}`
+      ? `${strategyMeta.shortLabel} · ${modeLabel}${hasPassRate ? ` ${passRate}` : ""}`
       : strategyMeta?.label ?? modeLabel ?? "未配置";
+
+  function getActionDisableReason(
+    key: UserTaskActionKey,
+    enabled: boolean,
+  ): string | null {
+    if (enabled) return null;
+    if (key === "back" && !hasBaseBackTargets) {
+      return backDisableReason ?? "当前节点上游无可驳回的用户任务节点";
+    }
+    if ((key === "transfer" || key === "delegate") && isApplyNode) {
+      return APPLY_NODE_DELEGATE_DISABLED_REASON;
+    }
+    return null;
+  }
+
+  const backPolicyMeta = BACK_MULTI_INSTANCE_POLICIES.find(
+    (p) => p.value === backMultiInstancePolicy,
+  );
+  const backPolicyHint = isSequentialCountersign
+    ? `顺序会签固定全员 100% 依次通过；${backPolicyMeta?.sequentialHint ?? ""}`
+    : backPolicyMeta?.hint;
 
   const enabledWithConfig = USER_TASK_ACTIONS.filter(
     (a) => a.hasConfig && actionButtons.includes(a.key),
@@ -482,7 +560,7 @@ export function UserTaskConfig({
       : null;
   const forceActionToken =
     highlightField &&
-    (ACTION_SECTION_FIELDS.has(highlightField) || USER_TASK_BACK_FIELDS.has(highlightField))
+    (ACTION_SECTION_FIELDS.has(highlightField) || Boolean(USER_TASK_ACTION_FIELD_TO_KEY[highlightField]))
       ? `${highlightSeq}:${highlightField}`
       : null;
   const forceFormToken =
@@ -553,27 +631,29 @@ export function UserTaskConfig({
         </div>
 
         {isCountersign && (
-          <div className="grid grid-cols-2 gap-2">
-            <div
-              data-validation-field="passRate"
-              className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "passRate"))}
-            >
-              <Label htmlFor="pass-rate" className="text-xs text-muted-foreground">
-                会签通过率
-              </Label>
-              <Input
-                id="pass-rate"
-                type="number"
-                min={0.01}
-                max={1}
-                step={0.01}
-                value={passRate}
-                disabled={readOnly}
-                onChange={(e) => onChange({ passRate: e.target.value })}
-                onBlur={onPassRateBlur}
-                className="h-8 font-mono text-xs"
-              />
-            </div>
+          <div className={cn("grid gap-2", hasPassRate ? "grid-cols-2" : "grid-cols-1")}>
+            {hasPassRate && (
+              <div
+                data-validation-field="passRate"
+                className={cn("grid gap-1.5", validationFieldHighlight(highlightField, "passRate"))}
+              >
+                <Label htmlFor="pass-rate" className="text-xs text-muted-foreground">
+                  会签通过率
+                </Label>
+                <Input
+                  id="pass-rate"
+                  type="number"
+                  min={0.01}
+                  max={1}
+                  step={0.01}
+                  value={passRate}
+                  disabled={readOnly}
+                  onChange={(e) => onChange({ passRate: e.target.value })}
+                  onBlur={onPassRateBlur}
+                  className="h-8 font-mono text-xs"
+                />
+              </div>
+            )}
 
             <div
               data-validation-field="backMultiInstancePolicy"
@@ -582,7 +662,9 @@ export function UserTaskConfig({
                 validationFieldHighlight(highlightField, "backMultiInstancePolicy"),
               )}
             >
-              <Label className="text-xs text-muted-foreground">重审粒度</Label>
+              <Label className="text-xs text-muted-foreground">
+                {isSequentialCountersign ? "退回重审粒度" : "重审粒度"}
+              </Label>
               <Select
                 value={backMultiInstancePolicy}
                 onValueChange={(v) => onChange({ backMultiInstancePolicy: v })}
@@ -600,9 +682,16 @@ export function UserTaskConfig({
                 </SelectContent>
               </Select>
             </div>
-            <p className="col-span-2 text-[11px] leading-snug text-muted-foreground">
-              {BACK_MULTI_INSTANCE_POLICIES.find((p) => p.value === backMultiInstancePolicy)?.hint}
-            </p>
+            {backPolicyHint && (
+              <p
+                className={cn(
+                  "text-[11px] leading-snug text-muted-foreground",
+                  hasPassRate && "col-span-2",
+                )}
+              >
+                {backPolicyHint}
+              </p>
+            )}
           </div>
         )}
 
@@ -654,11 +743,27 @@ export function UserTaskConfig({
               </div>
             )}
 
+            {isSpecifiedSequential && (
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                审批顺位：指定用户（按配置顺序）→ 角色（组内按用户 ID 升序）→ 部门（组内按用户 ID 升序），同人保留首次顺位。
+              </p>
+            )}
+
+            {isSpecifiedSequential && hasCandidateRolesOrDepts && (
+              <div className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] leading-relaxed text-warning">
+                <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
+                <span>
+                  已配置角色或部门，组内多人将按用户 ID 升序依次审批（预校验将提示警告，不阻断发布）。
+                </span>
+              </div>
+            )}
+
             <div className="grid gap-1">
               <Label className="text-xs text-muted-foreground">候选用户</Label>
               <CandidateUsersSelect
                 value={d.candidateUsers ?? ""}
                 names={names}
+                ordered={isSpecifiedSequential}
                 disabled={readOnly}
                 onChange={(ids, added) => {
                   onChange({ candidateUsers: ids });
@@ -721,7 +826,11 @@ export function UserTaskConfig({
       <InspectorSection
         title="任务操作"
         badge={`${enabledCount}/${USER_TASK_ACTIONS.length}`}
-        summary={backEnabled ? "含驳回策略" : `${enabledCount} 项已启`}
+        summary={
+          enabledWithConfig.length > 0
+            ? enabledWithConfig.map((a) => a.label).join(" / ")
+            : `${enabledCount} 项已启`
+        }
         forceOpenToken={forceActionToken}
       >
         <div
@@ -733,8 +842,8 @@ export function UserTaskConfig({
               {USER_TASK_ACTIONS.map((meta) => {
                 const Icon = meta.icon;
                 const on = actionButtons.includes(meta.key);
-                const backBlocked = meta.key === "back" && !on && !hasBaseBackTargets;
-                const chipDisabled = readOnly || backBlocked;
+                const blockReason = getActionDisableReason(meta.key, on);
+                const chipDisabled = readOnly || blockReason != null;
                 const chip = (
                   <button
                     key={meta.key}
@@ -755,7 +864,7 @@ export function UserTaskConfig({
                   </button>
                 );
 
-                if (backBlocked && !readOnly && backDisableReason) {
+                if (blockReason && !readOnly) {
                   return (
                     <Tooltip key={meta.key}>
                       <TooltipTrigger asChild>
@@ -764,7 +873,7 @@ export function UserTaskConfig({
                         </span>
                       </TooltipTrigger>
                       <TooltipContent side="top" className="max-w-xs">
-                        {backDisableReason}
+                        {blockReason}
                       </TooltipContent>
                     </Tooltip>
                   );
@@ -883,10 +992,12 @@ export function UserTaskConfig({
         onActiveActionChange={setActiveAction}
         node={node}
         readOnly={readOnly}
+        isSelfReview={isSelfReview}
+        names={names}
+        onMergeNames={mergeNames}
         actionButtons={actionButtons}
         backCandidateNodeIds={backCandidateNodeIds}
-        hasBaseBackTargets={hasBaseBackTargets}
-        backDisableReason={backDisableReason}
+        getActionDisableReason={getActionDisableReason}
         backEmptyReason={backEmptyReason}
         backNodeOptions={backNodeOptions}
         highlightField={highlightField}

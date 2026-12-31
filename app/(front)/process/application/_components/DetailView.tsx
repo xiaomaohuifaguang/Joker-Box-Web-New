@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, UserCheck } from "lucide-react";
 import { toast } from "sonner";
+import { useUser } from "@/hooks/useUser";
 import { notifyApiError } from "@/lib/api";
 import {
   claimProcessTask,
@@ -43,6 +44,7 @@ export function DetailView({
   showClaim?: boolean;
   onClaimed?: () => void;
 }) {
+  const { user } = useUser();
   const [detail, setDetail] = useState<ProcessInstance | null>(null);
   const [loading, setLoading] = useState(true);
   const [claiming, setClaiming] = useState(false);
@@ -107,6 +109,23 @@ export function DetailView({
   const subtitle = `${detail?.processDefinitionName ?? ""}${
     detail?.processDefinitionVersion ? ` · v${detail.processDefinitionVersion}` : ""
   }`;
+  const delegateeName = detail?.assigneeName || detail?.assignee || "";
+  const isPendingDelegate =
+    detail?.delegationState === "PENDING" && delegateeName.length > 0;
+  const isOwnerViewer =
+    user?.userId != null &&
+    detail?.owner != null &&
+    String(user.userId) === String(detail.owner);
+  const delegationBanner = isPendingDelegate ? (
+    <div className="flex items-start gap-2.5 rounded-xl border border-warning/35 bg-warning/10 px-4 py-3 text-xs text-foreground">
+      <UserCheck className="mt-0.5 size-4 shrink-0 text-warning" />
+      <p className="leading-relaxed">
+        {!isOwnerViewer && detail?.ownerName
+          ? `本任务已由「${detail.ownerName}」委派给「${delegateeName}」处理中。`
+          : `本任务已委派给「${delegateeName}」处理中，待对方回复归还后将回到你的「待办」列表。`}
+      </p>
+    </div>
+  ) : null;
 
   const linkageSwitch = hasLinkage ? (
     <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -169,6 +188,8 @@ export function DetailView({
               {linkageSwitch}
             </header>
 
+            {delegationBanner}
+
             {showForm && detail.taskForm && (
               <ProcessFormFields
                 form={detail.taskForm}
@@ -200,6 +221,14 @@ export function DetailView({
                     <dt className="shrink-0 text-muted-foreground">当前任务</dt>
                     <dd className="truncate rounded-full bg-brand/12 px-2 py-0.5 font-medium text-foreground">
                       {detail.taskName}
+                    </dd>
+                  </div>
+                )}
+                {isPendingDelegate && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">当前受托人</dt>
+                    <dd className="truncate font-medium text-foreground">
+                      {delegateeName}
                     </dd>
                   </div>
                 )}
@@ -279,6 +308,8 @@ export function DetailView({
                 </dd>
               </div>
             </dl>
+
+            {delegationBanner}
 
             {linkageSwitch && (
               <div className="flex items-center justify-end">{linkageSwitch}</div>

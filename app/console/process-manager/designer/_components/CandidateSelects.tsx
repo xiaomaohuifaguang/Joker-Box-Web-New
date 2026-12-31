@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, Loader2, Search, X } from "lucide-react";
+import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Search, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -14,7 +14,7 @@ import type { OrgTree, SelectOption, SelectorUser } from "@/types";
 // 下拉面板内联绝对定位（不 portal），点外部收起。
 
 // 逗号串 <-> id 数组（保持顺序、去空）。
-function parseIds(s: string | undefined): string[] {
+export function parseCsvIds(s: string | undefined): string[] {
   return (s ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 }
 function joinIds(ids: string[]): string {
@@ -26,6 +26,8 @@ function MultiSelectShell({
   placeholder,
   selected,
   onRemove,
+  ordered,
+  onMove,
   disabled,
   children,
 }: {
@@ -33,6 +35,9 @@ function MultiSelectShell({
   /** 已选项 [{id, name}]（用于触发器 chips） */
   selected: { id: string; name: string }[];
   onRemove: (id: string) => void;
+  /** 是否显示顺位编号与移位调序按钮（顺序会签用） */
+  ordered?: boolean;
+  onMove?: (index: number, delta: -1 | 1) => void;
   disabled?: boolean;
   /** 面板内容（open 时渲染） */
   children: (close: () => void) => React.ReactNode;
@@ -70,13 +75,40 @@ function MultiSelectShell({
         {selected.length === 0 ? (
           <span className="text-muted-foreground">{placeholder}</span>
         ) : (
-          selected.map((s) => (
+          selected.map((s, idx) => (
             <span
               key={s.id}
               className="flex items-center gap-0.5 rounded bg-muted px-1.5 py-0.5 text-xs"
               onClick={(e) => e.stopPropagation()}
             >
-              {s.name}
+              {ordered && (
+                <span className="mr-0.5 inline-flex h-4 min-w-4 items-center justify-center rounded bg-brand/15 px-1 font-mono text-[10px] font-medium text-brand">
+                  {idx + 1}
+                </span>
+              )}
+              <span>{s.name}</span>
+              {ordered && !disabled && selected.length > 1 && onMove && (
+                <>
+                  <button
+                    type="button"
+                    aria-label={`前移 ${s.name}`}
+                    disabled={idx === 0}
+                    onClick={() => onMove(idx, -1)}
+                    className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-3 w-3" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`后移 ${s.name}`}
+                    disabled={idx === selected.length - 1}
+                    onClick={() => onMove(idx, 1)}
+                    className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                  >
+                    <ChevronRight className="h-3 w-3" />
+                  </button>
+                </>
+              )}
               {!disabled && (
                 <button
                   type="button"
@@ -105,15 +137,18 @@ function MultiSelectShell({
 export function CandidateUsersSelect({
   value,
   names,
+  ordered,
   disabled,
   onChange,
 }: {
   value: string; // 逗号串
   names: Record<string, string>; // id -> 展示名（运行时映射）
+  /** 是否显示顺位编号与前后调序按钮（顺序会签用） */
+  ordered?: boolean;
   disabled?: boolean;
   onChange: (ids: string, addedNames: Record<string, string>) => void;
 }) {
-  const ids = useMemo(() => parseIds(value), [value]);
+  const ids = useMemo(() => parseCsvIds(value), [value]);
   const [search, setSearch] = useState("");
   const [options, setOptions] = useState<SelectorUser[]>([]);
   const [loading, setLoading] = useState(false);
@@ -147,10 +182,21 @@ export function CandidateUsersSelect({
     onChange(joinIds(next), on ? { [id]: u.nickname || u.username } : {});
   }
 
+  function move(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= ids.length) return;
+    const next = [...ids];
+    const [item] = next.splice(index, 1);
+    next.splice(target, 0, item);
+    onChange(joinIds(next), {});
+  }
+
   return (
     <MultiSelectShell
       placeholder="搜索并选择用户"
       disabled={disabled}
+      ordered={ordered}
+      onMove={move}
       selected={ids.map((id) => ({ id, name: names[id] ?? `#${id}` }))}
       onRemove={(id) => onChange(joinIds(ids.filter((x) => x !== id)), {})}
     >
@@ -210,7 +256,7 @@ export function CandidateRolesSelect({
   disabled?: boolean;
   onChange: (ids: string, names: Record<string, string>) => void;
 }) {
-  const ids = useMemo(() => parseIds(value), [value]);
+  const ids = useMemo(() => parseCsvIds(value), [value]);
   const [options, setOptions] = useState<SelectOption[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -284,7 +330,7 @@ export function CandidateDeptsSelect({
   disabled?: boolean;
   onChange: (ids: string, names: Record<string, string>) => void;
 }) {
-  const ids = useMemo(() => parseIds(value), [value]);
+  const ids = useMemo(() => parseCsvIds(value), [value]);
   const [tree, setTree] = useState<OrgTree[]>([]);
   const [loading, setLoading] = useState(true);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());

@@ -3,12 +3,14 @@
 import { useEffect, useRef } from "react";
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Ban,
   Check,
   CheckCircle2,
   CornerUpLeft,
   Eye,
   SlidersHorizontal,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -31,9 +33,16 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { ProcessFlowNode, ProcessNodeData } from "@/components/process-flow/nodes";
+import type { TaskAssigneeScope } from "@/types";
+import {
+  CandidateDeptsSelect,
+  CandidateRolesSelect,
+  CandidateUsersSelect,
+  parseCsvIds,
+} from "./CandidateSelects";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
 
-export type UserTaskActionKey = "pass" | "back" | "reject";
+export type UserTaskActionKey = "pass" | "back" | "reject" | "transfer" | "delegate";
 
 interface UserTaskActionMeta {
   key: UserTaskActionKey;
@@ -43,7 +52,7 @@ interface UserTaskActionMeta {
   hasConfig: boolean;
 }
 
-// 注册表式操作模型：后续新增转办/加签/抄送等操作时只需在此追加一项并补对应策略表单。
+// 注册表式操作模型：后续新增操作时只需在此追加一项并补对应策略表单。
 export const USER_TASK_ACTIONS: UserTaskActionMeta[] = [
   {
     key: "pass",
@@ -66,6 +75,32 @@ export const USER_TASK_ACTIONS: UserTaskActionMeta[] = [
     icon: Ban,
     hasConfig: false,
   },
+  {
+    key: "transfer",
+    label: "转办",
+    desc: "移交他人全权办理",
+    icon: ArrowRightLeft,
+    hasConfig: true,
+  },
+  {
+    key: "delegate",
+    label: "委派",
+    desc: "委托他人协助并归还确认",
+    icon: UserPlus,
+    hasConfig: true,
+  },
+];
+
+// 转办 / 委派选人范围选项（与后端 TaskAssigneeScopeEnum 对齐）。
+const TASK_ASSIGNEE_SCOPES: ReadonlyArray<{
+  value: TaskAssigneeScope;
+  label: string;
+  hint: string;
+}> = [
+  { value: "all", label: "全站有效用户", hint: "当前办理人可从全站有效用户中选择（自动排除本人）" },
+  { value: "same_org", label: "同部门及下级", hint: "仅限当前办理人所属非根部门及下级子部门成员（多部门取并集）" },
+  { value: "candidate_pool", label: "当前节点审批候选池", hint: "复用本节点审批候选人配置展开（申请人本人策略不可用）" },
+  { value: "specified", label: "独立指定范围", hint: "为本操作单独指定用户、角色或部门（并集去重）" },
 ];
 
 // 驳回方式（backType，勾选「驳回」后显示）。
@@ -96,15 +131,20 @@ const BACK_PARALLEL_POLICIES = [
   { value: "forbid_in_parallel", label: "并行进行中禁止退回", hint: "存在多个并行活跃分支时禁止执行驳回" },
 ];
 
-export const USER_TASK_BACK_FIELDS = new Set([
-  "backType",
-  "backNodeId",
-  "backCandidateNodeIds",
-  "backAssigneePolicy",
-  "backReturnStrategy",
-  "backGatewayGuard",
-  "backParallelPolicy",
-]);
+// 校验定位 field 键名 -> 所属操作弹窗 tab。
+export const USER_TASK_ACTION_FIELD_TO_KEY: Record<string, UserTaskActionKey> = {
+  backType: "back",
+  backNodeId: "back",
+  backCandidateNodeIds: "back",
+  backAssigneePolicy: "back",
+  backReturnStrategy: "back",
+  backGatewayGuard: "back",
+  backParallelPolicy: "back",
+  transferScope: "transfer",
+  transferUsers: "transfer",
+  delegateScope: "delegate",
+  delegateUsers: "delegate",
+};
 
 // 为面板摘要行与弹窗提供统一的一行规则描述。
 export function summarizeUserTaskAction(
@@ -112,20 +152,36 @@ export function summarizeUserTaskAction(
   data: ProcessNodeData,
   nodes: ProcessFlowNode[],
 ): string {
-  if (key !== "back") return "";
-  const backType = data.backType ?? "prev";
-  const typeLabel =
-    backType === "specific" && data.backNodeId
-      ? `至「${nodes.find((n) => n.id === data.backNodeId)?.data.label || data.backNodeId}」`
-      : BACK_TYPES.find((t) => t.value === backType)?.label ?? "上一节点";
-  const ret = data.backReturnStrategy ?? "normal";
-  const retLabel =
-    ret === "direct_return"
-      ? "直返本节点"
-      : ret === "choose_on_back"
-        ? "动态选重提"
-        : "原流程重走";
-  return `${typeLabel} · ${retLabel}`;
+  if (key === "back") {
+    const backType = data.backType ?? "prev";
+    const typeLabel =
+      backType === "specific" && data.backNodeId
+        ? `至「${nodes.find((n) => n.id === data.backNodeId)?.data.label || data.backNodeId}」`
+        : BACK_TYPES.find((t) => t.value === backType)?.label ?? "上一节点";
+    const ret = data.backReturnStrategy ?? "normal";
+    const retLabel =
+      ret === "direct_return"
+        ? "直返本节点"
+        : ret === "choose_on_back"
+          ? "动态选重提"
+          : "原流程重走";
+    return `${typeLabel} · ${retLabel}`;
+  }
+  if (key === "transfer" || key === "delegate") {
+    const isTransfer = key === "transfer";
+    const scope = (isTransfer ? data.transferScope : data.delegateScope) ?? "all";
+    const scopeMeta = TASK_ASSIGNEE_SCOPES.find((s) => s.value === scope);
+    if (scope !== "specified") return scopeMeta?.label ?? "全站有效用户";
+    const u = parseCsvIds(isTransfer ? data.transferUsers : data.delegateUsers).length;
+    const r = parseCsvIds(isTransfer ? data.transferRoles : data.delegateRoles).length;
+    const d = parseCsvIds(isTransfer ? data.transferDepts : data.delegateDepts).length;
+    const parts: string[] = [];
+    if (u > 0) parts.push(`${u}人`);
+    if (r > 0) parts.push(`${r}角色`);
+    if (d > 0) parts.push(`${d}部门`);
+    return parts.length > 0 ? `指定 · ${parts.join("/")}` : "独立指定范围";
+  }
+  return "";
 }
 
 // U3 响应式双栏「任务操作与规则」曜石弹窗：
@@ -139,10 +195,12 @@ export function UserTaskActionsDialog({
   onActiveActionChange,
   node,
   readOnly,
+  isSelfReview,
+  names,
+  onMergeNames,
   actionButtons,
   backCandidateNodeIds,
-  hasBaseBackTargets,
-  backDisableReason,
+  getActionDisableReason,
   backEmptyReason,
   backNodeOptions,
   highlightField,
@@ -156,10 +214,12 @@ export function UserTaskActionsDialog({
   onActiveActionChange: (key: UserTaskActionKey) => void;
   node: ProcessFlowNode;
   readOnly: boolean;
+  isSelfReview: boolean;
+  names: Record<string, string>;
+  onMergeNames: (added: Record<string, string>) => void;
   actionButtons: string[];
   backCandidateNodeIds: string[];
-  hasBaseBackTargets: boolean;
-  backDisableReason: string | null;
+  getActionDisableReason: (key: UserTaskActionKey, enabled: boolean) => string | null;
   backEmptyReason: string | null;
   backNodeOptions: ProcessFlowNode[];
   highlightField?: string | null;
@@ -194,8 +254,8 @@ export function UserTaskActionsDialog({
 
   function renderSwitch(meta: UserTaskActionMeta) {
     const enabled = actionButtons.includes(meta.key);
-    const backBlocked = meta.key === "back" && !enabled && !hasBaseBackTargets;
-    const disabled = readOnly || backBlocked;
+    const blockReason = getActionDisableReason(meta.key, enabled);
+    const disabled = readOnly || blockReason != null;
     const sw = (
       <Switch
         disabled={disabled}
@@ -204,7 +264,7 @@ export function UserTaskActionsDialog({
         aria-label={`启用${meta.label}`}
       />
     );
-    if (backBlocked && !readOnly && backDisableReason) {
+    if (blockReason && !readOnly) {
       return (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -213,12 +273,136 @@ export function UserTaskActionsDialog({
             </span>
           </TooltipTrigger>
           <TooltipContent side="top" className="max-w-xs">
-            {backDisableReason}
+            {blockReason}
           </TooltipContent>
         </Tooltip>
       );
     }
     return sw;
+  }
+
+  function renderDelegateScopeConfig(kind: "transfer" | "delegate") {
+    const isTransfer = kind === "transfer";
+    const scopeField = isTransfer ? "transferScope" : "delegateScope";
+    const usersField = isTransfer ? "transferUsers" : "delegateUsers";
+    const rolesField = isTransfer ? "transferRoles" : "delegateRoles";
+    const deptsField = isTransfer ? "transferDepts" : "delegateDepts";
+    const currentScope = (isTransfer ? d.transferScope : d.delegateScope) ?? "all";
+    const currentUsers = (isTransfer ? d.transferUsers : d.delegateUsers) ?? "";
+    const currentRoles = (isTransfer ? d.transferRoles : d.delegateRoles) ?? "";
+    const currentDepts = (isTransfer ? d.transferDepts : d.delegateDepts) ?? "";
+    const scopeMeta = TASK_ASSIGNEE_SCOPES.find((s) => s.value === currentScope);
+
+    return (
+      <div className={cn("min-w-0 space-y-4", currentScope === "specified" && "pb-16")}>
+        <div
+          data-validation-field={scopeField}
+          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, scopeField))}
+        >
+          <Label className="text-xs text-muted-foreground">
+            {isTransfer ? "转办选人范围" : "委派选人范围"}
+          </Label>
+          <Select
+            value={currentScope}
+            onValueChange={(v) => {
+              const patch: Partial<ProcessNodeData> = { [scopeField]: v };
+              if (v !== "specified") {
+                patch[usersField] = undefined;
+                patch[rolesField] = undefined;
+                patch[deptsField] = undefined;
+              }
+              onChange(patch);
+            }}
+            disabled={readOnly}
+          >
+            <SelectTrigger className="h-9 w-full text-xs">
+              <SelectValue placeholder="选择选人范围" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {TASK_ASSIGNEE_SCOPES.map((s) => {
+                const optionDisabled = s.value === "candidate_pool" && isSelfReview;
+                return (
+                  <SelectItem
+                    key={s.value}
+                    value={s.value}
+                    disabled={optionDisabled}
+                    className="text-xs"
+                  >
+                    {s.label}
+                    {optionDisabled ? "（申请人本人策略不可用）" : ""}
+                  </SelectItem>
+                );
+              })}
+            </SelectContent>
+          </Select>
+          {scopeMeta && (
+            <p className="text-[11px] leading-snug text-muted-foreground">{scopeMeta.hint}</p>
+          )}
+          {isSelfReview && currentScope === "candidate_pool" && (
+            <div className="flex items-start gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>当前节点分配策略为「申请人本人」，不允许使用审批候选池作为选人范围，请切换为其他范围。</span>
+            </div>
+          )}
+        </div>
+
+        {currentScope === "specified" && (
+          <div
+            data-validation-field={usersField}
+            className={cn(
+              "space-y-3 rounded-xl border border-border/75 bg-muted/20 p-3.5",
+              validationFieldHighlight(highlightField, usersField),
+            )}
+          >
+            <div className="space-y-0.5">
+              <div className="text-xs font-semibold text-foreground">
+                {isTransfer ? "转办独立候选池" : "委派独立候选池"}
+              </div>
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                用户、角色、部门至少配置一项，运行时取并集去重并自动排除当前办理人自身。
+              </p>
+            </div>
+
+            <div className="grid gap-1">
+              <Label className="text-xs text-muted-foreground">候选用户</Label>
+              <CandidateUsersSelect
+                value={currentUsers}
+                names={names}
+                disabled={readOnly}
+                onChange={(ids, added) => {
+                  onChange({ [usersField]: ids || undefined });
+                  onMergeNames(added);
+                }}
+              />
+            </div>
+
+            <div className="grid gap-1">
+              <Label className="text-xs text-muted-foreground">候选角色</Label>
+              <CandidateRolesSelect
+                value={currentRoles}
+                disabled={readOnly}
+                onChange={(ids, added) => {
+                  onChange({ [rolesField]: ids || undefined });
+                  onMergeNames(added);
+                }}
+              />
+            </div>
+
+            <div className="grid gap-1">
+              <Label className="text-xs text-muted-foreground">候选部门</Label>
+              <CandidateDeptsSelect
+                value={currentDepts}
+                disabled={readOnly}
+                onChange={(ids, added) => {
+                  onChange({ [deptsField]: ids || undefined });
+                  onMergeNames(added);
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    );
   }
 
   return (
@@ -378,20 +562,25 @@ export function UserTaskActionsDialog({
                 <div className="flex h-40 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 text-center text-xs text-muted-foreground">
                   <p>「{currentMeta.label}」当前未启用</p>
                   {!readOnly &&
-                    (currentMeta.key === "back" && !hasBaseBackTargets ? (
-                      <p className="max-w-xs text-[11px] leading-relaxed text-warning">
-                        {backDisableReason ?? "当前节点上游无可驳回的用户任务节点"}
-                      </p>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => onToggleAction(currentMeta.key, true)}
-                      >
-                        启用并配置规则
-                      </Button>
-                    ))}
+                    (() => {
+                      const blockReason = getActionDisableReason(currentMeta.key, false);
+                      return blockReason ? (
+                        <p className="max-w-xs text-[11px] leading-relaxed text-warning">
+                          {blockReason}
+                        </p>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => onToggleAction(currentMeta.key, true)}
+                        >
+                          启用并配置规则
+                        </Button>
+                      );
+                    })()}
                 </div>
+              ) : currentMeta.key === "transfer" || currentMeta.key === "delegate" ? (
+                renderDelegateScopeConfig(currentMeta.key)
               ) : currentMeta.key === "back" ? (
                 <fieldset disabled={readOnly} className="min-w-0 space-y-4">
                   {backEmptyReason && (

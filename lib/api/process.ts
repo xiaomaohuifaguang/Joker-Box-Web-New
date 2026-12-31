@@ -23,10 +23,15 @@ import type {
   ProcessTask,
   ProcessTaskBackPayload,
   ProcessTaskClaimPayload,
+  ProcessTaskDelegateAction,
+  ProcessTaskDelegatePayload,
   ProcessTaskPassPayload,
   ProcessTaskRejectPayload,
+  ProcessTaskResolveDelegatePayload,
+  ProcessTaskTransferPayload,
   ProcessValidationIssue,
   ProcessValidationResult,
+  SelectorUser,
   SelectOption,
 } from "@/types";
 
@@ -324,4 +329,37 @@ export async function getAvailableBackTargets(
     { taskId },
   );
   return data;
+}
+
+// 懒加载转办/委派候选人列表（仅 candidate_pool / specified 范围）：GET /processTask/actionCandidates。
+export async function getTaskActionCandidates(
+  taskId: string,
+  action: ProcessTaskDelegateAction,
+): Promise<SelectorUser[]> {
+  const { data } = await api.get<SelectorUser[]>(
+    "/processTask/actionCandidates",
+    { taskId, action },
+  );
+  return data ?? [];
+}
+
+// 转办任务给目标审批人：POST /processTask/transfer。
+export async function transferProcessTask(
+  payload: ProcessTaskTransferPayload,
+): Promise<void> {
+  await api.post<unknown>("/processTask/transfer", { body: payload });
+}
+
+// 委派任务给目标受托人：POST /processTask/delegate。
+export async function delegateProcessTask(
+  payload: ProcessTaskDelegatePayload,
+): Promise<void> {
+  await api.post<unknown>("/processTask/delegate", { body: payload });
+}
+
+// 受托人回复委派并归还原委派人：POST /processTask/resolveDelegate。
+export async function resolveDelegateTask(
+  payload: ProcessTaskResolveDelegatePayload,
+): Promise<void> {
+  await api.post<unknown>("/processTask/resolveDelegate", { body: payload });
 }

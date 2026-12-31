@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CornerUpLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, CornerUpLeft, Loader2, Reply, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { useUser } from "@/hooks/useUser";
 import { notifyApiError } from "@/lib/api";
 import {
   getProcessInstanceInfo,
   passProcessTask,
   rejectProcessTask,
   backProcessTask,
+  resolveDelegateTask,
 } from "@/lib/api/process";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -52,11 +54,14 @@ import {
   missingChooseNodes,
 } from "../../application/_components/NextTaskCandidatePicker";
 import { ProcessWorkHeader } from "../../application/_components/ProcessWorkHeader";
+import { TaskUserActionDialog } from "./TaskUserActionDialog";
 import {
   PROCESS_BUTTON_ACTIONS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
+  type ProcessButtonActionKey,
   type ProcessInstance,
+  type ProcessTaskDelegateAction,
 } from "@/types";
 
 // 处理任务视图（方案 B1 · 自适应居中收束）：
@@ -73,8 +78,9 @@ export function HandleView({
   taskId?: string;
   onBack: () => void;
   onDone: () => void;
-  actionLabels?: Partial<Record<"pass" | "reject" | "back", string>>;
+  actionLabels?: Partial<Record<ProcessButtonActionKey, string>>;
 }) {
+  const { user } = useUser();
   const [detail, setDetail] = useState<ProcessInstance | null>(null);
   const [loading, setLoading] = useState(true);
   const [values, setValues] = useState<Record<string, unknown>>({});
@@ -83,10 +89,11 @@ export function HandleView({
   const [choose, setChoose] = useState<Record<string, number[]>>({});
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
-  // 待确认的动作（点开确认框）；提交中；审批意见；驳回目标节点（choose）；重提流转策略（choose_on_back）。
+  // 待确认的动作（点开确认框）；转办/委派选人弹窗；提交中；审批意见；驳回目标节点（choose）；重提流转策略（choose_on_back）。
   const [confirmAction, setConfirmAction] = useState<
-    "pass" | "reject" | "back" | null
+    "pass" | "reject" | "back" | "resolve_delegate" | null
   >(null);
+  const [userAction, setUserAction] = useState<ProcessTaskDelegateAction | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [remark, setRemark] = useState("");
   const [targetNodeId, setTargetNodeId] = useState("");
@@ -131,7 +138,7 @@ export function HandleView({
     (a) => PROCESS_BUTTON_ACTIONS[a] != null,
   );
   // 按钮文案：优先 actionLabels 覆盖，缺省取 PROCESS_BUTTON_ACTIONS。
-  const labelOf = (a: "pass" | "reject" | "back") =>
+  const labelOf = (a: ProcessButtonActionKey) =>
     actionLabels?.[a] ?? PROCESS_BUTTON_ACTIONS[a].label;
   // 驳回方式：choose 时需用户从 availableBackTargets 选目标节点；prev/specific 直接驳回。
   const backConfig = detail?.backConfig;
@@ -141,13 +148,17 @@ export function HandleView({
   const directReturnName =
     pendingDirectReturn?.returnToNodeName || pendingDirectReturn?.returnToNodeId || "";
   const isChooseReturnStrategy = backConfig?.backReturnStrategy === "choose_on_back";
+  const isDelegatedPending = detail?.delegationState === "PENDING";
+  const isDelegatedResolved = detail?.delegationState === "RESOLVED";
+  const delegatorName = detail?.ownerName || detail?.owner || "原办理人";
 
   const hasChooseCandidates =
     pendingDirectReturn?.gatewayGuardEnabled === true &&
     chooseTypeInfos(detail?.nextUserTaskInfos).length > 0;
 
-  // 点按钮 -> 通过/提交前前置校验表单与候选人（避免先填意见后报错白填、弹窗遮挡字段）；通过后开确认框（清空意见/节点/重置重提策略）。
-  function openConfirm(action: "pass" | "reject" | "back") {
+  // 点按钮 -> 通过/提交前前置校验表单与候选人（避免先填意见后报错白填、弹窗遮挡字段）；
+  // resolve_delegate 仅保存当前已填表单值，不强拦未填必填项。
+  function openConfirm(action: "pass" | "reject" | "back" | "resolve_delegate") {
     if (action === "back" && backBlockedReason) return;
     if (action === "pass") {
       if (showForm) {
@@ -173,7 +184,8 @@ export function HandleView({
     setConfirmAction(action);
   }
 
-  // 确认提交：pass 校验表单必填带 globalFormData；reject 只带 remark；back 在 choose 时必带 targetNodeId、choose_on_back 时必带 returnStrategy。
+  // 确认提交：pass 校验表单必填带 globalFormData；resolve_delegate 仅带已填 globalFormData 不拦必填；
+  // reject 只带 remark；back 在 choose 时必带 targetNodeId、choose_on_back 时必带 returnStrategy。
   async function submit() {
     if (confirmAction == null || submitting || taskId == null) return;
     let globalFormData: Record<string, unknown> | undefined;
@@ -186,6 +198,8 @@ export function HandleView({
         toast.error("请完善表单必填项");
         return;
       }
+      globalFormData = rendererRef.current?.collectAllData() ?? {};
+    } else if (confirmAction === "resolve_delegate" && showForm) {
       globalFormData = rendererRef.current?.collectAllData() ?? {};
     }
     if (
@@ -216,6 +230,12 @@ export function HandleView({
           ...(globalFormData ? { globalFormData } : {}),
           ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
         });
+      } else if (confirmAction === "resolve_delegate") {
+        await resolveDelegateTask({
+          taskId,
+          remark: trimmedRemark,
+          ...(globalFormData ? { globalFormData } : {}),
+        });
       } else if (confirmAction === "reject") {
         await rejectProcessTask({ taskId, remark: trimmedRemark });
       } else {
@@ -226,7 +246,7 @@ export function HandleView({
           ...(isChooseReturnStrategy ? { returnStrategy } : {}),
         });
       }
-      toast.success(`已${actionLabel}`);
+      toast.success(confirmAction === "resolve_delegate" ? "已回复委派" : `已${actionLabel}`);
       setConfirmAction(null);
       onDone();
     } catch (err) {
@@ -259,14 +279,31 @@ export function HandleView({
     </div>
   ) : null;
 
+  const delegationBanner = isDelegatedPending ? (
+    <div className="flex items-start gap-2.5 rounded-xl border border-warning/35 bg-warning/10 px-4 py-3 text-xs text-foreground">
+      <Reply className="mt-0.5 size-4 shrink-0 text-warning" />
+      <p className="leading-relaxed">
+        本任务由「<span className="font-medium">{delegatorName}</span>
+        」委派给你协助处理。你可补充表单或直接填写意见，点击「{labelOf("resolve_delegate")}」将归还对方最终审批（未填必填项不阻断回复）。
+      </p>
+    </div>
+  ) : isDelegatedResolved ? (
+    <div className="flex items-start gap-2.5 rounded-xl border border-info/35 bg-info/10 px-4 py-3 text-xs text-foreground">
+      <UserCheck className="mt-0.5 size-4 shrink-0 text-info" />
+      <p className="leading-relaxed">
+        本任务的委派已由受托人回复归还，请核对表单与审批轨迹后继续最终审批。
+      </p>
+    </div>
+  ) : null;
+
   function actionButtonClass(
-    action: "pass" | "reject" | "back",
+    action: ProcessButtonActionKey,
     full?: boolean,
   ) {
     return cn(
       "inline-flex items-center justify-center rounded-xl text-xs font-medium transition-all outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50",
       full && "w-full",
-      action === "pass"
+      action === "pass" || action === "resolve_delegate"
         ? "h-10 bg-brand px-5 text-sm text-background shadow-2xs hover:opacity-90"
         : action === "reject"
           ? "h-9 border border-destructive/30 bg-destructive/6 px-4 text-destructive hover:bg-destructive/12"
@@ -275,17 +312,21 @@ export function HandleView({
   }
 
   function renderSecondaryAction(
-    action: "reject" | "back",
+    action: "transfer" | "delegate" | "reject" | "back",
     full?: boolean,
+    extraClassName?: string,
   ) {
     const isBlockedBack = action === "back" && backBlockedReason != null;
-    const cls = actionButtonClass(action, full);
+    const cls = cn(actionButtonClass(action, full), extraClassName);
     if (isBlockedBack) {
       return (
         <Tooltip key={action}>
           <TooltipTrigger asChild>
-            <span tabIndex={0} className={cn("inline-flex cursor-not-allowed", full && "w-full")}>
-              <button type="button" disabled className={cls}>
+            <span
+              tabIndex={0}
+              className={cn("inline-flex cursor-not-allowed", full && "w-full", extraClassName)}
+            >
+              <button type="button" disabled className={actionButtonClass(action, full)}>
                 {labelOf("back")}
               </button>
             </span>
@@ -300,7 +341,13 @@ export function HandleView({
       <button
         key={action}
         type="button"
-        onClick={() => openConfirm(action)}
+        onClick={() => {
+          if (action === "transfer" || action === "delegate") {
+            setUserAction(action);
+          } else {
+            openConfirm(action);
+          }
+        }}
         className={cls}
       >
         {labelOf(action)}
@@ -308,10 +355,14 @@ export function HandleView({
     );
   }
 
-  const secondaryActions = actions.filter(
-    (a): a is "reject" | "back" => a === "reject" || a === "back",
+  const primaryAction: "pass" | "resolve_delegate" | null = actions.includes("pass")
+    ? "pass"
+    : actions.includes("resolve_delegate")
+      ? "resolve_delegate"
+      : null;
+  const secondaryActions = (["transfer", "delegate", "back", "reject"] as const).filter(
+    (a) => actions.includes(a),
   );
-  const hasPass = actions.includes("pass");
 
   return (
     <Container className="@container/work max-w-6xl flex-1 py-8 md:py-10">
@@ -362,6 +413,7 @@ export function HandleView({
             </header>
 
             {directReturnBanner}
+            {delegationBanner}
 
             {showForm && detail.taskForm && (
               <ProcessFormFields
@@ -396,6 +448,14 @@ export function HandleView({
                     <dt className="shrink-0 text-muted-foreground">当前任务</dt>
                     <dd className="truncate rounded-full bg-brand/12 px-2 py-0.5 font-medium text-foreground">
                       {detail.taskName}
+                    </dd>
+                  </div>
+                )}
+                {isDelegatedPending && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">原委派人</dt>
+                    <dd className="truncate font-medium text-foreground">
+                      {delegatorName}
                     </dd>
                   </div>
                 )}
@@ -436,13 +496,13 @@ export function HandleView({
               {actions.length > 0 && (
                 <TooltipProvider>
                   <div className="space-y-2 pt-1">
-                    {hasPass && (
+                    {primaryAction && (
                       <button
                         type="button"
-                        onClick={() => openConfirm("pass")}
-                        className={actionButtonClass("pass", true)}
+                        onClick={() => openConfirm(primaryAction)}
+                        className={actionButtonClass(primaryAction, true)}
                       >
-                        {labelOf("pass")}
+                        {labelOf(primaryAction)}
                       </button>
                     )}
                     {secondaryActions.length > 0 && (
@@ -452,7 +512,17 @@ export function HandleView({
                           secondaryActions.length > 1 ? "grid-cols-2" : "grid-cols-1",
                         )}
                       >
-                        {secondaryActions.map((a) => renderSecondaryAction(a, true))}
+                        {secondaryActions.map((a, idx) =>
+                          renderSecondaryAction(
+                            a,
+                            true,
+                            secondaryActions.length > 1 &&
+                              secondaryActions.length % 2 === 1 &&
+                              idx === secondaryActions.length - 1
+                              ? "col-span-2"
+                              : undefined,
+                          ),
+                        )}
                       </div>
                     )}
                     {actions.includes("back") && backBlockedReason && (
@@ -503,6 +573,7 @@ export function HandleView({
             </dl>
 
             {directReturnBanner}
+            {delegationBanner}
 
             <NextTaskCandidatePicker
               columns={2}
@@ -525,13 +596,13 @@ export function HandleView({
               <TooltipProvider>
                 <div className="flex flex-wrap items-center justify-end gap-2">
                   {secondaryActions.map((a) => renderSecondaryAction(a))}
-                  {hasPass && (
+                  {primaryAction && (
                     <button
                       type="button"
-                      onClick={() => openConfirm("pass")}
-                      className={actionButtonClass("pass")}
+                      onClick={() => openConfirm(primaryAction)}
+                      className={actionButtonClass(primaryAction)}
                     >
-                      {labelOf("pass")}
+                      {labelOf(primaryAction)}
                     </button>
                   )}
                 </div>
@@ -560,17 +631,19 @@ export function HandleView({
                 ? pendingDirectReturn
                   ? `提交后将直返至「${directReturnName}」${pendingDirectReturn.gatewayGuardEnabled ? "（若分支条件变化将自动重走流程）" : ""}。`
                   : "通过后流程将进入下一节点。"
-                : confirmAction === "back"
-                  ? `${
-                      backConfig?.resolvedBackTarget
-                        ? `驳回后流程将回退至「${backConfig.resolvedBackTarget.nodeName || backConfig.resolvedBackTarget.nodeId}」。`
-                        : "驳回后流程将回退到目标节点。"
-                    }${
-                      backConfig?.backReturnStrategy === "direct_return"
-                        ? `对方修改重提后将直返当前节点${backConfig.backGatewayGuard ? "（分支条件变更时自动重走流程）" : ""}。`
-                        : ""
-                    }`
-                  : "拒绝后流程将被终止。"}
+                : confirmAction === "resolve_delegate"
+                  ? `回复后将保存已填表单数据（不校验未填必填项），并将任务归还给「${delegatorName}」最终审批。`
+                  : confirmAction === "back"
+                    ? `${
+                        backConfig?.resolvedBackTarget
+                          ? `驳回后流程将回退至「${backConfig.resolvedBackTarget.nodeName || backConfig.resolvedBackTarget.nodeId}」。`
+                          : "驳回后流程将回退到目标节点。"
+                      }${
+                        backConfig?.backReturnStrategy === "direct_return"
+                          ? `对方修改重提后将直返当前节点${backConfig.backGatewayGuard ? "（分支条件变更时自动重走流程）" : ""}。`
+                          : ""
+                      }`
+                    : "拒绝后流程将被终止。"}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="flex flex-col gap-3 py-2">
@@ -637,12 +710,14 @@ export function HandleView({
             )}
             <div className="grid gap-1.5">
               <label className="text-sm text-muted-foreground">
-                审批意见（可空）
+                {confirmAction === "resolve_delegate" ? "回复意见（可空）" : "审批意见（可空）"}
               </label>
               <Textarea
                 value={remark}
                 onChange={(e) => setRemark(e.target.value)}
-                placeholder="填写审批意见…"
+                placeholder={
+                  confirmAction === "resolve_delegate" ? "填写回复意见…" : "填写审批意见…"
+                }
                 rows={3}
                 maxLength={500}
                 disabled={submitting}
@@ -662,6 +737,18 @@ export function HandleView({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <TaskUserActionDialog
+        open={userAction != null}
+        action={userAction}
+        taskId={taskId}
+        scope={userAction === "transfer" ? detail?.transferScope : detail?.delegateScope}
+        currentUserId={user?.userId}
+        onOpenChange={(open) => {
+          if (!open) setUserAction(null);
+        }}
+        onSuccess={onDone}
+      />
     </Container>
   );
 }
