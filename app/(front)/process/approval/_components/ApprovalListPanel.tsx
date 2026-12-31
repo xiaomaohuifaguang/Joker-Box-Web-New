@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
-import { useProcessInstancePage } from "@/hooks/useProcessInstancePage";
+import {
+  formatBadgeCount,
+  useApprovalCounts,
+  useApprovalPage,
+} from "@/hooks/useProcessLists";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -15,16 +19,31 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
-  APPROVAL_INSTANCE_TABS,
+  APPROVAL_TABS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
-  type ApprovalInstanceType,
+  type ApprovalTab,
 } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
-// 方案 A · 浮岛签批台：审批任务浮岛卡（胶囊页签 + 防抖搜索 + 表格 + 底部分页栏）。
-// 操作列按 tab：待办=处理、待认领=认领（均带 taskId 跳详情；认领带 claim 标志），已办=查看。
+interface ApprovalRow {
+  rowKey: string;
+  code?: string;
+  title?: string;
+  taskName?: string;
+  processDefinitionName?: string;
+  processDefinitionVersion?: string;
+  processStatus?: string;
+  createTime?: string;
+  secondTime?: string;
+  action:
+    | { kind: "handle" | "claim"; instanceId: number; taskId: string }
+    | { kind: "view"; instanceId?: number };
+}
+
+// 方案 A · 浮岛签批台：审批任务浮岛卡（胶囊页签 + 热数据角标 + 防抖搜索 + 表格 + 底部分页栏）。
+// todo/to_claim 走任务级 ProcessTask（rowKey=taskId，跳详情传 instanceId+taskId）；done 走实例级 ProcessInstance。
 export function ApprovalListPanel({
   activeTab,
   onTabChange,
@@ -33,13 +52,13 @@ export function ApprovalListPanel({
   onView,
   onOpenTask,
 }: {
-  activeTab: ApprovalInstanceType;
-  onTabChange: (t: ApprovalInstanceType) => void;
+  activeTab: ApprovalTab;
+  onTabChange: (t: ApprovalTab) => void;
   refreshKey: number;
-  /** 流程分类（路由 [type]；不传=全部） */
-  processCategory?: string;
+  /** 流程分类编码（必填：默认页传 default，分类页传对应 type） */
+  processCategory: string;
   onView: (instanceId: number) => void;
-  onOpenTask: (instanceId: number, taskId?: string, claim?: boolean) => void;
+  onOpenTask: (instanceId: number, taskId: string, claim?: boolean) => void;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -51,29 +70,64 @@ export function ApprovalListPanel({
     setCurrent(1);
   }
   const [size, setSize] = useState(10);
-  const { page, loading } = useProcessInstancePage({
-    type: activeTab,
+  const { loading, taskPage, instancePage, total } = useApprovalPage({
+    tab: activeTab,
     search,
     current,
     size,
     refreshKey,
     processCategory,
   });
+  const counts = useApprovalCounts(processCategory, refreshKey);
 
-  // 搜索防抖。
+  // 搜索防抖（未变化时不触发定时器，避免初挂 300ms 内翻页被回置第 1 页）。
   useEffect(() => {
+    if (searchInput === search) return;
     const t = setTimeout(() => {
       setSearch(searchInput);
       setCurrent(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
-  const records = page?.records ?? [];
-  const total = page?.total ?? 0;
-  // 「任务」列仅待办(2)/待认领(3)显示（taskName 仅这两个 tab 返回；同实例多任务行的关键区分）。
-  const showTask = activeTab === "2" || activeTab === "3";
-  const colCount = showTask ? 8 : 7;
+  // 「任务」列仅 todo / to_claim 显示（任务级返回；done 为实例级我已办）。
+  const isTaskTab = activeTab !== "done";
+  const rows: ApprovalRow[] = isTaskTab
+    ? (taskPage?.records ?? []).map((r) => ({
+        rowKey: r.taskId,
+        code: r.code,
+        title: r.title,
+        taskName: r.taskName,
+        processDefinitionName: r.processDefinitionName,
+        processDefinitionVersion: r.processDefinitionVersion,
+        processStatus: r.processStatus,
+        createTime: r.createTime,
+        secondTime: r.taskCreateTime,
+        action: {
+          kind: activeTab === "to_claim" ? "claim" : "handle",
+          instanceId: r.instanceId,
+          taskId: r.taskId,
+        },
+      }))
+    : (instancePage?.records ?? []).map((r, i) => ({
+        rowKey: String(r.id ?? `inst-${i}`),
+        code: r.code,
+        title: r.title,
+        processDefinitionName: r.processDefinitionName,
+        processDefinitionVersion: r.processDefinitionVersion,
+        processStatus: r.processStatus,
+        createTime: r.createTime,
+        secondTime: r.lastHandleTime || r.updateTime,
+        action: { kind: "view", instanceId: r.id },
+      }));
+  const colCount = isTaskTab ? 8 : 7;
+
+  function tabCountOf(tab: ApprovalTab): string | null {
+    if (!counts) return null;
+    if (tab === "todo") return formatBadgeCount(counts.todo);
+    if (tab === "to_claim") return formatBadgeCount(counts.toClaim);
+    return null;
+  }
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/65 bg-surface shadow-sm">
@@ -83,8 +137,9 @@ export function ApprovalListPanel({
           role="group"
           aria-label="审批状态筛选"
         >
-          {APPROVAL_INSTANCE_TABS.map((t) => {
+          {APPROVAL_TABS.map((t) => {
             const active = activeTab === t.value;
+            const badge = tabCountOf(t.value);
             return (
               <button
                 key={t.value}
@@ -95,13 +150,25 @@ export function ApprovalListPanel({
                   setCurrent(1);
                 }}
                 className={cn(
-                  "rounded-full px-3.5 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                   active
                     ? "bg-brand font-medium text-background shadow-2xs"
                     : "border border-border/65 bg-background/60 text-muted-foreground hover:text-foreground",
                 )}
               >
-                {t.label}
+                <span>{t.label}</span>
+                {badge && (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0 font-mono text-[10px] font-medium leading-4 tabular-nums",
+                      active
+                        ? "bg-background/20 text-background"
+                        : "bg-brand/12 text-foreground",
+                    )}
+                  >
+                    {badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -138,11 +205,13 @@ export function ApprovalListPanel({
             <TableRow className="bg-background/40 hover:bg-background/40">
               <TableHead className="pl-5">编号</TableHead>
               <TableHead>标题</TableHead>
-              {showTask && <TableHead>当前任务</TableHead>}
+              {isTaskTab && <TableHead>当前任务</TableHead>}
               <TableHead className="hidden md:table-cell">流程</TableHead>
               <TableHead>状态</TableHead>
-              <TableHead className="hidden xl:table-cell">创建时间</TableHead>
-              <TableHead className="hidden lg:table-cell">更新时间</TableHead>
+              <TableHead className="hidden xl:table-cell">发起时间</TableHead>
+              <TableHead className="hidden lg:table-cell">
+                {isTaskTab ? "到达时间" : "办理时间"}
+              </TableHead>
               <TableHead className="w-24 pr-5 text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -156,7 +225,7 @@ export function ApprovalListPanel({
                   <TableCell>
                     <Skeleton className="h-5 w-48" />
                   </TableCell>
-                  {showTask && (
+                  {isTaskTab && (
                     <TableCell>
                       <Skeleton className="h-5 w-24 rounded-full" />
                     </TableCell>
@@ -178,16 +247,15 @@ export function ApprovalListPanel({
                   </TableCell>
                 </TableRow>
               ))
-            ) : records.length === 0 ? (
+            ) : rows.length === 0 ? (
               <TableEmptyRow colSpan={colCount} title="暂无审批记录" />
             ) : (
-              records.map((r) => {
+              rows.map((r) => {
                 const st =
                   PROCESS_INSTANCE_STATUS[r.processStatus ?? ""] ??
                   PROCESS_INSTANCE_STATUS_FALLBACK;
                 return (
-                  // key 用 id+taskId 复合：待办/待认领中同一实例可产生多个任务（多行同 id），单 id 会撞 key。
-                  <TableRow key={`${r.id}-${r.taskId ?? ""}`}>
+                  <TableRow key={r.rowKey}>
                     <TableCell className="pl-5 font-mono text-xs text-muted-foreground">
                       <span className="mr-0.5 text-foreground/65">№</span>
                       {r.code || "-"}
@@ -195,7 +263,7 @@ export function ApprovalListPanel({
                     <TableCell className="max-w-72 truncate text-sm font-medium text-foreground">
                       {r.title || "-"}
                     </TableCell>
-                    {showTask && (
+                    {isTaskTab && (
                       <TableCell>
                         <span className="inline-flex max-w-44 truncate rounded-full bg-brand/12 px-2.5 py-0.5 text-xs font-medium text-foreground ring-1 ring-brand/22">
                           {r.taskName || "-"}
@@ -213,36 +281,44 @@ export function ApprovalListPanel({
                       {r.createTime || "-"}
                     </TableCell>
                     <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
-                      {r.updateTime || "-"}
+                      {r.secondTime || "-"}
                     </TableCell>
                     <TableCell className="pr-5 text-right">
-                      {activeTab === "4" ? (
+                      {r.action.kind === "claim" ? (
                         <button
                           type="button"
-                          onClick={() => r.id != null && onView(r.id)}
-                          className="inline-flex h-7 items-center rounded-full border border-border/70 bg-background/70 px-3 text-xs text-muted-foreground transition-colors hover:border-brand/45 hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                        >
-                          查看
-                        </button>
-                      ) : activeTab === "3" ? (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            r.id != null && onOpenTask(r.id, r.taskId, true)
-                          }
+                          onClick={() => {
+                            if (r.action.kind === "claim") {
+                              onOpenTask(r.action.instanceId, r.action.taskId, true);
+                            }
+                          }}
                           className="inline-flex h-7 items-center rounded-full border border-brand/40 bg-brand/12 px-3 text-xs font-medium text-foreground transition-colors hover:bg-brand/20 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           认领
                         </button>
-                      ) : (
+                      ) : r.action.kind === "handle" ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            r.id != null && onOpenTask(r.id, r.taskId, false)
-                          }
+                          onClick={() => {
+                            if (r.action.kind === "handle") {
+                              onOpenTask(r.action.instanceId, r.action.taskId, false);
+                            }
+                          }}
                           className="inline-flex h-7 items-center rounded-full bg-brand px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           处理
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (r.action.kind === "view" && r.action.instanceId != null) {
+                              onView(r.action.instanceId);
+                            }
+                          }}
+                          className="inline-flex h-7 items-center rounded-full border border-border/70 bg-background/70 px-3 text-xs text-muted-foreground transition-colors hover:border-brand/45 hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        >
+                          查看
                         </button>
                       )}
                     </TableCell>

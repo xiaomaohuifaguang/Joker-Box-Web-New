@@ -304,7 +304,7 @@ export const PROCESS_HANDLE_TYPES: Record<
   to_do: { label: "待办", variant: "info" },
 };
 
-// 流程实例（/processInstance/queryPage 元素、/processInstance/info 详情、/start 与 /saveDraft 返回）。
+// 流程实例（/processInstance/application/page、/processInstance/approval/donePage、/processInstance/info 详情、/start 与 /saveDraft 返回）。
 // processStatus：0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
 export interface ProcessInstance {
   /** 流程实例业务 id */
@@ -315,6 +315,10 @@ export interface ProcessInstance {
   processDefinitionName?: string;
   /** 流程定义版本 */
   processDefinitionVersion?: string;
+  /** 流程分类编码 */
+  processCategory?: string;
+  /** 流程分类名称 */
+  processCategoryName?: string;
   /** Flowable 流程实例 ID */
   processInstanceId?: string;
   /** 流程追踪信息（仅 info 详情返回；草稿/未启动无） */
@@ -325,9 +329,9 @@ export interface ProcessInstance {
   code?: string;
   /** 流程状态：0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起 */
   processStatus?: string;
-  /** 当前任务id（审批中心列表返回，与 processDefinitionName 同级；详情 info 需回传） */
+  /** 当前任务id（仅 /processInstance/info 详情返回 ProcessInstanceDetailVO） */
   taskId?: string;
-  /** 当前任务名称（与 taskId 同级；待办/待认领列表 + 处理/认领详情返回） */
+  /** 当前任务名称（仅 /processInstance/info 详情返回 ProcessInstanceDetailVO） */
   taskName?: string;
   /** 申请人用户 ID */
   createBy?: string;
@@ -347,34 +351,109 @@ export interface ProcessInstance {
   createTime?: string;
   /** 更新时间（yyyy-MM-dd HH:mm:ss） */
   updateTime?: string;
+  /** 当前用户最后一次办理时间（仅审批中心我已办列表有值） */
+  lastHandleTime?: string;
 }
 
-// 查询类型：1 我发起的(进行中) / 5 我发起的(全部) / 0 草稿 / 6 待处理(待我处理的任务)。
-export type ProcessInstanceType = "1" | "5" | "0" | "6";
+// 运行时任务行（/processTask/application/page、/processTask/approval/page 元素）。
+// 表格 rowKey 必须用 taskId，跳转详情传 instanceId + taskId，避免并行分支同实例多任务撞 key。
+export interface ProcessTask {
+  /** Flowable 运行时任务 ID（表格唯一键） */
+  taskId: string;
+  /** 当前任务节点名称 */
+  taskName?: string;
+  /** 当前任务 BPMN 节点 Key */
+  taskDefinitionKey?: string;
+  /** 任务到达时间（yyyy-MM-dd HH:mm:ss） */
+  taskCreateTime?: string;
+  /** 所属流程实例业务 ID */
+  instanceId: number;
+  /** Flowable 流程实例 ID */
+  processInstanceId?: string;
+  /** 流程定义 ID */
+  processDefinitionId?: number;
+  /** 流程定义版本 */
+  processDefinitionVersion?: string;
+  /** 流程定义名称 */
+  processDefinitionName?: string;
+  /** 流程分类编码 */
+  processCategory?: string;
+  /** 流程分类名称 */
+  processCategoryName?: string;
+  /** 流程标题 */
+  title?: string;
+  /** 流程编号 */
+  code?: string;
+  /** 流程状态：0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起 */
+  processStatus?: string;
+  /** 申请人用户 ID */
+  createBy?: string;
+  /** 申请人昵称 */
+  createByName?: string;
+  /** 流程创建时间（yyyy-MM-dd HH:mm:ss） */
+  createTime?: string;
+  /** 流程更新时间（yyyy-MM-dd HH:mm:ss） */
+  updateTime?: string;
+}
 
-// 审批中心查询类型：2 待办 / 3 待认领 / 4 已办。
-export type ApprovalInstanceType = "2" | "3" | "4";
+// 申请中心实例 Tab：draft 草稿 / running 审批中 / all 全部。
+export type ApplicationInstanceTab = "draft" | "running" | "all";
+// 申请中心完整 Tab：pending（任务级，待重提）+ 3 个实例级 Tab。
+export type ApplicationTab = "pending" | ApplicationInstanceTab;
 
-// 分页查询参数（POST /processInstance/queryPage body）。
-export interface ProcessInstancePageParam {
-  /** 查询类型 */
-  type?: ProcessInstanceType | ApprovalInstanceType;
+// 审批中心任务 Tab：todo 待审批 / to_claim 待认领。
+export type ApprovalTaskTab = "todo" | "to_claim";
+// 审批中心完整 Tab：2 个任务级 Tab + done（实例级，我已办）。
+export type ApprovalTab = ApprovalTaskTab | "done";
+
+// 前台实例/任务列表公共分页参数（ProcessQueryBaseDTO）。
+export interface ProcessQueryBaseParam {
   /** 页大小 */
   size: number;
   /** 当前页码 */
   current: number;
   /** 搜索（可空） */
   search?: string;
-  /** 流程分类（可空；前台按路由 [type] 传，通用页不传=全部） */
-  processCategory?: string;
+  /** 流程分类编码（必填：default / oa 等） */
+  processCategory: string;
   /** 流程定义 ID（可选） */
   processDefinitionId?: number;
-  /** 流程状态筛选（0/1/10/11/20，可选） */
+  /** 流程状态筛选（0/1/10/11/20，可选；draft/running Tab 下后端强制锁定状态） */
   processStatus?: string;
   /** 创建时间起始（yyyy-MM-dd HH:mm:ss，可选） */
   startTime?: string;
   /** 创建时间结束（yyyy-MM-dd HH:mm:ss，可选） */
   endTime?: string;
+}
+
+// 申请中心·我的申请流程分页参数（POST /processInstance/application/page）。
+export interface ApplicationInstancePageParam extends ProcessQueryBaseParam {
+  /** 列表视角：draft / running / all（缺省 all） */
+  tab?: ApplicationInstanceTab;
+}
+
+// 审批中心·待审批/待认领任务分页参数（POST /processTask/approval/page）。
+export interface ApprovalTaskPageParam extends ProcessQueryBaseParam {
+  /** 任务视角：todo / to_claim（缺省 todo） */
+  tab?: ApprovalTaskTab;
+}
+
+// 申请中心 Tab 角标计数（GET /processInstance/application/counts）。
+export interface ApplicationCounts {
+  /** 驳回待重提任务数 */
+  pendingResubmit: number;
+  /** 草稿数 */
+  draft: number;
+  /** 审批中流程数 */
+  running: number;
+}
+
+// 审批中心 Tab 角标计数（GET /processTask/approval/counts）。
+export interface ApprovalTaskCounts {
+  /** 待审批任务数 */
+  todo: number;
+  /** 待认领任务数 */
+  toClaim: number;
 }
 
 // 发起流程请求体（POST /processInstance/start -> ProcessStartDTO）。
@@ -405,7 +484,7 @@ export interface ProcessDraftSavePayload {
   globalFormData?: Record<string, unknown>;
 }
 
-// 审批通过请求体（POST /processInstance/pass -> ProcessTaskPassDTO）。
+// 审批通过请求体（POST /processTask/pass -> ProcessTaskPassDTO）。
 export interface ProcessTaskPassPayload {
   /** Flowable 任务 ID（必填） */
   taskId: string;
@@ -417,7 +496,7 @@ export interface ProcessTaskPassPayload {
   nodeCandidateUsersChoose?: Record<string, number[]>;
 }
 
-// 拒绝任务请求体（POST /processInstance/reject -> ProcessTaskRejectDTO）。
+// 拒绝任务请求体（POST /processTask/reject -> ProcessTaskRejectDTO）。
 export interface ProcessTaskRejectPayload {
   /** Flowable 任务 ID（必填） */
   taskId: string;
@@ -425,7 +504,7 @@ export interface ProcessTaskRejectPayload {
   remark?: string;
 }
 
-// 认领任务请求体（POST /processInstance/claim -> ProcessTaskClaimDTO）。
+// 认领任务请求体（POST /processTask/claim -> ProcessTaskClaimDTO）。
 export interface ProcessTaskClaimPayload {
   /** Flowable 任务 ID（必填） */
   taskId: string;
@@ -433,7 +512,7 @@ export interface ProcessTaskClaimPayload {
   remark?: string;
 }
 
-// 驳回任务请求体（POST /processInstance/back -> ProcessTaskBackDTO）。
+// 驳回任务请求体（POST /processTask/back -> ProcessTaskBackDTO）。
 export interface ProcessTaskBackPayload {
   /** Flowable 任务 ID（必填） */
   taskId: string;
@@ -515,22 +594,19 @@ export interface BackConfig {
   availableBackTargets?: BackTargetNode[];
 }
 
-// 列表 tab（顺序：待处理 / 进行中 / 全部 / 草稿）。
-export const INSTANCE_TABS: { value: ProcessInstanceType; label: string }[] = [
-  { value: "6", label: "待处理" },
-  { value: "1", label: "进行中" },
-  { value: "5", label: "全部" },
-  { value: "0", label: "草稿" },
+// 申请中心列表 tab（顺序：待处理 / 进行中 / 全部 / 草稿）。
+export const APPLICATION_TABS: { value: ApplicationTab; label: string }[] = [
+  { value: "pending", label: "待处理" },
+  { value: "running", label: "进行中" },
+  { value: "all", label: "全部" },
+  { value: "draft", label: "草稿" },
 ];
 
 // 审批中心列表 tab（顺序：待办 / 待认领 / 已办）。
-export const APPROVAL_INSTANCE_TABS: {
-  value: ApprovalInstanceType;
-  label: string;
-}[] = [
-  { value: "2", label: "待办" },
-  { value: "3", label: "待认领" },
-  { value: "4", label: "已办" },
+export const APPROVAL_TABS: { value: ApprovalTab; label: string }[] = [
+  { value: "todo", label: "待办" },
+  { value: "to_claim", label: "待认领" },
+  { value: "done", label: "已办" },
 ];
 
 // 发起流程时的定义信息（GET /processDefinition/startInfo 响应）。

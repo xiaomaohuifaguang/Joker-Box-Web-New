@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
-import { useProcessInstancePage } from "@/hooks/useProcessInstancePage";
+import {
+  formatBadgeCount,
+  useApplicationCounts,
+  useApplicationPage,
+} from "@/hooks/useProcessLists";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -15,16 +19,31 @@ import {
 } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
-  INSTANCE_TABS,
+  APPLICATION_TABS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
-  type ProcessInstanceType,
+  type ApplicationTab,
 } from "@/types";
 import { DataPagination } from "@/components/DataPagination";
 import { TableEmptyRow } from "@/components/TableEmptyRow";
 
-// 方案 A · 浮岛签批台：我的流程浮岛卡（胶囊页签 + 防抖搜索 + 表格 + 底部分页栏）。
-// 操作列：待处理=处理（带 taskId 进处理视图，对齐审批中心待办），草稿=编辑、其他=查看。
+interface ApplicationRow {
+  rowKey: string;
+  code?: string;
+  title?: string;
+  processDefinitionName?: string;
+  processDefinitionVersion?: string;
+  processStatus?: string;
+  createTime?: string;
+  secondTime?: string;
+  action:
+    | { kind: "handle"; instanceId: number; taskId: string }
+    | { kind: "edit"; instanceId?: number }
+    | { kind: "view"; instanceId?: number };
+}
+
+// 方案 A · 浮岛签批台：我的流程浮岛卡（胶囊页签 + 热数据角标 + 防抖搜索 + 表格 + 底部分页栏）。
+// pending 走任务级 ProcessTask（rowKey=taskId，跳处理传 instanceId+taskId）；其余走实例级 ProcessInstance。
 export function InstanceListPanel({
   activeTab,
   onTabChange,
@@ -34,14 +53,14 @@ export function InstanceListPanel({
   onEdit,
   onOpenTask,
 }: {
-  activeTab: ProcessInstanceType;
-  onTabChange: (t: ProcessInstanceType) => void;
+  activeTab: ApplicationTab;
+  onTabChange: (t: ApplicationTab) => void;
   refreshKey: number;
-  /** 流程分类（路由 [type]；不传=全部） */
-  processCategory?: string;
+  /** 流程分类编码（必填：默认页传 default，分类页传对应 type） */
+  processCategory: string;
   onView: (instanceId: number) => void;
   onEdit: (instanceId: number) => void;
-  onOpenTask: (instanceId: number, taskId?: string) => void;
+  onOpenTask: (instanceId: number, taskId: string) => void;
 }) {
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -53,26 +72,61 @@ export function InstanceListPanel({
     setCurrent(1);
   }
   const [size, setSize] = useState(10);
-  const { page, loading } = useProcessInstancePage({
-    type: activeTab,
+  const { loading, taskPage, instancePage, total } = useApplicationPage({
+    tab: activeTab,
     search,
     current,
     size,
     refreshKey,
     processCategory,
   });
+  const counts = useApplicationCounts(processCategory, refreshKey);
 
-  // 搜索防抖。
+  // 搜索防抖（未变化时不触发定时器，避免初挂 300ms 内翻页被回置第 1 页）。
   useEffect(() => {
+    if (searchInput === search) return;
     const t = setTimeout(() => {
       setSearch(searchInput);
       setCurrent(1);
     }, 300);
     return () => clearTimeout(t);
-  }, [searchInput]);
+  }, [searchInput, search]);
 
-  const records = page?.records ?? [];
-  const total = page?.total ?? 0;
+  const isTaskTab = activeTab === "pending";
+  const rows: ApplicationRow[] = isTaskTab
+    ? (taskPage?.records ?? []).map((r) => ({
+        rowKey: r.taskId,
+        code: r.code,
+        title: r.title,
+        processDefinitionName: r.processDefinitionName,
+        processDefinitionVersion: r.processDefinitionVersion,
+        processStatus: r.processStatus,
+        createTime: r.createTime,
+        secondTime: r.taskCreateTime,
+        action: { kind: "handle", instanceId: r.instanceId, taskId: r.taskId },
+      }))
+    : (instancePage?.records ?? []).map((r, i) => ({
+        rowKey: String(r.id ?? `inst-${i}`),
+        code: r.code,
+        title: r.title,
+        processDefinitionName: r.processDefinitionName,
+        processDefinitionVersion: r.processDefinitionVersion,
+        processStatus: r.processStatus,
+        createTime: r.createTime,
+        secondTime: r.updateTime,
+        action:
+          r.processStatus === "0"
+            ? { kind: "edit", instanceId: r.id }
+            : { kind: "view", instanceId: r.id },
+      }));
+
+  function tabCountOf(tab: ApplicationTab): string | null {
+    if (!counts) return null;
+    if (tab === "pending") return formatBadgeCount(counts.pendingResubmit);
+    if (tab === "running") return formatBadgeCount(counts.running);
+    if (tab === "draft") return formatBadgeCount(counts.draft);
+    return null;
+  }
 
   return (
     <section className="overflow-hidden rounded-2xl border border-border/65 bg-surface shadow-sm">
@@ -82,8 +136,9 @@ export function InstanceListPanel({
           role="group"
           aria-label="流程状态筛选"
         >
-          {INSTANCE_TABS.map((t) => {
+          {APPLICATION_TABS.map((t) => {
             const active = activeTab === t.value;
+            const badge = tabCountOf(t.value);
             return (
               <button
                 key={t.value}
@@ -94,13 +149,25 @@ export function InstanceListPanel({
                   setCurrent(1);
                 }}
                 className={cn(
-                  "rounded-full px-3.5 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+                  "inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
                   active
                     ? "bg-brand font-medium text-background shadow-2xs"
                     : "border border-border/65 bg-background/60 text-muted-foreground hover:text-foreground",
                 )}
               >
-                {t.label}
+                <span>{t.label}</span>
+                {badge && (
+                  <span
+                    className={cn(
+                      "rounded-full px-1.5 py-0 font-mono text-[10px] font-medium leading-4 tabular-nums",
+                      active
+                        ? "bg-background/20 text-background"
+                        : "bg-brand/12 text-foreground",
+                    )}
+                  >
+                    {badge}
+                  </span>
+                )}
               </button>
             );
           })}
@@ -139,8 +206,12 @@ export function InstanceListPanel({
               <TableHead>标题</TableHead>
               <TableHead className="hidden md:table-cell">流程</TableHead>
               <TableHead>状态</TableHead>
-              <TableHead className="hidden xl:table-cell">创建时间</TableHead>
-              <TableHead className="hidden lg:table-cell">更新时间</TableHead>
+              <TableHead className="hidden xl:table-cell">
+                {isTaskTab ? "发起时间" : "创建时间"}
+              </TableHead>
+              <TableHead className="hidden lg:table-cell">
+                {isTaskTab ? "到达时间" : "更新时间"}
+              </TableHead>
               <TableHead className="w-24 pr-5 text-right">操作</TableHead>
             </TableRow>
           </TableHeader>
@@ -171,29 +242,21 @@ export function InstanceListPanel({
                   </TableCell>
                 </TableRow>
               ))
-            ) : records.length === 0 ? (
+            ) : rows.length === 0 ? (
               <TableEmptyRow colSpan={7} title="暂无流程记录" />
             ) : (
-              records.map((r) => {
+              rows.map((r) => {
                 const st =
                   PROCESS_INSTANCE_STATUS[r.processStatus ?? ""] ??
                   PROCESS_INSTANCE_STATUS_FALLBACK;
                 return (
-                  // key 用 id+taskId 复合：待处理 tab 同一实例可产生多个任务（多行同 id），单 id 会撞 key。
-                  <TableRow key={`${r.id}-${r.taskId ?? ""}`}>
+                  <TableRow key={r.rowKey}>
                     <TableCell className="pl-5 font-mono text-xs text-muted-foreground">
                       <span className="mr-0.5 text-foreground/65">№</span>
                       {r.code || "-"}
                     </TableCell>
-                    <TableCell className="max-w-72">
-                      <div className="truncate text-sm font-medium text-foreground">
-                        {r.title || "-"}
-                      </div>
-                      {activeTab === "6" && r.taskName && (
-                        <span className="mt-1 inline-flex rounded-full bg-brand/12 px-2 py-0.5 text-[11px] font-medium text-foreground ring-1 ring-brand/20">
-                          {r.taskName}
-                        </span>
-                      )}
+                    <TableCell className="max-w-72 truncate text-sm font-medium text-foreground">
+                      {r.title || "-"}
                     </TableCell>
                     <TableCell className="hidden max-w-48 truncate text-xs text-muted-foreground md:table-cell">
                       {r.processDefinitionName || "-"}
@@ -206,21 +269,29 @@ export function InstanceListPanel({
                       {r.createTime || "-"}
                     </TableCell>
                     <TableCell className="hidden text-xs text-muted-foreground tabular-nums lg:table-cell">
-                      {r.updateTime || "-"}
+                      {r.secondTime || "-"}
                     </TableCell>
                     <TableCell className="pr-5 text-right">
-                      {activeTab === "6" ? (
+                      {r.action.kind === "handle" ? (
                         <button
                           type="button"
-                          onClick={() => r.id != null && onOpenTask(r.id, r.taskId)}
+                          onClick={() => {
+                            if (r.action.kind === "handle") {
+                              onOpenTask(r.action.instanceId, r.action.taskId);
+                            }
+                          }}
                           className="inline-flex h-7 items-center rounded-full bg-brand px-3 text-xs font-medium text-background transition-opacity hover:opacity-90 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           处理
                         </button>
-                      ) : r.processStatus === "0" ? (
+                      ) : r.action.kind === "edit" ? (
                         <button
                           type="button"
-                          onClick={() => r.id != null && onEdit(r.id)}
+                          onClick={() => {
+                            if (r.action.kind === "edit" && r.action.instanceId != null) {
+                              onEdit(r.action.instanceId);
+                            }
+                          }}
                           className="inline-flex h-7 items-center rounded-full border border-border/70 bg-background/70 px-3 text-xs text-foreground transition-colors hover:border-brand/45 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           编辑
@@ -228,7 +299,11 @@ export function InstanceListPanel({
                       ) : (
                         <button
                           type="button"
-                          onClick={() => r.id != null && onView(r.id)}
+                          onClick={() => {
+                            if (r.action.kind === "view" && r.action.instanceId != null) {
+                              onView(r.action.instanceId);
+                            }
+                          }}
                           className="inline-flex h-7 items-center rounded-full border border-border/70 bg-background/70 px-3 text-xs text-muted-foreground transition-colors hover:border-brand/45 hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         >
                           查看
