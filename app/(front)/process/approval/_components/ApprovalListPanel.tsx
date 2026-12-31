@@ -32,6 +32,10 @@ interface ApprovalRow {
   code?: string;
   title?: string;
   taskName?: string;
+  delegationState?: string;
+  ownerName?: string;
+  assignee?: string;
+  assigneeName?: string;
   processDefinitionName?: string;
   processDefinitionVersion?: string;
   processStatus?: string;
@@ -39,11 +43,11 @@ interface ApprovalRow {
   secondTime?: string;
   action:
     | { kind: "handle" | "claim"; instanceId: number; taskId: string }
-    | { kind: "view"; instanceId?: number };
+    | { kind: "view"; instanceId?: number; taskId?: string };
 }
 
 // 方案 A · 浮岛签批台：审批任务浮岛卡（胶囊页签 + 热数据角标 + 防抖搜索 + 表格 + 底部分页栏）。
-// todo/to_claim 走任务级 ProcessTask（rowKey=taskId，跳详情传 instanceId+taskId）；done 走实例级 ProcessInstance。
+// todo/to_claim/delegated 走任务级 ProcessTask（rowKey=taskId，跳详情传 instanceId+taskId）；done 走实例级 ProcessInstance。
 export function ApprovalListPanel({
   activeTab,
   onTabChange,
@@ -57,7 +61,7 @@ export function ApprovalListPanel({
   refreshKey: number;
   /** 流程分类编码（必填：默认页传 default，分类页传对应 type） */
   processCategory: string;
-  onView: (instanceId: number) => void;
+  onView: (instanceId: number, taskId?: string) => void;
   onOpenTask: (instanceId: number, taskId: string, claim?: boolean) => void;
 }) {
   const [searchInput, setSearchInput] = useState("");
@@ -90,24 +94,31 @@ export function ApprovalListPanel({
     return () => clearTimeout(t);
   }, [searchInput, search]);
 
-  // 「任务」列仅 todo / to_claim 显示（任务级返回；done 为实例级我已办）。
+  // 「任务」列仅任务级 Tab（todo / to_claim / delegated）显示；「受托人」列仅 delegated 显示。
   const isTaskTab = activeTab !== "done";
+  const isDelegatedTab = activeTab === "delegated";
   const rows: ApprovalRow[] = isTaskTab
     ? (taskPage?.records ?? []).map((r) => ({
         rowKey: r.taskId,
         code: r.code,
         title: r.title,
         taskName: r.taskName,
+        delegationState: r.delegationState,
+        ownerName: r.ownerName || r.owner,
+        assignee: r.assignee,
+        assigneeName: r.assigneeName,
         processDefinitionName: r.processDefinitionName,
         processDefinitionVersion: r.processDefinitionVersion,
         processStatus: r.processStatus,
         createTime: r.createTime,
         secondTime: r.taskCreateTime,
-        action: {
-          kind: activeTab === "to_claim" ? "claim" : "handle",
-          instanceId: r.instanceId,
-          taskId: r.taskId,
-        },
+        action: isDelegatedTab
+          ? { kind: "view", instanceId: r.instanceId, taskId: r.taskId }
+          : {
+              kind: activeTab === "to_claim" ? "claim" : "handle",
+              instanceId: r.instanceId,
+              taskId: r.taskId,
+            },
       }))
     : (instancePage?.records ?? []).map((r, i) => ({
         rowKey: String(r.id ?? `inst-${i}`),
@@ -120,12 +131,13 @@ export function ApprovalListPanel({
         secondTime: r.lastHandleTime || r.updateTime,
         action: { kind: "view", instanceId: r.id },
       }));
-  const colCount = isTaskTab ? 8 : 7;
+  const colCount = isDelegatedTab ? 9 : isTaskTab ? 8 : 7;
 
   function tabCountOf(tab: ApprovalTab): string | null {
     if (!counts) return null;
     if (tab === "todo") return formatBadgeCount(counts.todo);
     if (tab === "to_claim") return formatBadgeCount(counts.toClaim);
+    if (tab === "delegated") return formatBadgeCount(counts.delegated);
     return null;
   }
 
@@ -206,6 +218,7 @@ export function ApprovalListPanel({
               <TableHead className="pl-5">编号</TableHead>
               <TableHead>标题</TableHead>
               {isTaskTab && <TableHead>当前任务</TableHead>}
+              {isDelegatedTab && <TableHead>受托人</TableHead>}
               <TableHead className="hidden md:table-cell">流程</TableHead>
               <TableHead>状态</TableHead>
               <TableHead className="hidden xl:table-cell">发起时间</TableHead>
@@ -228,6 +241,11 @@ export function ApprovalListPanel({
                   {isTaskTab && (
                     <TableCell>
                       <Skeleton className="h-5 w-24 rounded-full" />
+                    </TableCell>
+                  )}
+                  {isDelegatedTab && (
+                    <TableCell>
+                      <Skeleton className="h-5 w-20" />
                     </TableCell>
                   )}
                   <TableCell className="hidden md:table-cell">
@@ -265,9 +283,26 @@ export function ApprovalListPanel({
                     </TableCell>
                     {isTaskTab && (
                       <TableCell>
-                        <span className="inline-flex max-w-44 truncate rounded-full bg-brand/12 px-2.5 py-0.5 text-xs font-medium text-foreground ring-1 ring-brand/22">
-                          {r.taskName || "-"}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex max-w-44 truncate rounded-full bg-brand/12 px-2.5 py-0.5 text-xs font-medium text-foreground ring-1 ring-brand/22">
+                            {r.taskName || "-"}
+                          </span>
+                          {activeTab === "todo" && r.delegationState === "PENDING" && (
+                            <Badge variant="warning" className="px-1.5 py-0 text-[10px] leading-4">
+                              受托{r.ownerName ? ` · ${r.ownerName}` : ""}
+                            </Badge>
+                          )}
+                          {activeTab === "todo" && r.delegationState === "RESOLVED" && (
+                            <Badge variant="info" className="px-1.5 py-0 text-[10px] leading-4">
+                              委派已归还
+                            </Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                    )}
+                    {isDelegatedTab && (
+                      <TableCell className="max-w-36 truncate text-xs text-foreground">
+                        {r.assigneeName || r.assignee || "-"}
                       </TableCell>
                     )}
                     <TableCell className="hidden max-w-48 truncate text-xs text-muted-foreground md:table-cell">
@@ -313,7 +348,7 @@ export function ApprovalListPanel({
                           type="button"
                           onClick={() => {
                             if (r.action.kind === "view" && r.action.instanceId != null) {
-                              onView(r.action.instanceId);
+                              onView(r.action.instanceId, r.action.taskId);
                             }
                           }}
                           className="inline-flex h-7 items-center rounded-full border border-border/70 bg-background/70 px-3 text-xs text-muted-foreground transition-colors hover:border-brand/45 hover:text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"

@@ -240,7 +240,7 @@ export interface ProcessHandleInfo {
   id?: number;
   /** 流程实例业务 ID */
   processInstanceId?: number;
-  /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfter 转办 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
+  /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfer 转办 / delegate 委派 / resolve_delegate 回复委派 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
   handleType?: string;
   /** 处理人id */
   handleUser?: string;
@@ -291,13 +291,25 @@ export interface ProcessTrack {
 // to_do=default（有人正在进行，主色强调「当前」）/ to_claim=outline（无人认领，弱一档）。
 export const PROCESS_HANDLE_TYPES: Record<
   string,
-  { label: string; variant: "default" | "secondary" | "outline" | "destructive" | "success" | "info" }
+  {
+    label: string;
+    variant:
+      | "default"
+      | "secondary"
+      | "outline"
+      | "destructive"
+      | "success"
+      | "info"
+      | "warning";
+  }
 > = {
   apply: { label: "申请", variant: "secondary" },
   pass: { label: "通过", variant: "success" },
   auto_pass: { label: "自动通过", variant: "outline" },
   reject: { label: "拒绝", variant: "destructive" },
-  transfter: { label: "转办", variant: "secondary" },
+  transfer: { label: "转办", variant: "secondary" },
+  delegate: { label: "委派", variant: "warning" },
+  resolve_delegate: { label: "回复委派", variant: "info" },
   back: { label: "驳回", variant: "outline" },
   claim: { label: "认领", variant: "secondary" },
   to_claim: { label: "待认领", variant: "outline" },
@@ -333,11 +345,25 @@ export interface ProcessInstance {
   taskId?: string;
   /** 当前任务名称（仅 /processInstance/info 详情返回 ProcessInstanceDetailVO） */
   taskName?: string;
+  /** 当前任务委派状态（PENDING 待回复 / RESOLVED 已归还） */
+  delegationState?: ProcessDelegationState | (string & {});
+  /** 当前任务原委派人用户 ID */
+  owner?: string;
+  /** 当前任务原委派人昵称 */
+  ownerName?: string;
+  /** 当前任务办理人/受托人用户 ID */
+  assignee?: string;
+  /** 当前任务办理人/受托人昵称 */
+  assigneeName?: string;
+  /** 当前任务转办选人范围 */
+  transferScope?: TaskAssigneeScope | (string & {});
+  /** 当前任务委派选人范围 */
+  delegateScope?: TaskAssigneeScope | (string & {});
   /** 申请人用户 ID */
   createBy?: string;
   /** 发起人昵称 */
   createByName?: string;
-  /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass 通过 / back 驳回 / reject 拒绝 */
+  /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass / back / reject / transfer / delegate / resolve_delegate */
   buttonActions?: string[];
   /** 驳回配置（info 返回，与 buttonActions 同级；含驳回按钮时携带） */
   backConfig?: BackConfig;
@@ -366,6 +392,16 @@ export interface ProcessTask {
   taskDefinitionKey?: string;
   /** 任务到达时间（yyyy-MM-dd HH:mm:ss） */
   taskCreateTime?: string;
+  /** 委派状态（PENDING 待受托人回复 / RESOLVED 已回复归还） */
+  delegationState?: ProcessDelegationState | (string & {});
+  /** 原委派人用户 ID */
+  owner?: string;
+  /** 原委派人昵称 */
+  ownerName?: string;
+  /** 当前办理人/受托人用户 ID */
+  assignee?: string;
+  /** 当前办理人/受托人昵称 */
+  assigneeName?: string;
   /** 所属流程实例业务 ID */
   instanceId: number;
   /** Flowable 流程实例 ID */
@@ -401,9 +437,9 @@ export type ApplicationInstanceTab = "draft" | "running" | "all";
 // 申请中心完整 Tab：pending（任务级，待重提）+ 3 个实例级 Tab。
 export type ApplicationTab = "pending" | ApplicationInstanceTab;
 
-// 审批中心任务 Tab：todo 待审批 / to_claim 待认领。
-export type ApprovalTaskTab = "todo" | "to_claim";
-// 审批中心完整 Tab：2 个任务级 Tab + done（实例级，我已办）。
+// 审批中心任务 Tab：todo 待审批 / to_claim 待认领 / delegated 我委派的。
+export type ApprovalTaskTab = "todo" | "to_claim" | "delegated";
+// 审批中心完整 Tab：3 个任务级 Tab + done（实例级，我已办）。
 export type ApprovalTab = ApprovalTaskTab | "done";
 
 // 前台实例/任务列表公共分页参数（ProcessQueryBaseDTO）。
@@ -434,7 +470,7 @@ export interface ApplicationInstancePageParam extends ProcessQueryBaseParam {
 
 // 审批中心·待审批/待认领任务分页参数（POST /processTask/approval/page）。
 export interface ApprovalTaskPageParam extends ProcessQueryBaseParam {
-  /** 任务视角：todo / to_claim（缺省 todo） */
+  /** 任务视角：todo / to_claim / delegated（缺省 todo） */
   tab?: ApprovalTaskTab;
 }
 
@@ -454,6 +490,8 @@ export interface ApprovalTaskCounts {
   todo: number;
   /** 待认领任务数 */
   toClaim: number;
+  /** 我委派的待回复任务数 */
+  delegated: number;
 }
 
 // 发起流程请求体（POST /processInstance/start -> ProcessStartDTO）。
@@ -524,6 +562,29 @@ export interface ProcessTaskBackPayload {
   returnStrategy?: "normal" | "direct_return";
 }
 
+// 转办 / 委派任务共用请求体（POST /processTask/transfer & /delegate）。
+export interface ProcessTaskTargetUserPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 目标用户 ID（必填） */
+  targetUserId: number;
+  /** 审批意见/操作备注 */
+  remark?: string;
+}
+
+export type ProcessTaskTransferPayload = ProcessTaskTargetUserPayload;
+export type ProcessTaskDelegatePayload = ProcessTaskTargetUserPayload;
+
+// 受托人回复委派请求体（POST /processTask/resolveDelegate -> ProcessTaskResolveDelegateDTO）。
+export interface ProcessTaskResolveDelegatePayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 审批意见/操作备注 */
+  remark?: string;
+  /** 受托人补充修改的全局表单数据（可选，不阻断未填必填项） */
+  globalFormData?: Record<string, unknown>;
+}
+
 // 实例状态徽标映射。0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
 export const PROCESS_INSTANCE_STATUS: Record<
   string,
@@ -542,12 +603,15 @@ export const PROCESS_INSTANCE_STATUS_FALLBACK = {
   variant: "info" as const,
 };
 
-// 审批操作按钮映射（buttonActions 元素 -> 中文 + 按钮样式）。pass 主操作，back/reject 次/危险。
+// 审批操作按钮映射（buttonActions 元素 -> 中文 + 按钮样式）。pass/resolve_delegate 主操作，其余次/危险。
 export const PROCESS_BUTTON_ACTIONS: Record<
   string,
   { label: string; variant: "default" | "outline" | "destructive" }
 > = {
   pass: { label: "通过", variant: "default" },
+  resolve_delegate: { label: "回复委派", variant: "default" },
+  transfer: { label: "转办", variant: "outline" },
+  delegate: { label: "委派", variant: "outline" },
   back: { label: "驳回", variant: "outline" },
   reject: { label: "拒绝", variant: "destructive" },
 };
@@ -602,10 +666,11 @@ export const APPLICATION_TABS: { value: ApplicationTab; label: string }[] = [
   { value: "draft", label: "草稿" },
 ];
 
-// 审批中心列表 tab（顺序：待办 / 待认领 / 已办）。
+// 审批中心列表 tab（顺序：待办 / 待认领 / 我委派的 / 已办）。
 export const APPROVAL_TABS: { value: ApprovalTab; label: string }[] = [
   { value: "todo", label: "待办" },
   { value: "to_claim", label: "待认领" },
+  { value: "delegated", label: "我委派的" },
   { value: "done", label: "已办" },
 ];
 
@@ -680,12 +745,35 @@ export type ProcessAssigneeStrategy =
   | "random"
   | "prev_choose";
 
-/** 审批办理模式：single 单人审批 / claim 候选池认领 / countersign 并行会签 / or_sign 并行或签 */
+/** 审批办理模式：single 单人审批 / claim 候选池认领 / countersign 并行会签 / sequential_countersign 顺序会签 / or_sign 并行或签 */
 export type ProcessApprovalMode =
   | "single"
   | "claim"
   | "countersign"
+  | "sequential_countersign"
   | "or_sign";
+
+/** 转办/委派选人范围枚举（与后端 TaskAssigneeScopeEnum 对齐） */
+export type TaskAssigneeScope =
+  | "all"
+  | "same_org"
+  | "candidate_pool"
+  | "specified";
+
+/** 任务委派状态：PENDING 待受托人回复 / RESOLVED 已回复归还 */
+export type ProcessDelegationState = "PENDING" | "RESOLVED";
+
+/** 需选人的任务移交动作 */
+export type ProcessTaskDelegateAction = "transfer" | "delegate";
+
+/** 审批操作按钮键名 */
+export type ProcessButtonActionKey =
+  | "pass"
+  | "back"
+  | "reject"
+  | "transfer"
+  | "delegate"
+  | "resolve_delegate";
 
 // ===== 下一用户任务候选人选择（prev_choose 上一节点指定）=====
 

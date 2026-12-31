@@ -7,6 +7,131 @@ Joker-Box 核心服务接口文档
 # 流程任务管理
 待办/待认领/待重提任务分页、角标统计与认领/通过/拒绝/驳回接口
 
+## 转办任务给目标审批人
+
+**POST** `/processTask/transfer`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessTaskTransferDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `taskId` | string | 是 | Flowable 任务 ID |
+| `remark` | string | 否 | 审批意见/操作备注 |
+| `targetUserId` | integer/int32 | 是 | 转办目标用户 ID |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "targetUserId": 0,
+  "taskId": "a",
+  "remark": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 受托人回复委派并归还原委派人
+
+**POST** `/processTask/resolveDelegate`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessTaskResolveDelegateDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `taskId` | string | 是 | Flowable 任务 ID |
+| `remark` | string | 否 | 审批意见/操作备注 |
+| `globalFormData` | object | 否 | 受托人补充修改的全局表单数据（可选，字段权限跟随当前节点） |
+| `globalFormData.*` | unknown | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "taskId": "a",
+  "remark": "",
+  "globalFormData": {}
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 拒绝任务并终止流程
 
 **POST** `/processTask/reject`
@@ -99,6 +224,68 @@ _无请求参数_
   "remark": "",
   "globalFormData": {},
   "nodeCandidateUsersChoose": {}
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 委派任务给目标受托人
+
+**POST** `/processTask/delegate`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessTaskDelegateDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `taskId` | string | 是 | Flowable 任务 ID |
+| `remark` | string | 否 | 审批意见/操作备注 |
+| `targetUserId` | integer/int32 | 是 | 委派目标用户 ID |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "targetUserId": 0,
+  "taskId": "a",
+  "remark": ""
 }
 ```
 
@@ -258,7 +445,7 @@ _无请求参数_
 
 ---
 
-## 审批中心·待审批/待认领任务分页（todo / to_claim）
+## 审批中心·待审批/待认领/我委派的任务分页（todo / to_claim / delegated）
 
 **POST** `/processTask/approval/page`
 
@@ -280,7 +467,7 @@ _无请求参数_
 | `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
 | `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
 | `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
-| `tab` | string | 否 | 任务视角：todo-待审批 / to_claim-待认领（缺省 todo） |
+| `tab` | string | 否 | 任务视角：todo-待审批 / to_claim-待认领 / delegated-我委派的（缺省 todo） |
 
 #### 请求示例
 
@@ -320,6 +507,11 @@ _无请求参数_
 | `data.records[].taskName` | string | 否 | 当前任务节点名称 |
 | `data.records[].taskDefinitionKey` | string | 否 | 当前任务 BPMN 节点 Key |
 | `data.records[].taskCreateTime` | string | 否 | 任务到达时间 |
+| `data.records[].delegationState` | string | 否 | 委派状态（PENDING-待受托人回复 / RESOLVED-已回复归还） |
+| `data.records[].owner` | string | 否 | 原委派人用户 ID |
+| `data.records[].ownerName` | string | 否 | 原委派人昵称 |
+| `data.records[].assignee` | string | 否 | 当前办理人/受托人用户 ID |
+| `data.records[].assigneeName` | string | 否 | 当前办理人/受托人昵称 |
 | `data.records[].instanceId` | integer/int32 | 否 | 所属流程实例业务 ID |
 | `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
 | `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
@@ -355,6 +547,11 @@ _无请求参数_
         "taskName": "",
         "taskDefinitionKey": "",
         "taskCreateTime": "2025-01-01 12:00:00",
+        "delegationState": "",
+        "owner": "",
+        "ownerName": "",
+        "assignee": "",
+        "assigneeName": "",
         "instanceId": 0,
         "processInstanceId": "",
         "processDefinitionId": 0,
@@ -443,6 +640,11 @@ _无请求参数_
 | `data.records[].taskName` | string | 否 | 当前任务节点名称 |
 | `data.records[].taskDefinitionKey` | string | 否 | 当前任务 BPMN 节点 Key |
 | `data.records[].taskCreateTime` | string | 否 | 任务到达时间 |
+| `data.records[].delegationState` | string | 否 | 委派状态（PENDING-待受托人回复 / RESOLVED-已回复归还） |
+| `data.records[].owner` | string | 否 | 原委派人用户 ID |
+| `data.records[].ownerName` | string | 否 | 原委派人昵称 |
+| `data.records[].assignee` | string | 否 | 当前办理人/受托人用户 ID |
+| `data.records[].assigneeName` | string | 否 | 当前办理人/受托人昵称 |
 | `data.records[].instanceId` | integer/int32 | 否 | 所属流程实例业务 ID |
 | `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
 | `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
@@ -478,6 +680,11 @@ _无请求参数_
         "taskName": "",
         "taskDefinitionKey": "",
         "taskCreateTime": "2025-01-01 12:00:00",
+        "delegationState": "",
+        "owner": "",
+        "ownerName": "",
+        "assignee": "",
+        "assigneeName": "",
         "instanceId": 0,
         "processInstanceId": "",
         "processDefinitionId": 0,
@@ -660,7 +867,7 @@ _无请求体_
 
 ---
 
-## 审批中心·Tab 角标计数（待审批 / 待认领）
+## 审批中心·Tab 角标计数（待审批 / 待认领 / 我委派的）
 
 **GET** `/processTask/approval/counts`
 
@@ -700,6 +907,7 @@ _无请求体_
 | `data` | ApprovalTaskCountsVO | 否 | 响应数据 审批中心 Tab 角标计数 |
 | `data.todo` | integer/int64 | 否 | 待审批任务数 |
 | `data.toClaim` | integer/int64 | 否 | 待认领任务数 |
+| `data.delegated` | integer/int64 | 否 | 我委派的待回复任务数 |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -712,8 +920,98 @@ _无请求体_
   "code": 200,
   "data": {
     "todo": 0,
-    "toClaim": 0
+    "toClaim": 0,
+    "delegated": 0
   },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 弹窗懒加载转办/委派候选人列表（仅 candidate_pool / specified 范围）
+
+**GET** `/processTask/actionCandidates`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `taskId` | query | string | 是 | Flowable 任务 ID |
+| `action` | query | string | 是 | 操作类型（transfer / delegate） |
+
+#### 请求参数 `taskId`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
+```
+
+#### 请求参数 `action`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListUserSelectorVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListUserSelectorVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | UserSelectorVO[] | 否 | 响应数据 |
+| `data[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
+| `data[].id` | integer/int32 | 否 | 用户 ID |
+| `data[].username` | string | 否 | 用户名 |
+| `data[].nickname` | string | 否 | 用户昵称 |
+| `data[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data[].orgIds[]` | integer/int32 | 否 |  |
+| `data[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data[].orgNames[]` | string | 否 |  |
+| `data[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 0,
+      "username": "",
+      "nickname": "",
+      "orgIds": [
+        0
+      ],
+      "orgNames": [
+        ""
+      ],
+      "deleted": true
+    }
+  ],
   "msg": "请求成功",
   "timestamp": 0
 }
@@ -2355,7 +2653,7 @@ _无请求体_
 | `data.nextUserTaskInfos` | NextUserTaskInfoVO[] | 否 | 下一跳用户任务候选信息 |
 | `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
 | `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
-| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / or_sign） |
+| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / sequential_countersign / or_sign） |
 | `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
 | `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
 | `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
@@ -3445,6 +3743,13 @@ _无请求体_
 | `data.lastHandleTime` | string | 否 | 当前用户最后一次办理时间（仅审批中心我已办列表有值） |
 | `data.taskId` | string | 否 | 当前办理任务 ID |
 | `data.taskName` | string | 否 | 当前办理任务名称 |
+| `data.delegationState` | string | 否 | 当前任务委派状态（PENDING-待回复 / RESOLVED-已归还） |
+| `data.owner` | string | 否 | 当前任务原委派人用户 ID |
+| `data.ownerName` | string | 否 | 当前任务原委派人昵称 |
+| `data.assignee` | string | 否 | 当前任务办理人/受托人用户 ID |
+| `data.assigneeName` | string | 否 | 当前任务办理人/受托人昵称 |
+| `data.transferScope` | string | 否 | 当前任务转办选人范围（all / same_org / candidate_pool / specified） |
+| `data.delegateScope` | string | 否 | 当前任务委派选人范围（all / same_org / candidate_pool / specified） |
 | `data.buttonActions` | string[] | 否 | 当前任务允许的操作按钮列表 |
 | `data.buttonActions[]` | string | 否 |  |
 | `data.backConfig` | BackConfigVO | 否 | 当前任务驳回配置 节点驳回配置 |
@@ -3583,7 +3888,7 @@ _无请求体_
 | `data.nextUserTaskInfos` | NextUserTaskInfoVO[] | 否 | 下一跳用户任务候选信息 |
 | `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
 | `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
-| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / or_sign） |
+| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / sequential_countersign / or_sign） |
 | `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
 | `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
 | `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
@@ -3666,6 +3971,13 @@ _无请求体_
     "lastHandleTime": "2025-01-01 12:00:00",
     "taskId": "",
     "taskName": "",
+    "delegationState": "",
+    "owner": "",
+    "ownerName": "",
+    "assignee": "",
+    "assigneeName": "",
+    "transferScope": "",
+    "delegateScope": "",
     "buttonActions": [
       ""
     ],

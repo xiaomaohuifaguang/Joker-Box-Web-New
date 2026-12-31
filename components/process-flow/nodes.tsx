@@ -8,6 +8,7 @@ import type {
   ProcessAssigneeStrategy,
   ProcessGatewayConditionNode,
   ProcessNodeFieldPermission,
+  TaskAssigneeScope,
 } from "@/types/process";
 
 // 节点「带电/选中」信号色：与画布连线同一工程蓝（恒定，不随主题预设），保证任何预设下反馈一致。
@@ -55,11 +56,11 @@ export interface ProcessNodeData extends Record<string, unknown> {
   // ---- userTask 专属（BPMN 候选人配置）----
   /** 审批人分配策略：applicant_self 申请人本人 / specified 指定候选范围 / random 候选范围随机抽取 / prev_choose 上一节点指定 */
   assigneeStrategy?: ProcessAssigneeStrategy | (string & {});
-  /** 审批办理模式：single 单人审批 / claim 候选池认领 / countersign 并行会签 / or_sign 并行或签 */
+  /** 审批办理模式：single 单人审批 / claim 候选池认领 / countersign 并行会签 / sequential_countersign 顺序会签 / or_sign 并行或签 */
   approvalMode?: ProcessApprovalMode | (string & {});
   /** 会签通过率（0~1 两位小数字符串，如 "1.00"；仅 approvalMode === "countersign" 时有效） */
   passRate?: string;
-  /** 随机人数（正整数，默认 1；仅 assigneeStrategy === "random" && (approvalMode === "countersign" || approvalMode === "or_sign") 时可配，切走清空） */
+  /** 随机人数（正整数，默认 1；仅 assigneeStrategy === "random" && (approvalMode === "countersign" || approvalMode === "sequential_countersign" || approvalMode === "or_sign") 时可配，切走清空） */
   randomCount?: number;
   /** 候选用户 id 集合（逗号间隔，如 "1,2,3"） */
   candidateUsers?: string;
@@ -67,8 +68,24 @@ export interface ProcessNodeData extends Record<string, unknown> {
   candidateRoles?: string;
   /** 候选部门 id 集合（逗号间隔；树形父子独立选择，选父只要父 id） */
   candidateDepts?: string;
-  /** 操作按钮集合（逗号间隔，如 "pass,back,reject"）：pass 通过 / back 驳回 / reject 拒绝 */
+  /** 操作按钮集合（逗号间隔，如 "pass,back,reject,transfer,delegate"） */
   actionButtons?: string;
+  /** 转办选人范围：all / same_org / candidate_pool / specified */
+  transferScope?: TaskAssigneeScope | (string & {});
+  /** 转办独立候选用户 id 集合（逗号间隔，仅 transferScope=specified 时有效） */
+  transferUsers?: string;
+  /** 转办独立候选角色 id 集合（逗号间隔，仅 transferScope=specified 时有效） */
+  transferRoles?: string;
+  /** 转办独立候选部门 id 集合（逗号间隔，仅 transferScope=specified 时有效） */
+  transferDepts?: string;
+  /** 委派选人范围：all / same_org / candidate_pool / specified */
+  delegateScope?: TaskAssigneeScope | (string & {});
+  /** 委派独立候选用户 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
+  delegateUsers?: string;
+  /** 委派独立候选角色 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
+  delegateRoles?: string;
+  /** 委派独立候选部门 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
+  delegateDepts?: string;
   /** 驳回方式（勾选「驳回」后显示）：prev 上一节点 / specific 驳回到指定节点 / choose 用户自选 */
   backType?: string;
   /** 驳回节点 id（backType=specific 时显示；当前流程内某 userTask 的 id） */
@@ -85,7 +102,7 @@ export interface ProcessNodeData extends Record<string, unknown> {
   backParallelPolicy?: string;
   /** 目标侧属性（任意 userTask 常驻，默认 true）：false 标记为不可逆节点，禁止退回至此及跨过本节点退回上游 */
   backTargetAllowed?: boolean;
-  /** 目标会签节点重审粒度（approvalMode === "countersign" 时显示）：re_approve_all 全员重审 / skip_approved 上次已通过免重审 */
+  /** 目标会签节点重审粒度（approvalMode === "countersign" || "sequential_countersign" 时显示）：re_approve_all 全员重审 / skip_approved 上次已通过免重审 */
   backMultiInstancePolicy?: string;
   /** 是否开启自审批自动通过（String："1" 开启 / "0" 关闭；默认不开启。处理人为申请人时自动通过） */
   autoApproveIfSelf?: string;

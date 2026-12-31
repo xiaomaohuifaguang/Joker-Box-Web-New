@@ -79,7 +79,7 @@ export function ApprovalInner({ processType }: { processType?: string }) {
   const menuTitle =
     activeMenu?.name?.trim() || `${processTypeName(processType)}审批中心`;
   const menuDesc =
-    activeMenu?.description?.trim() || "处理待办、待认领与已办的审批任务。";
+    activeMenu?.description?.trim() || "处理待办、待认领、我委派的与已办审批任务。";
   const menuIcon = activeMenu?.icon;
 
   // 浏览器前进/后退：popstate 直接用 window.location 重算（useSearchParams 在静态导出下可能滞后）。
@@ -148,7 +148,9 @@ export function ApprovalInner({ processType }: { processType?: string }) {
         onTabChange={setActiveTab}
         refreshKey={refreshKey}
         processCategory={processCategory}
-        onView={(id) => go({ name: "detail", kind: "view", instanceId: id })}
+        onView={(id, taskId) =>
+          go({ name: "detail", kind: "view", instanceId: id, taskId })
+        }
         onOpenTask={(instanceId, taskId, claim) =>
           go({
             name: "detail",
