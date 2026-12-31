@@ -1,5 +1,9 @@
 import { ApiError, api } from "@/lib/api";
 import type {
+  ApplicationCounts,
+  ApplicationInstancePageParam,
+  ApprovalTaskCounts,
+  ApprovalTaskPageParam,
   BackConfig,
   BackTargetNode,
   DeployedProcessDefinition,
@@ -13,9 +17,10 @@ import type {
   ProcessDefinitionVersion,
   ProcessDraftSavePayload,
   ProcessInstance,
-  ProcessInstancePageParam,
+  ProcessQueryBaseParam,
   ProcessStartInfo,
   ProcessStartPayload,
+  ProcessTask,
   ProcessTaskBackPayload,
   ProcessTaskClaimPayload,
   ProcessTaskPassPayload,
@@ -147,13 +152,13 @@ export async function getDelegateExpressions(): Promise<SelectOption[]> {
   return data;
 }
 
-// 已部署可发起流程列表：GET /processDefinition/deployList，query 参数 processCategory（可选）。
+// 已部署可发起流程列表：GET /processDefinition/deployList，query 参数 processCategory（必填）。
 export async function getDeployList(
-  processCategory?: string,
+  processCategory: string,
 ): Promise<DeployedProcessDefinition[]> {
   const { data } = await api.get<DeployedProcessDefinition[]>(
     "/processDefinition/deployList",
-    processCategory ? { processCategory } : undefined,
+    { processCategory },
   );
   return data;
 }
@@ -172,13 +177,35 @@ export async function getProcessDefinitionStartInfo(
 
 // ===== 流程实例管理（/processInstance/*）=====
 
-// 实例分页：POST /processInstance/queryPage，body ProcessInstanceQueryDTO。
-export async function queryProcessInstancePage(
-  params: ProcessInstancePageParam,
+// 申请中心·我的申请流程分页：POST /processInstance/application/page，body ApplicationInstanceQueryDTO。
+export async function queryApplicationInstancePage(
+  params: ApplicationInstancePageParam,
 ): Promise<Page<ProcessInstance>> {
   const { data } = await api.post<Page<ProcessInstance>>(
-    "/processInstance/queryPage",
+    "/processInstance/application/page",
     { body: params },
+  );
+  return data;
+}
+
+// 审批中心·我已办流程分页：POST /processInstance/approval/donePage，body ProcessQueryBaseDTO。
+export async function queryApprovalDoneInstancePage(
+  params: ProcessQueryBaseParam,
+): Promise<Page<ProcessInstance>> {
+  const { data } = await api.post<Page<ProcessInstance>>(
+    "/processInstance/approval/donePage",
+    { body: params },
+  );
+  return data;
+}
+
+// 申请中心·Tab 角标计数：GET /processInstance/application/counts，query ?processCategory=。
+export async function getApplicationCounts(
+  processCategory: string,
+): Promise<ApplicationCounts> {
+  const { data } = await api.get<ApplicationCounts>(
+    "/processInstance/application/counts",
+    { processCategory },
   );
   return data;
 }
@@ -215,50 +242,85 @@ export async function getProcessInstanceInfo(
   return data;
 }
 
-// 认领任务：POST /processInstance/claim，body { taskId, remark? }。
+// ===== 流程任务管理（/processTask/*）=====
+
+// 申请中心·驳回待重提任务分页：POST /processTask/application/page，body ProcessQueryBaseDTO。
+export async function queryApplicationPendingTaskPage(
+  params: ProcessQueryBaseParam,
+): Promise<Page<ProcessTask>> {
+  const { data } = await api.post<Page<ProcessTask>>(
+    "/processTask/application/page",
+    { body: params },
+  );
+  return data;
+}
+
+// 审批中心·待审批/待认领任务分页：POST /processTask/approval/page，body ApprovalTaskQueryDTO。
+export async function queryApprovalTaskPage(
+  params: ApprovalTaskPageParam,
+): Promise<Page<ProcessTask>> {
+  const { data } = await api.post<Page<ProcessTask>>(
+    "/processTask/approval/page",
+    { body: params },
+  );
+  return data;
+}
+
+// 审批中心·Tab 角标计数：GET /processTask/approval/counts，query ?processCategory=。
+export async function getApprovalTaskCounts(
+  processCategory: string,
+): Promise<ApprovalTaskCounts> {
+  const { data } = await api.get<ApprovalTaskCounts>(
+    "/processTask/approval/counts",
+    { processCategory },
+  );
+  return data;
+}
+
+// 认领任务：POST /processTask/claim，body { taskId, remark? }。
 export async function claimProcessTask(
   payload: ProcessTaskClaimPayload,
 ): Promise<void> {
-  await api.post<unknown>("/processInstance/claim", { body: payload });
+  await api.post<unknown>("/processTask/claim", { body: payload });
 }
 
-// 审批通过：POST /processInstance/pass，body { taskId, remark?, globalFormData?, nodeCandidateUsersChoose? }。
+// 审批通过（含申请中心驳回重提）：POST /processTask/pass，body { taskId, remark?, globalFormData?, nodeCandidateUsersChoose? }。
 export async function passProcessTask(
   payload: ProcessTaskPassPayload,
 ): Promise<void> {
-  await api.post<unknown>("/processInstance/pass", { body: payload });
+  await api.post<unknown>("/processTask/pass", { body: payload });
 }
 
-// 审批拒绝：POST /processInstance/reject，body { taskId, remark? }。
+// 审批拒绝：POST /processTask/reject，body { taskId, remark? }。
 export async function rejectProcessTask(
   payload: ProcessTaskRejectPayload,
 ): Promise<void> {
-  await api.post<unknown>("/processInstance/reject", { body: payload });
+  await api.post<unknown>("/processTask/reject", { body: payload });
 }
 
-// 驳回：POST /processInstance/back，body { taskId, remark?, targetNodeId? }。
+// 驳回：POST /processTask/back，body { taskId, remark?, targetNodeId?, returnStrategy? }。
 export async function backProcessTask(
   payload: ProcessTaskBackPayload,
 ): Promise<void> {
-  await api.post<unknown>("/processInstance/back", { body: payload });
+  await api.post<unknown>("/processTask/back", { body: payload });
 }
 
-// 查询当前任务驳回配置：GET /processInstance/backConfig，query ?taskId=。
+// 查询当前任务驳回配置：GET /processTask/backConfig，query ?taskId=。
 export async function getProcessBackConfig(
   taskId: string,
 ): Promise<BackConfig> {
-  const { data } = await api.get<BackConfig>("/processInstance/backConfig", {
+  const { data } = await api.get<BackConfig>("/processTask/backConfig", {
     taskId,
   });
   return data;
 }
 
-// 查询可驳回目标节点列表：GET /processInstance/availableBackTargets，query ?taskId=。
+// 查询可驳回目标节点列表：GET /processTask/availableBackTargets，query ?taskId=。
 export async function getAvailableBackTargets(
   taskId: string,
 ): Promise<BackTargetNode[]> {
   const { data } = await api.get<BackTargetNode[]>(
-    "/processInstance/availableBackTargets",
+    "/processTask/availableBackTargets",
     { taskId },
   );
   return data;

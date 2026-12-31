@@ -4,204 +4,12 @@
 
 Joker-Box 核心服务接口文档
 
-# 流程实例管理
-草稿暂存、流程发起、认领/通过/拒绝/驳回及待办轨迹查询接口
-
-## 发起流程（同步执行并返回已创建实例）
-
-**POST** `/processInstance/start`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `ProcessStartDTO` · **必填:** 是
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | integer/int32 | 否 | 草稿流程实例 ID（更新已有草稿时传入，新建草稿不传） |
-| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID（新建草稿时必填） |
-| `title` | string | 否 | 流程标题 |
-| `globalFormData` | object | 否 | 全局主表单填报数据（fieldId -> value） |
-| `globalFormData.*` | unknown | 否 |  |
-| `nodeCandidateUsersChoose` | object | 否 | 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表） |
-| `nodeCandidateUsersChoose.*` | integer/int32[] | 否 |  |
-| `nodeCandidateUsersChoose.*[]` | integer/int32 | 否 |  |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "id": 0,
-  "processDefinitionId": 0,
-  "title": "",
-  "globalFormData": {},
-  "nodeCandidateUsersChoose": {}
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultProcessInstanceVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultProcessInstanceVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | ProcessInstanceVO | 否 | 响应数据 流程实例摘要信息 |
-| `data.id` | integer/int32 | 否 | 流程实例业务 ID |
-| `data.processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
-| `data.processDefinitionVersion` | string | 否 | 流程定义版本 |
-| `data.processDefinitionName` | string | 否 | 流程定义名称 |
-| `data.title` | string | 否 | 流程标题 |
-| `data.code` | string | 否 | 流程编号 |
-| `data.processInstanceId` | string | 否 | Flowable 流程实例 ID |
-| `data.processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
-| `data.createBy` | string | 否 | 申请人用户 ID |
-| `data.createByName` | string | 否 | 申请人昵称 |
-| `data.createTime` | string | 否 | 创建时间 |
-| `data.updateTime` | string | 否 | 更新时间 |
-| `data.taskId` | string | 否 | 当前待办/待认领任务 ID |
-| `data.taskName` | string | 否 | 当前待办/待认领任务名称 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {
-    "id": 0,
-    "processDefinitionId": 0,
-    "processDefinitionVersion": "",
-    "processDefinitionName": "",
-    "title": "",
-    "code": "",
-    "processInstanceId": "",
-    "processStatus": "",
-    "createBy": "",
-    "createByName": "",
-    "createTime": "2025-01-01 12:00:00",
-    "updateTime": "2025-01-01 12:00:00",
-    "taskId": "",
-    "taskName": ""
-  },
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 保存或更新流程草稿
-
-**POST** `/processInstance/saveDraft`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `ProcessDraftSaveDTO` · **必填:** 是
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `id` | integer/int32 | 否 | 草稿流程实例 ID（更新已有草稿时传入，新建草稿不传） |
-| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID（新建草稿时必填） |
-| `title` | string | 否 | 流程标题 |
-| `globalFormData` | object | 否 | 全局主表单填报数据（fieldId -> value） |
-| `globalFormData.*` | unknown | 否 |  |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "id": 0,
-  "processDefinitionId": 0,
-  "title": "",
-  "globalFormData": {}
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultProcessInstanceVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultProcessInstanceVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | ProcessInstanceVO | 否 | 响应数据 流程实例摘要信息 |
-| `data.id` | integer/int32 | 否 | 流程实例业务 ID |
-| `data.processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
-| `data.processDefinitionVersion` | string | 否 | 流程定义版本 |
-| `data.processDefinitionName` | string | 否 | 流程定义名称 |
-| `data.title` | string | 否 | 流程标题 |
-| `data.code` | string | 否 | 流程编号 |
-| `data.processInstanceId` | string | 否 | Flowable 流程实例 ID |
-| `data.processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
-| `data.createBy` | string | 否 | 申请人用户 ID |
-| `data.createByName` | string | 否 | 申请人昵称 |
-| `data.createTime` | string | 否 | 创建时间 |
-| `data.updateTime` | string | 否 | 更新时间 |
-| `data.taskId` | string | 否 | 当前待办/待认领任务 ID |
-| `data.taskName` | string | 否 | 当前待办/待认领任务名称 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {
-    "id": 0,
-    "processDefinitionId": 0,
-    "processDefinitionVersion": "",
-    "processDefinitionName": "",
-    "title": "",
-    "code": "",
-    "processInstanceId": "",
-    "processStatus": "",
-    "createBy": "",
-    "createByName": "",
-    "createTime": "2025-01-01 12:00:00",
-    "updateTime": "2025-01-01 12:00:00",
-    "taskId": "",
-    "taskName": ""
-  },
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
+# 流程任务管理
+待办/待认领/待重提任务分页、角标统计与认领/通过/拒绝/驳回接口
 
 ## 拒绝任务并终止流程
 
-**POST** `/processInstance/reject`
+**POST** `/processTask/reject`
 
 ### 请求参数
 
@@ -259,126 +67,9 @@ _无请求参数_
 
 ---
 
-## 多视角分页查询流程实例
+## 审批通过任务（含申请中心驳回重提）
 
-**POST** `/processInstance/queryPage`
-
-### 请求参数
-
-_无请求参数_
-
-### 请求体
-
-**Content-Type:** `application/json` · **类型:** `ProcessInstanceQueryDTO` · **必填:** 否
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
-| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
-| `search` | string | 否 | 通用搜索关键字 |
-| `type` | string | 否 | 查询视角：0-草稿 / 1-我发起的(进行中) / 2-审批待办 / 3-审批待认领 / 4-我已办的 / 5-我发起的(全部) / 6-申请中心待办 |
-| `processCategory` | string | 否 | 流程分类编码 |
-| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
-| `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
-| `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
-| `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
-
-#### 请求示例
-
-**Content-Type:** `application/json`
-
-```
-{
-  "size": 10,
-  "current": 1,
-  "search": "",
-  "type": "2",
-  "processCategory": "",
-  "processDefinitionId": 0,
-  "processStatus": "",
-  "startTime": "",
-  "endTime": ""
-}
-```
-
-### 响应结构
-
-| 状态码 | 说明 | Schema |
-| --- | --- | --- |
-| 200 | OK | HttpResultPageResultProcessInstanceVO |
-
-#### 状态码 `200`
-
-**Content-Type:** `*/*` · **类型:** `HttpResultPageResultProcessInstanceVO`
-
-| 字段名 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | PageResultProcessInstanceVO | 否 | 响应数据 分页响应结果 |
-| `data.records` | ProcessInstanceVO[] | 否 | 当前页数据列表 |
-| `data.records[]` | ProcessInstanceVO | 否 | 流程实例摘要信息 |
-| `data.records[].id` | integer/int32 | 否 | 流程实例业务 ID |
-| `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
-| `data.records[].processDefinitionVersion` | string | 否 | 流程定义版本 |
-| `data.records[].processDefinitionName` | string | 否 | 流程定义名称 |
-| `data.records[].title` | string | 否 | 流程标题 |
-| `data.records[].code` | string | 否 | 流程编号 |
-| `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
-| `data.records[].processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
-| `data.records[].createBy` | string | 否 | 申请人用户 ID |
-| `data.records[].createByName` | string | 否 | 申请人昵称 |
-| `data.records[].createTime` | string | 否 | 创建时间 |
-| `data.records[].updateTime` | string | 否 | 更新时间 |
-| `data.records[].taskId` | string | 否 | 当前待办/待认领任务 ID |
-| `data.records[].taskName` | string | 否 | 当前待办/待认领任务名称 |
-| `data.total` | integer/int64 | 否 | 总记录数 |
-| `data.size` | integer/int64 | 否 | 每页条数 |
-| `data.current` | integer/int64 | 否 | 当前页码 |
-| `data.pages` | integer/int64 | 否 | 总页数 |
-| `msg` | string | 否 | 响应消息 |
-| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
-
-#### 响应示例 `200`
-
-**Content-Type:** `*/*`
-
-```
-{
-  "code": 200,
-  "data": {
-    "records": [
-      {
-        "id": 0,
-        "processDefinitionId": 0,
-        "processDefinitionVersion": "",
-        "processDefinitionName": "",
-        "title": "",
-        "code": "",
-        "processInstanceId": "",
-        "processStatus": "",
-        "createBy": "",
-        "createByName": "",
-        "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00",
-        "taskId": "",
-        "taskName": ""
-      }
-    ],
-    "total": 0,
-    "size": 0,
-    "current": 0,
-    "pages": 0
-  },
-  "msg": "请求成功",
-  "timestamp": 0
-}
-```
-
----
-
-## 审批通过任务
-
-**POST** `/processInstance/pass`
+**POST** `/processTask/pass`
 
 ### 请求参数
 
@@ -445,7 +136,7 @@ _无请求参数_
 
 ## 认领待办任务
 
-**POST** `/processInstance/claim`
+**POST** `/processTask/claim`
 
 ### 请求参数
 
@@ -505,7 +196,7 @@ _无请求参数_
 
 ## 驳回/退回任务
 
-**POST** `/processInstance/back`
+**POST** `/processTask/back`
 
 ### 请求参数
 
@@ -567,262 +258,86 @@ _无请求参数_
 
 ---
 
-## 查询流程实例或任务详情
+## 审批中心·待审批/待认领任务分页（todo / to_claim）
 
-**GET** `/processInstance/info`
+**POST** `/processTask/approval/page`
 
 ### 请求参数
 
-| 参数名 | 位置 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- | --- |
-| `id` | query | integer/int32 | 是 | 流程实例业务 ID |
-| `taskId` | query | string | 否 | 当前办理任务 ID（可选） |
-
-#### 请求参数 `id`
-
-**类型:** `integer/int32`
-
-##### 请求示例
-
-```
-0
-```
-
-#### 请求参数 `taskId`
-
-**类型:** `string`
-
-##### 请求示例
-
-```
-
-```
+_无请求参数_
 
 ### 请求体
 
-_无请求体_
+**Content-Type:** `application/json` · **类型:** `ApprovalTaskQueryDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `processCategory` | string | 是 | 流程分类编码（default / oa，必填） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
+| `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
+| `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
+| `tab` | string | 否 | 任务视角：todo-待审批 / to_claim-待认领（缺省 todo） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "processCategory": "default",
+  "size": 10,
+  "current": 1,
+  "search": "",
+  "processDefinitionId": 0,
+  "processStatus": "",
+  "startTime": "",
+  "endTime": "",
+  "tab": "todo"
+}
+```
 
 ### 响应结构
 
 | 状态码 | 说明 | Schema |
 | --- | --- | --- |
-| 200 | OK | HttpResultProcessInstanceDetailVO |
+| 200 | OK | HttpResultPageResultProcessTaskVO |
 
 #### 状态码 `200`
 
-**Content-Type:** `*/*` · **类型:** `HttpResultProcessInstanceDetailVO`
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultProcessTaskVO`
 
 | 字段名 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `code` | integer/int64 | 否 | 状态码（200 表示成功） |
-| `data` | ProcessInstanceDetailVO | 否 | 响应数据 流程实例详情信息 |
-| `data.id` | integer/int32 | 否 | 流程实例业务 ID |
-| `data.processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
-| `data.processDefinitionVersion` | string | 否 | 流程定义版本 |
-| `data.processDefinitionName` | string | 否 | 流程定义名称 |
-| `data.title` | string | 否 | 流程标题 |
-| `data.code` | string | 否 | 流程编号 |
-| `data.processInstanceId` | string | 否 | Flowable 流程实例 ID |
-| `data.processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
-| `data.createBy` | string | 否 | 申请人用户 ID |
-| `data.createByName` | string | 否 | 申请人昵称 |
-| `data.createTime` | string | 否 | 创建时间 |
-| `data.updateTime` | string | 否 | 更新时间 |
-| `data.taskId` | string | 否 | 当前待办/待认领任务 ID |
-| `data.taskName` | string | 否 | 当前待办/待认领任务名称 |
-| `data.buttonActions` | string[] | 否 | 当前任务允许的操作按钮列表 |
-| `data.buttonActions[]` | string | 否 |  |
-| `data.backConfig` | BackConfigVO | 否 | 当前任务驳回配置 节点驳回配置 |
-| `data.backConfig.allowBack` | boolean | 否 | 是否允许驳回 |
-| `data.backConfig.backType` | string | 否 | 驳回方式：prev / specific / choose |
-| `data.backConfig.backNodeId` | string | 否 | 固定驳回目标节点 ID |
-| `data.backConfig.backAssigneePolicy` | string | 否 | 回退后分配策略：auto / last_handler / reassign |
-| `data.backConfig.backReturnStrategy` | string | 否 | 重提后流转策略：normal / direct_return / choose_on_back |
-| `data.backConfig.backGatewayGuard` | boolean | 否 | 是否开启直返网关防绕过 |
-| `data.backConfig.backParallelPolicy` | string | 否 | 并行分支退回粒度：collapse_all / current_branch_only / forbid_in_parallel |
-| `data.backConfig.backBlockedReason` | string | 否 | 当前无法执行驳回时的受阻原因（非空时前端置灰按钮并展示提示） |
-| `data.backConfig.resolvedBackTarget` | BackTargetNodeVO | 否 | 预计退回目标节点（prev / specific 且未受阻时返回，供确认弹窗提示） 可驳回目标节点 |
-| `data.backConfig.resolvedBackTarget.nodeId` | string | 否 | BPMN 节点 ID |
-| `data.backConfig.resolvedBackTarget.nodeName` | string | 否 | 节点名称 |
-| `data.backConfig.availableBackTargets` | BackTargetNodeVO[] | 否 | 可驳回的目标节点列表 |
-| `data.backConfig.availableBackTargets[]` | BackTargetNodeVO | 否 | 可驳回目标节点 |
-| `data.backConfig.availableBackTargets[].nodeId` | string | 否 | BPMN 节点 ID |
-| `data.backConfig.availableBackTargets[].nodeName` | string | 否 | 节点名称 |
-| `data.pendingDirectReturn` | PendingDirectReturnVO | 否 | 当前待办命中直返栈时的提示信息（无待直返时为 null） 待直返目标提示 |
-| `data.pendingDirectReturn.returnToNodeId` | string | 否 | 提交后将直返的目标节点 ID |
-| `data.pendingDirectReturn.returnToNodeName` | string | 否 | 提交后将直返的目标节点名称 |
-| `data.pendingDirectReturn.gatewayGuardEnabled` | boolean | 否 | 是否开启网关防绕过（true 时修改分支条件字段将自动降级按原流程重走） |
-| `data.taskForm` | TaskFormVO | 否 | 当前任务表单渲染数据 任务表单渲染数据 |
-| `data.taskForm.globalForm` | DynamicFormVO | 否 | 全局主表单（含字段定义、节点字段权限、当前填报值、分组与联动规则；当前场景下表单统一落位在此字段） 动态表单视图对象 |
-| `data.taskForm.globalForm.id` | string | 否 | 表单 ID |
-| `data.taskForm.globalForm.name` | string | 否 | 表单名称 |
-| `data.taskForm.globalForm.description` | string | 否 | 表单描述 |
-| `data.taskForm.globalForm.version` | string | 否 | 版本号（DRAFT 或发布数字版本） |
-| `data.taskForm.globalForm.status` | string | 否 | 状态（0 草稿 / 1 已发布 / -1 已停用） |
-| `data.taskForm.globalForm.createBy` | string | 否 | 创建人 ID |
-| `data.taskForm.globalForm.createByName` | string | 否 | 创建人昵称 |
-| `data.taskForm.globalForm.createTime` | string | 否 | 创建时间 |
-| `data.taskForm.globalForm.updateTime` | string | 否 | 更新时间 |
-| `data.taskForm.globalForm.fields` | DynamicFormFieldVO[] | 否 | 未分组字段列表 |
-| `data.taskForm.globalForm.fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
-| `data.taskForm.globalForm.fields[].id` | string | 否 | 字段记录 ID |
-| `data.taskForm.globalForm.fields[].fieldId` | string | 否 | 前端设计字段标识 |
-| `data.taskForm.globalForm.fields[].groupId` | string | 否 | 所属分组 ID |
-| `data.taskForm.globalForm.fields[].title` | string | 否 | 字段标题 |
-| `data.taskForm.globalForm.fields[].type` | string | 否 | 字段类型 |
-| `data.taskForm.globalForm.fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
-| `data.taskForm.globalForm.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
-| `data.taskForm.globalForm.fields[].defaultValue` | unknown | 否 | 默认值 |
-| `data.taskForm.globalForm.fields[].placeholder` | string | 否 | 占位提示 |
-| `data.taskForm.globalForm.fields[].options` | DynamicFormOption[] | 否 | 静态候选项 |
-| `data.taskForm.globalForm.fields[].options[]` | DynamicFormOption | 否 | 动态表单候选项配置 |
-| `data.taskForm.globalForm.fields[].options[].label` | string (截断) | 否 | 选项显示文本 |
-| `data.taskForm.globalForm.fields[].options[].value` | string (截断) | 否 | 选项值 |
-| `data.taskForm.globalForm.fields[].options[].visible` | boolean (截断) | 否 | 是否可见（默认 true） |
-| `data.taskForm.globalForm.fields[].options[].children` | array (截断) | 否 | 子级选项（级联场景使用） |
-| `data.taskForm.globalForm.fields[].optionSource` | DynamicFormOptionSource | 否 | 远程选项数据源配置 动态表单选项数据源配置 |
-| `data.taskForm.globalForm.fields[].optionSource.type` | string | 否 | 选项来源类型：STATIC / API |
-| `data.taskForm.globalForm.fields[].optionSource.url` | string | 否 | 同源相对路径 API 地址，仅 API 模式使用 |
-| `data.taskForm.globalForm.fields[].optionSource.method` | string | 否 | 请求方式：GET / POST，仅 API 模式使用 |
-| `data.taskForm.globalForm.fields[].optionSource.params` | object | 否 | 静态请求参数 |
-| `data.taskForm.globalForm.fields[].optionSource.params.*` | unknown (截断) | 否 |  |
-| `data.taskForm.globalForm.fields[].optionSource.mapping` | DynamicFormOptionMapping | 否 | API 响应字段映射配置 动态表单远程选项映射配置 |
-| `data.taskForm.globalForm.fields[].optionSource.mapping.listPath` | string (截断) | 否 | 候选项数组路径，响应根数组使用 $ |
-| `data.taskForm.globalForm.fields[].optionSource.mapping.labelPath` | string (截断) | 否 | 选项显示文本字段路径 |
-| `data.taskForm.globalForm.fields[].optionSource.mapping.valuePath` | string (截断) | 否 | 选项值字段路径 |
-| `data.taskForm.globalForm.fields[].optionSource.mapping.childrenPath` | string (截断) | 否 | 子选项字段路径（级联使用） |
-| `data.taskForm.globalForm.fields[].minLength` | integer/int32 | 否 | 最小长度 / 最少上传数 |
-| `data.taskForm.globalForm.fields[].maxLength` | integer/int32 | 否 | 最大长度 / 最多上传数 |
-| `data.taskForm.globalForm.fields[].min` | integer/int32 | 否 | 最小值 / 最少选项或行数 |
-| `data.taskForm.globalForm.fields[].max` | integer/int32 | 否 | 最大值 / 最多选项或行数 |
-| `data.taskForm.globalForm.fields[].pattern` | string | 否 | 正则表达式 |
-| `data.taskForm.globalForm.fields[].patternTips` | string | 否 | 正则校验提示 |
-| `data.taskForm.globalForm.fields[].span` | integer/int32 | 否 | 栅格宽度（1-24） |
-| `data.taskForm.globalForm.fields[].sort` | integer/int32 | 否 | 排序 |
-| `data.taskForm.globalForm.fields[].columns` | DynamicFormTableColumn[] | 否 | 动态表格列定义（仅 TABLE 类型） |
-| `data.taskForm.globalForm.fields[].columns[]` | DynamicFormTableColumn | 否 | 动态表格列定义 |
-| `data.taskForm.globalForm.fields[].columns[].key` | string (截断) | 否 | 列标识 |
-| `data.taskForm.globalForm.fields[].columns[].title` | string (截断) | 否 | 列标题 |
-| `data.taskForm.globalForm.fields[].props` | unknown | 否 | 组件扩展配置 |
-| `data.taskForm.globalForm.fields[].visible` | boolean | 否 | 是否可见 |
-| `data.taskForm.globalForm.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
-| `data.taskForm.globalForm.fields[].value` | unknown | 否 | 运行时实例回填值 |
-| `data.taskForm.globalForm.fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
-| `data.taskForm.globalForm.fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
-| `data.taskForm.globalForm.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
-| `data.taskForm.globalForm.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
-| `data.taskForm.globalForm.groups[].id` | string | 否 | 分组 ID |
-| `data.taskForm.globalForm.groups[].name` | string | 否 | 分组名称 |
-| `data.taskForm.globalForm.groups[].description` | string | 否 | 分组描述 |
-| `data.taskForm.globalForm.groups[].sort` | integer/int32 | 否 | 分组排序（越小越靠前） |
-| `data.taskForm.globalForm.groups[].collapsed` | string | 否 | 默认折叠（0 展开 / 1 折叠） |
-| `data.taskForm.globalForm.groups[].fields` | DynamicFormFieldVO[] | 否 | 分组内字段列表 |
-| `data.taskForm.globalForm.groups[].fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
-| `data.taskForm.globalForm.groups[].fields[].id` | string (截断) | 否 | 字段记录 ID |
-| `data.taskForm.globalForm.groups[].fields[].fieldId` | string (截断) | 否 | 前端设计字段标识 |
-| `data.taskForm.globalForm.groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
-| `data.taskForm.globalForm.groups[].fields[].title` | string (截断) | 否 | 字段标题 |
-| `data.taskForm.globalForm.groups[].fields[].type` | string (截断) | 否 | 字段类型 |
-| `data.taskForm.globalForm.groups[].fields[].customType` | string (截断) | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
-| `data.taskForm.globalForm.groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
-| `data.taskForm.globalForm.groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
-| `data.taskForm.globalForm.groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
-| `data.taskForm.globalForm.groups[].fields[].options` | array (截断) | 否 | 静态候选项 |
-| `data.taskForm.globalForm.groups[].fields[].optionSource` | DynamicFormOptionSource (截断) | 否 | 远程选项数据源配置 |
-| `data.taskForm.globalForm.groups[].fields[].minLength` | integer/int32 (截断) | 否 | 最小长度 / 最少上传数 |
-| `data.taskForm.globalForm.groups[].fields[].maxLength` | integer/int32 (截断) | 否 | 最大长度 / 最多上传数 |
-| `data.taskForm.globalForm.groups[].fields[].min` | integer/int32 (截断) | 否 | 最小值 / 最少选项或行数 |
-| `data.taskForm.globalForm.groups[].fields[].max` | integer/int32 (截断) | 否 | 最大值 / 最多选项或行数 |
-| `data.taskForm.globalForm.groups[].fields[].pattern` | string (截断) | 否 | 正则表达式 |
-| `data.taskForm.globalForm.groups[].fields[].patternTips` | string (截断) | 否 | 正则校验提示 |
-| `data.taskForm.globalForm.groups[].fields[].span` | integer/int32 (截断) | 否 | 栅格宽度（1-24） |
-| `data.taskForm.globalForm.groups[].fields[].sort` | integer/int32 (截断) | 否 | 排序 |
-| `data.taskForm.globalForm.groups[].fields[].columns` | array (截断) | 否 | 动态表格列定义（仅 TABLE 类型） |
-| `data.taskForm.globalForm.groups[].fields[].props` | unknown (截断) | 否 | 组件扩展配置 |
-| `data.taskForm.globalForm.groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
-| `data.taskForm.globalForm.groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
-| `data.taskForm.globalForm.groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
-| `data.taskForm.globalForm.groups[].fields[].displayValue` | unknown (截断) | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
-| `data.taskForm.globalForm.groups[].fields[].displaySummary` | string (截断) | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
-| `data.taskForm.globalForm.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
-| `data.taskForm.globalForm.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
-| `data.taskForm.globalForm.linkageRules[].id` | string | 否 | 规则 ID |
-| `data.taskForm.globalForm.linkageRules[].name` | string | 否 | 规则名称 |
-| `data.taskForm.globalForm.linkageRules[].targetFieldId` | string | 否 | 目标字段 fieldId |
-| `data.taskForm.globalForm.linkageRules[].actionType` | string | 否 | 动作类型 |
-| `data.taskForm.globalForm.linkageRules[].actionValue` | unknown | 否 | 动作参数 |
-| `data.taskForm.globalForm.linkageRules[].enable` | boolean | 否 | 是否启用 |
-| `data.taskForm.globalForm.linkageRules[].sortOrder` | integer/int32 | 否 | 排序 |
-| `data.taskForm.globalForm.linkageRules[].conditionTree` | DynamicFormLinkageNodeVO[] | 否 | 条件树根节点列表 |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[]` | DynamicFormLinkageNodeVO | 否 | 动态表单联动条件节点视图对象 |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].id` | string (截断) | 否 | 节点 ID |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].ruleId` | string (截断) | 否 | 所属规则 ID |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].parentId` | string (截断) | 否 | 父节点 ID |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].nodeType` | string (截断) | 否 | 节点类型：AND / OR / CONDITION |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].triggerFieldId` | string (截断) | 否 | 触发字段 fieldId（仅 CONDITION 有效） |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].triggerCondition` | string (截断) | 否 | 条件运算符（EQ/NE/GT/LT/GE/LE/IN/NOT_IN/EMPTY/NOT_EMPTY/REGEX） |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].triggerValue` | unknown (截断) | 否 | 触发值（仅 CONDITION 有效） |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].sortOrder` | integer/int32 (截断) | 否 | 排序 |
-| `data.taskForm.globalForm.linkageRules[].conditionTree[].children` | array (截断) | 否 | 子节点列表（AND / OR 逻辑节点） |
-| `data.taskForm.globalForm.formInstanceId` | string | 否 | 关联表单实例 ID（实例详情回填时有值） |
-| `data.nextUserTaskInfos` | NextUserTaskInfoVO[] | 否 | 下一跳用户任务候选信息 |
-| `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
-| `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
-| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / or_sign） |
-| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
-| `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
-| `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
-| `data.nextUserTaskInfos[].nodeName` | string | 否 | 节点名称 |
-| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseRequired=true 时有值） |
-| `data.nextUserTaskInfos[].candidateUsers[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
-| `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
-| `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
-| `data.nextUserTaskInfos[].candidateUsers[].nickname` | string | 否 | 用户昵称 |
-| `data.nextUserTaskInfos[].candidateUsers[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
-| `data.nextUserTaskInfos[].candidateUsers[].orgIds[]` | integer/int32 | 否 |  |
-| `data.nextUserTaskInfos[].candidateUsers[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
-| `data.nextUserTaskInfos[].candidateUsers[].orgNames[]` | string | 否 |  |
-| `data.nextUserTaskInfos[].candidateUsers[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
-| `data.processTrack` | ProcessTrackVO | 否 | 流程运行轨迹与审批记录 流程运行轨迹 |
-| `data.processTrack.doneNodeIds` | string[] | 否 | 已走过的节点 ID 列表（去重有序） |
-| `data.processTrack.doneNodeIds[]` | string | 否 |  |
-| `data.processTrack.passedEdgeIds` | string[] | 否 | 已走过的连线 ID 列表（BPMN sequenceFlow id，去重有序） |
-| `data.processTrack.passedEdgeIds[]` | string | 否 |  |
-| `data.processTrack.activeNodeIds` | string[] | 否 | 当前活动节点 ID 列表（去重有序） |
-| `data.processTrack.activeNodeIds[]` | string | 否 |  |
-| `data.processTrack.currentNodeId` | string | 否 | 当前任务所在节点 ID |
-| `data.processTrack.processHandleInfoList` | ProcessHandleInfoVO[] | 否 | 流程处理记录时间线 |
-| `data.processTrack.processHandleInfoList[]` | ProcessHandleInfoVO | 否 | 流程处理记录 |
-| `data.processTrack.processHandleInfoList[].id` | integer/int32 | 否 | 记录 ID |
-| `data.processTrack.processHandleInfoList[].processInstanceId` | integer/int32 | 否 | 流程实例业务 ID |
-| `data.processTrack.processHandleInfoList[].taskId` | string | 否 | Flowable 任务 ID |
-| `data.processTrack.processHandleInfoList[].taskName` | string | 否 | 任务名称 |
-| `data.processTrack.processHandleInfoList[].handleUser` | string | 否 | 处理人用户 ID |
-| `data.processTrack.processHandleInfoList[].handleUserName` | string | 否 | 处理人昵称 |
-| `data.processTrack.processHandleInfoList[].handleType` | string | 否 | 处理类型（apply / pass / auto_pass / reject / back / claim 等） |
-| `data.processTrack.processHandleInfoList[].remark` | string | 否 | 审批意见/备注 |
-| `data.processTrack.processHandleInfoList[].handleTime` | string | 否 | 处理时间（精确到毫秒） |
-| `data.processTrack.processHandleInfoList[].round` | integer/int32 | 否 | 节点审批轮次 |
-| `data.processTrack.processHandleInfoList[].taskDefinitionKey` | string | 否 | BPMN 节点 ID |
-| `data.processTrack.processHandleInfoList[].extra` | string | 否 | 扩展 JSON 信息 |
-| `data.processTrack.nodeRoundRecordInfoList` | object | 否 | 按节点与轮次分组的处理记录 |
-| `data.processTrack.nodeRoundRecordInfoList.*` | RoundRecordVO[] | 否 |  |
-| `data.processTrack.nodeRoundRecordInfoList.*[]` | RoundRecordVO | 否 | 节点轮次处理记录 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].round` | integer/int32 | 否 | 审批轮次 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos` | ProcessHandleInfoVO[] | 否 | 该轮次下的处理记录列表 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[]` | ProcessHandleInfoVO | 否 | 流程处理记录 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].id` | integer/int32 (截断) | 否 | 记录 ID |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].processInstanceId` | integer/int32 (截断) | 否 | 流程实例业务 ID |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].taskId` | string (截断) | 否 | Flowable 任务 ID |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].taskName` | string (截断) | 否 | 任务名称 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleUser` | string (截断) | 否 | 处理人用户 ID |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleUserName` | string (截断) | 否 | 处理人昵称 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleType` | string (截断) | 否 | 处理类型（apply / pass / auto_pass / reject / back / claim 等） |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].remark` | string (截断) | 否 | 审批意见/备注 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleTime` | string (截断) | 否 | 处理时间（精确到毫秒） |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].round` | integer/int32 (截断) | 否 | 节点审批轮次 |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].taskDefinitionKey` | string (截断) | 否 | BPMN 节点 ID |
-| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].extra` | string (截断) | 否 | 扩展 JSON 信息 |
+| `data` | PageResultProcessTaskVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ProcessTaskVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ProcessTaskVO | 否 | 流程运行时任务信息 |
+| `data.records[].taskId` | string | 否 | Flowable 运行时任务 ID（表格唯一键） |
+| `data.records[].taskName` | string | 否 | 当前任务节点名称 |
+| `data.records[].taskDefinitionKey` | string | 否 | 当前任务 BPMN 节点 Key |
+| `data.records[].taskCreateTime` | string | 否 | 任务到达时间 |
+| `data.records[].instanceId` | integer/int32 | 否 | 所属流程实例业务 ID |
+| `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.records[].processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.records[].processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.records[].processCategory` | string | 否 | 流程分类编码 |
+| `data.records[].processCategoryName` | string | 否 | 流程分类名称 |
+| `data.records[].title` | string | 否 | 流程标题 |
+| `data.records[].code` | string | 否 | 流程编号 |
+| `data.records[].processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.records[].createBy` | string | 否 | 申请人用户 ID |
+| `data.records[].createByName` | string | 否 | 申请人昵称 |
+| `data.records[].createTime` | string | 否 | 流程创建时间 |
+| `data.records[].updateTime` | string | 否 | 流程更新时间 |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -834,254 +349,155 @@ _无请求体_
 {
   "code": 200,
   "data": {
-    "id": 0,
-    "processDefinitionId": 0,
-    "processDefinitionVersion": "",
-    "processDefinitionName": "",
-    "title": "",
-    "code": "",
-    "processInstanceId": "",
-    "processStatus": "",
-    "createBy": "",
-    "createByName": "",
-    "createTime": "2025-01-01 12:00:00",
-    "updateTime": "2025-01-01 12:00:00",
-    "taskId": "",
-    "taskName": "",
-    "buttonActions": [
-      ""
-    ],
-    "backConfig": {
-      "allowBack": true,
-      "backType": "",
-      "backNodeId": "",
-      "backAssigneePolicy": "",
-      "backReturnStrategy": "",
-      "backGatewayGuard": true,
-      "backParallelPolicy": "",
-      "backBlockedReason": "",
-      "resolvedBackTarget": {
-        "nodeId": "",
-        "nodeName": ""
-      },
-      "availableBackTargets": [
-        {
-          "nodeId": "",
-          "nodeName": ""
-        }
-      ]
-    },
-    "pendingDirectReturn": {
-      "returnToNodeId": "",
-      "returnToNodeName": "",
-      "gatewayGuardEnabled": true
-    },
-    "taskForm": {
-      "globalForm": {
-        "id": "",
-        "name": "",
-        "description": "",
-        "version": "",
-        "status": "",
+    "records": [
+      {
+        "taskId": "",
+        "taskName": "",
+        "taskDefinitionKey": "",
+        "taskCreateTime": "2025-01-01 12:00:00",
+        "instanceId": 0,
+        "processInstanceId": "",
+        "processDefinitionId": 0,
+        "processDefinitionVersion": "",
+        "processDefinitionName": "",
+        "processCategory": "",
+        "processCategoryName": "",
+        "title": "",
+        "code": "",
+        "processStatus": "",
         "createBy": "",
         "createByName": "",
         "createTime": "2025-01-01 12:00:00",
-        "updateTime": "2025-01-01 12:00:00",
-        "fields": [
-          {
-            "id": "",
-            "fieldId": "",
-            "groupId": "",
-            "title": "",
-            "type": "INPUT",
-            "customType": "",
-            "required": "",
-            "defaultValue": {},
-            "placeholder": "",
-            "options": [
-              {
-                "label": "",
-                "value": "",
-                "visible": true,
-                "children": []
-              }
-            ],
-            "optionSource": {
-              "type": "",
-              "url": "",
-              "method": "",
-              "params": {},
-              "mapping": {
-                "listPath": "",
-                "labelPath": "",
-                "valuePath": "",
-                "childrenPath": ""
-              }
-            },
-            "minLength": 0,
-            "maxLength": 0,
-            "min": 0,
-            "max": 0,
-            "pattern": "",
-            "patternTips": "",
-            "span": 0,
-            "sort": 0,
-            "columns": [
-              {
-                "key": "",
-                "title": ""
-              }
-            ],
-            "props": {},
-            "visible": true,
-            "permission": "",
-            "value": {},
-            "displayValue": {},
-            "displaySummary": ""
-          }
-        ],
-        "groups": [
-          {
-            "id": "",
-            "name": "",
-            "description": "",
-            "sort": 0,
-            "collapsed": "",
-            "fields": [
-              {
-                "id": "",
-                "fieldId": "",
-                "groupId": "",
-                "title": "",
-                "type": "INPUT",
-                "customType": "",
-                "required": "",
-                "defaultValue": {},
-                "placeholder": "",
-                "options": [
-                  {
-                    "label": "",
-                    "value": "",
-                    "visible": true,
-                    "children": []
-                  }
-                ],
-                "optionSource": {
-                  "type": "",
-                  "url": "",
-                  "method": "",
-                  "params": {},
-                  "mapping": {
-                    "listPath": "",
-                    "labelPath": "",
-                    "valuePath": "",
-                    "childrenPath": ""
-                  }
-                },
-                "minLength": 0,
-                "maxLength": 0,
-                "min": 0,
-                "max": 0,
-                "pattern": "",
-                "patternTips": "",
-                "span": 0,
-                "sort": 0,
-                "columns": [
-                  {
-                    "key": "",
-                    "title": ""
-                  }
-                ],
-                "props": {},
-                "visible": true,
-                "permission": "",
-                "value": {},
-                "displayValue": {},
-                "displaySummary": ""
-              }
-            ]
-          }
-        ],
-        "linkageRules": [
-          {
-            "id": "",
-            "name": "",
-            "targetFieldId": "",
-            "actionType": "SHOW",
-            "actionValue": {},
-            "enable": true,
-            "sortOrder": 0,
-            "conditionTree": [
-              {
-                "id": "",
-                "ruleId": "",
-                "parentId": "",
-                "nodeType": "",
-                "triggerFieldId": "",
-                "triggerCondition": "",
-                "triggerValue": {},
-                "sortOrder": 0,
-                "children": []
-              }
-            ]
-          }
-        ],
-        "formInstanceId": ""
-      }
-    },
-    "nextUserTaskInfos": [
-      {
-        "assigneeStrategy": "",
-        "approvalMode": "",
-        "chooseRequired": true,
-        "chooseMultiple": true,
-        "nodeId": "",
-        "nodeName": "",
-        "candidateUsers": [
-          {
-            "id": 0,
-            "username": "",
-            "nickname": "",
-            "orgIds": [
-              0
-            ],
-            "orgNames": [
-              ""
-            ],
-            "deleted": true
-          }
-        ]
+        "updateTime": "2025-01-01 12:00:00"
       }
     ],
-    "processTrack": {
-      "doneNodeIds": [
-        ""
-      ],
-      "passedEdgeIds": [
-        ""
-      ],
-      "activeNodeIds": [
-        ""
-      ],
-      "currentNodeId": "",
-      "processHandleInfoList": [
-        {
-          "id": 0,
-          "processInstanceId": 0,
-          "taskId": "",
-          "taskName": "",
-          "handleUser": "",
-          "handleUserName": "",
-          "handleType": "",
-          "remark": "",
-          "handleTime": "2025-01-01 12:00:00",
-          "round": 0,
-          "taskDefinitionKey": "",
-          "extra": ""
-        }
-      ],
-      "nodeRoundRecordInfoList": {}
-    }
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 申请中心·驳回待重提任务分页
+
+**POST** `/processTask/application/page`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessQueryBaseDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `processCategory` | string | 是 | 流程分类编码（default / oa，必填） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
+| `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
+| `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "processCategory": "default",
+  "size": 10,
+  "current": 1,
+  "search": "",
+  "processDefinitionId": 0,
+  "processStatus": "",
+  "startTime": "",
+  "endTime": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultProcessTaskVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultProcessTaskVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultProcessTaskVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ProcessTaskVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ProcessTaskVO | 否 | 流程运行时任务信息 |
+| `data.records[].taskId` | string | 否 | Flowable 运行时任务 ID（表格唯一键） |
+| `data.records[].taskName` | string | 否 | 当前任务节点名称 |
+| `data.records[].taskDefinitionKey` | string | 否 | 当前任务 BPMN 节点 Key |
+| `data.records[].taskCreateTime` | string | 否 | 任务到达时间 |
+| `data.records[].instanceId` | integer/int32 | 否 | 所属流程实例业务 ID |
+| `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.records[].processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.records[].processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.records[].processCategory` | string | 否 | 流程分类编码 |
+| `data.records[].processCategoryName` | string | 否 | 流程分类名称 |
+| `data.records[].title` | string | 否 | 流程标题 |
+| `data.records[].code` | string | 否 | 流程编号 |
+| `data.records[].processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.records[].createBy` | string | 否 | 申请人用户 ID |
+| `data.records[].createByName` | string | 否 | 申请人昵称 |
+| `data.records[].createTime` | string | 否 | 流程创建时间 |
+| `data.records[].updateTime` | string | 否 | 流程更新时间 |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "taskId": "",
+        "taskName": "",
+        "taskDefinitionKey": "",
+        "taskCreateTime": "2025-01-01 12:00:00",
+        "instanceId": 0,
+        "processInstanceId": "",
+        "processDefinitionId": 0,
+        "processDefinitionVersion": "",
+        "processDefinitionName": "",
+        "processCategory": "",
+        "processCategoryName": "",
+        "title": "",
+        "code": "",
+        "processStatus": "",
+        "createBy": "",
+        "createByName": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
   },
   "msg": "请求成功",
   "timestamp": 0
@@ -1092,7 +508,7 @@ _无请求体_
 
 ## 查询任务驳回配置
 
-**GET** `/processInstance/backConfig`
+**GET** `/processTask/backConfig`
 
 ### 请求参数
 
@@ -1182,7 +598,7 @@ _无请求体_
 
 ## 查询任务可驳回的历史目标节点列表
 
-**GET** `/processInstance/availableBackTargets`
+**GET** `/processTask/availableBackTargets`
 
 ### 请求参数
 
@@ -1237,6 +653,67 @@ _无请求体_
       "nodeName": ""
     }
   ],
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 审批中心·Tab 角标计数（待审批 / 待认领）
+
+**GET** `/processTask/approval/counts`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `processCategory` | query | string | 是 | 流程分类编码（default / oa，必填） |
+
+#### 请求参数 `processCategory`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultApprovalTaskCountsVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultApprovalTaskCountsVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ApprovalTaskCountsVO | 否 | 响应数据 审批中心 Tab 角标计数 |
+| `data.todo` | integer/int64 | 否 | 待审批任务数 |
+| `data.toClaim` | integer/int64 | 否 | 待认领任务数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "todo": 0,
+    "toClaim": 0
+  },
   "msg": "请求成功",
   "timestamp": 0
 }
@@ -3339,7 +2816,7 @@ _无请求体_
 
 | 参数名 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
-| `processCategory` | query | string | 否 | 流程分类编码（可选） |
+| `processCategory` | query | string | 是 | 流程分类编码（default / oa，必填） |
 
 #### 请求参数 `processCategory`
 
@@ -3460,6 +2937,1033 @@ _无请求体_
       "value": ""
     }
   ],
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+# 流程实例管理
+草稿暂存、流程发起、详情轨迹及流程实例级分页查询接口
+
+## 发起流程（同步执行并返回已创建实例）
+
+**POST** `/processInstance/start`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessStartDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | integer/int32 | 否 | 草稿流程实例 ID（更新已有草稿时传入，新建草稿不传） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID（新建草稿时必填） |
+| `title` | string | 否 | 流程标题 |
+| `globalFormData` | object | 否 | 全局主表单填报数据（fieldId -> value） |
+| `globalFormData.*` | unknown | 否 |  |
+| `nodeCandidateUsersChoose` | object | 否 | 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表） |
+| `nodeCandidateUsersChoose.*` | integer/int32[] | 否 |  |
+| `nodeCandidateUsersChoose.*[]` | integer/int32 | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "id": 0,
+  "processDefinitionId": 0,
+  "title": "",
+  "globalFormData": {},
+  "nodeCandidateUsersChoose": {}
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultProcessInstanceVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultProcessInstanceVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ProcessInstanceVO | 否 | 响应数据 流程实例摘要信息 |
+| `data.id` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.processCategory` | string | 否 | 流程分类编码 |
+| `data.processCategoryName` | string | 否 | 流程分类名称 |
+| `data.title` | string | 否 | 流程标题 |
+| `data.code` | string | 否 | 流程编号 |
+| `data.processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.createBy` | string | 否 | 申请人用户 ID |
+| `data.createByName` | string | 否 | 申请人昵称 |
+| `data.createTime` | string | 否 | 创建时间 |
+| `data.updateTime` | string | 否 | 更新时间 |
+| `data.lastHandleTime` | string | 否 | 当前用户最后一次办理时间（仅审批中心我已办列表有值） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "id": 0,
+    "processDefinitionId": 0,
+    "processDefinitionVersion": "",
+    "processDefinitionName": "",
+    "processCategory": "",
+    "processCategoryName": "",
+    "title": "",
+    "code": "",
+    "processInstanceId": "",
+    "processStatus": "",
+    "createBy": "",
+    "createByName": "",
+    "createTime": "2025-01-01 12:00:00",
+    "updateTime": "2025-01-01 12:00:00",
+    "lastHandleTime": "2025-01-01 12:00:00"
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 保存或更新流程草稿
+
+**POST** `/processInstance/saveDraft`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessDraftSaveDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `id` | integer/int32 | 否 | 草稿流程实例 ID（更新已有草稿时传入，新建草稿不传） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID（新建草稿时必填） |
+| `title` | string | 否 | 流程标题 |
+| `globalFormData` | object | 否 | 全局主表单填报数据（fieldId -> value） |
+| `globalFormData.*` | unknown | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "id": 0,
+  "processDefinitionId": 0,
+  "title": "",
+  "globalFormData": {}
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultProcessInstanceVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultProcessInstanceVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ProcessInstanceVO | 否 | 响应数据 流程实例摘要信息 |
+| `data.id` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.processCategory` | string | 否 | 流程分类编码 |
+| `data.processCategoryName` | string | 否 | 流程分类名称 |
+| `data.title` | string | 否 | 流程标题 |
+| `data.code` | string | 否 | 流程编号 |
+| `data.processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.createBy` | string | 否 | 申请人用户 ID |
+| `data.createByName` | string | 否 | 申请人昵称 |
+| `data.createTime` | string | 否 | 创建时间 |
+| `data.updateTime` | string | 否 | 更新时间 |
+| `data.lastHandleTime` | string | 否 | 当前用户最后一次办理时间（仅审批中心我已办列表有值） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "id": 0,
+    "processDefinitionId": 0,
+    "processDefinitionVersion": "",
+    "processDefinitionName": "",
+    "processCategory": "",
+    "processCategoryName": "",
+    "title": "",
+    "code": "",
+    "processInstanceId": "",
+    "processStatus": "",
+    "createBy": "",
+    "createByName": "",
+    "createTime": "2025-01-01 12:00:00",
+    "updateTime": "2025-01-01 12:00:00",
+    "lastHandleTime": "2025-01-01 12:00:00"
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 审批中心·我已办流程分页
+
+**POST** `/processInstance/approval/donePage`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessQueryBaseDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `processCategory` | string | 是 | 流程分类编码（default / oa，必填） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
+| `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
+| `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "processCategory": "default",
+  "size": 10,
+  "current": 1,
+  "search": "",
+  "processDefinitionId": 0,
+  "processStatus": "",
+  "startTime": "",
+  "endTime": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultProcessInstanceVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultProcessInstanceVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultProcessInstanceVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ProcessInstanceVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ProcessInstanceVO | 否 | 流程实例摘要信息 |
+| `data.records[].id` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.records[].processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.records[].processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.records[].processCategory` | string | 否 | 流程分类编码 |
+| `data.records[].processCategoryName` | string | 否 | 流程分类名称 |
+| `data.records[].title` | string | 否 | 流程标题 |
+| `data.records[].code` | string | 否 | 流程编号 |
+| `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.records[].processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.records[].createBy` | string | 否 | 申请人用户 ID |
+| `data.records[].createByName` | string | 否 | 申请人昵称 |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 更新时间 |
+| `data.records[].lastHandleTime` | string | 否 | 当前用户最后一次办理时间（仅审批中心我已办列表有值） |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "processDefinitionId": 0,
+        "processDefinitionVersion": "",
+        "processDefinitionName": "",
+        "processCategory": "",
+        "processCategoryName": "",
+        "title": "",
+        "code": "",
+        "processInstanceId": "",
+        "processStatus": "",
+        "createBy": "",
+        "createByName": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00",
+        "lastHandleTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 申请中心·我的申请流程分页（draft / running / all）
+
+**POST** `/processInstance/application/page`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ApplicationInstanceQueryDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `processCategory` | string | 是 | 流程分类编码（default / oa，必填） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
+| `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
+| `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
+| `tab` | string | 否 | 列表视角：draft-草稿 / running-审批中 / all-全部（缺省 all） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "processCategory": "default",
+  "size": 10,
+  "current": 1,
+  "search": "",
+  "processDefinitionId": 0,
+  "processStatus": "",
+  "startTime": "",
+  "endTime": "",
+  "tab": "all"
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultProcessInstanceVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultProcessInstanceVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultProcessInstanceVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ProcessInstanceVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ProcessInstanceVO | 否 | 流程实例摘要信息 |
+| `data.records[].id` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.records[].processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.records[].processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.records[].processCategory` | string | 否 | 流程分类编码 |
+| `data.records[].processCategoryName` | string | 否 | 流程分类名称 |
+| `data.records[].title` | string | 否 | 流程标题 |
+| `data.records[].code` | string | 否 | 流程编号 |
+| `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.records[].processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.records[].createBy` | string | 否 | 申请人用户 ID |
+| `data.records[].createByName` | string | 否 | 申请人昵称 |
+| `data.records[].createTime` | string | 否 | 创建时间 |
+| `data.records[].updateTime` | string | 否 | 更新时间 |
+| `data.records[].lastHandleTime` | string | 否 | 当前用户最后一次办理时间（仅审批中心我已办列表有值） |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "id": 0,
+        "processDefinitionId": 0,
+        "processDefinitionVersion": "",
+        "processDefinitionName": "",
+        "processCategory": "",
+        "processCategoryName": "",
+        "title": "",
+        "code": "",
+        "processInstanceId": "",
+        "processStatus": "",
+        "createBy": "",
+        "createByName": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00",
+        "lastHandleTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 查询流程实例或任务详情
+
+**GET** `/processInstance/info`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | query | integer/int32 | 是 | 流程实例业务 ID |
+| `taskId` | query | string | 否 | 当前办理任务 ID（可选） |
+
+#### 请求参数 `id`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+#### 请求参数 `taskId`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultProcessInstanceDetailVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultProcessInstanceDetailVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ProcessInstanceDetailVO | 否 | 响应数据 流程实例详情信息 |
+| `data.id` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.processCategory` | string | 否 | 流程分类编码 |
+| `data.processCategoryName` | string | 否 | 流程分类名称 |
+| `data.title` | string | 否 | 流程标题 |
+| `data.code` | string | 否 | 流程编号 |
+| `data.processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.createBy` | string | 否 | 申请人用户 ID |
+| `data.createByName` | string | 否 | 申请人昵称 |
+| `data.createTime` | string | 否 | 创建时间 |
+| `data.updateTime` | string | 否 | 更新时间 |
+| `data.lastHandleTime` | string | 否 | 当前用户最后一次办理时间（仅审批中心我已办列表有值） |
+| `data.taskId` | string | 否 | 当前办理任务 ID |
+| `data.taskName` | string | 否 | 当前办理任务名称 |
+| `data.buttonActions` | string[] | 否 | 当前任务允许的操作按钮列表 |
+| `data.buttonActions[]` | string | 否 |  |
+| `data.backConfig` | BackConfigVO | 否 | 当前任务驳回配置 节点驳回配置 |
+| `data.backConfig.allowBack` | boolean | 否 | 是否允许驳回 |
+| `data.backConfig.backType` | string | 否 | 驳回方式：prev / specific / choose |
+| `data.backConfig.backNodeId` | string | 否 | 固定驳回目标节点 ID |
+| `data.backConfig.backAssigneePolicy` | string | 否 | 回退后分配策略：auto / last_handler / reassign |
+| `data.backConfig.backReturnStrategy` | string | 否 | 重提后流转策略：normal / direct_return / choose_on_back |
+| `data.backConfig.backGatewayGuard` | boolean | 否 | 是否开启直返网关防绕过 |
+| `data.backConfig.backParallelPolicy` | string | 否 | 并行分支退回粒度：collapse_all / current_branch_only / forbid_in_parallel |
+| `data.backConfig.backBlockedReason` | string | 否 | 当前无法执行驳回时的受阻原因（非空时前端置灰按钮并展示提示） |
+| `data.backConfig.resolvedBackTarget` | BackTargetNodeVO | 否 | 预计退回目标节点（prev / specific 且未受阻时返回，供确认弹窗提示） 可驳回目标节点 |
+| `data.backConfig.resolvedBackTarget.nodeId` | string | 否 | BPMN 节点 ID |
+| `data.backConfig.resolvedBackTarget.nodeName` | string | 否 | 节点名称 |
+| `data.backConfig.availableBackTargets` | BackTargetNodeVO[] | 否 | 可驳回的目标节点列表 |
+| `data.backConfig.availableBackTargets[]` | BackTargetNodeVO | 否 | 可驳回目标节点 |
+| `data.backConfig.availableBackTargets[].nodeId` | string | 否 | BPMN 节点 ID |
+| `data.backConfig.availableBackTargets[].nodeName` | string | 否 | 节点名称 |
+| `data.pendingDirectReturn` | PendingDirectReturnVO | 否 | 当前待办命中直返栈时的提示信息（无待直返时为 null） 待直返目标提示 |
+| `data.pendingDirectReturn.returnToNodeId` | string | 否 | 提交后将直返的目标节点 ID |
+| `data.pendingDirectReturn.returnToNodeName` | string | 否 | 提交后将直返的目标节点名称 |
+| `data.pendingDirectReturn.gatewayGuardEnabled` | boolean | 否 | 是否开启网关防绕过（true 时修改分支条件字段将自动降级按原流程重走） |
+| `data.taskForm` | TaskFormVO | 否 | 当前任务表单渲染数据 任务表单渲染数据 |
+| `data.taskForm.globalForm` | DynamicFormVO | 否 | 全局主表单（含字段定义、节点字段权限、当前填报值、分组与联动规则；当前场景下表单统一落位在此字段） 动态表单视图对象 |
+| `data.taskForm.globalForm.id` | string | 否 | 表单 ID |
+| `data.taskForm.globalForm.name` | string | 否 | 表单名称 |
+| `data.taskForm.globalForm.description` | string | 否 | 表单描述 |
+| `data.taskForm.globalForm.version` | string | 否 | 版本号（DRAFT 或发布数字版本） |
+| `data.taskForm.globalForm.status` | string | 否 | 状态（0 草稿 / 1 已发布 / -1 已停用） |
+| `data.taskForm.globalForm.createBy` | string | 否 | 创建人 ID |
+| `data.taskForm.globalForm.createByName` | string | 否 | 创建人昵称 |
+| `data.taskForm.globalForm.createTime` | string | 否 | 创建时间 |
+| `data.taskForm.globalForm.updateTime` | string | 否 | 更新时间 |
+| `data.taskForm.globalForm.fields` | DynamicFormFieldVO[] | 否 | 未分组字段列表 |
+| `data.taskForm.globalForm.fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
+| `data.taskForm.globalForm.fields[].id` | string | 否 | 字段记录 ID |
+| `data.taskForm.globalForm.fields[].fieldId` | string | 否 | 前端设计字段标识 |
+| `data.taskForm.globalForm.fields[].groupId` | string | 否 | 所属分组 ID |
+| `data.taskForm.globalForm.fields[].title` | string | 否 | 字段标题 |
+| `data.taskForm.globalForm.fields[].type` | string | 否 | 字段类型 |
+| `data.taskForm.globalForm.fields[].customType` | string | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
+| `data.taskForm.globalForm.fields[].required` | string | 否 | 是否必填（1 必填 / 0 选填） |
+| `data.taskForm.globalForm.fields[].defaultValue` | unknown | 否 | 默认值 |
+| `data.taskForm.globalForm.fields[].placeholder` | string | 否 | 占位提示 |
+| `data.taskForm.globalForm.fields[].options` | DynamicFormOption[] | 否 | 静态候选项 |
+| `data.taskForm.globalForm.fields[].options[]` | DynamicFormOption | 否 | 动态表单候选项配置 |
+| `data.taskForm.globalForm.fields[].options[].label` | string (截断) | 否 | 选项显示文本 |
+| `data.taskForm.globalForm.fields[].options[].value` | string (截断) | 否 | 选项值 |
+| `data.taskForm.globalForm.fields[].options[].visible` | boolean (截断) | 否 | 是否可见（默认 true） |
+| `data.taskForm.globalForm.fields[].options[].children` | array (截断) | 否 | 子级选项（级联场景使用） |
+| `data.taskForm.globalForm.fields[].optionSource` | DynamicFormOptionSource | 否 | 远程选项数据源配置 动态表单选项数据源配置 |
+| `data.taskForm.globalForm.fields[].optionSource.type` | string | 否 | 选项来源类型：STATIC / API |
+| `data.taskForm.globalForm.fields[].optionSource.url` | string | 否 | 同源相对路径 API 地址，仅 API 模式使用 |
+| `data.taskForm.globalForm.fields[].optionSource.method` | string | 否 | 请求方式：GET / POST，仅 API 模式使用 |
+| `data.taskForm.globalForm.fields[].optionSource.params` | object | 否 | 静态请求参数 |
+| `data.taskForm.globalForm.fields[].optionSource.params.*` | unknown (截断) | 否 |  |
+| `data.taskForm.globalForm.fields[].optionSource.mapping` | DynamicFormOptionMapping | 否 | API 响应字段映射配置 动态表单远程选项映射配置 |
+| `data.taskForm.globalForm.fields[].optionSource.mapping.listPath` | string (截断) | 否 | 候选项数组路径，响应根数组使用 $ |
+| `data.taskForm.globalForm.fields[].optionSource.mapping.labelPath` | string (截断) | 否 | 选项显示文本字段路径 |
+| `data.taskForm.globalForm.fields[].optionSource.mapping.valuePath` | string (截断) | 否 | 选项值字段路径 |
+| `data.taskForm.globalForm.fields[].optionSource.mapping.childrenPath` | string (截断) | 否 | 子选项字段路径（级联使用） |
+| `data.taskForm.globalForm.fields[].minLength` | integer/int32 | 否 | 最小长度 / 最少上传数 |
+| `data.taskForm.globalForm.fields[].maxLength` | integer/int32 | 否 | 最大长度 / 最多上传数 |
+| `data.taskForm.globalForm.fields[].min` | integer/int32 | 否 | 最小值 / 最少选项或行数 |
+| `data.taskForm.globalForm.fields[].max` | integer/int32 | 否 | 最大值 / 最多选项或行数 |
+| `data.taskForm.globalForm.fields[].pattern` | string | 否 | 正则表达式 |
+| `data.taskForm.globalForm.fields[].patternTips` | string | 否 | 正则校验提示 |
+| `data.taskForm.globalForm.fields[].span` | integer/int32 | 否 | 栅格宽度（1-24） |
+| `data.taskForm.globalForm.fields[].sort` | integer/int32 | 否 | 排序 |
+| `data.taskForm.globalForm.fields[].columns` | DynamicFormTableColumn[] | 否 | 动态表格列定义（仅 TABLE 类型） |
+| `data.taskForm.globalForm.fields[].columns[]` | DynamicFormTableColumn | 否 | 动态表格列定义 |
+| `data.taskForm.globalForm.fields[].columns[].key` | string (截断) | 否 | 列标识 |
+| `data.taskForm.globalForm.fields[].columns[].title` | string (截断) | 否 | 列标题 |
+| `data.taskForm.globalForm.fields[].props` | unknown | 否 | 组件扩展配置 |
+| `data.taskForm.globalForm.fields[].visible` | boolean | 否 | 是否可见 |
+| `data.taskForm.globalForm.fields[].permission` | string | 否 | 运行时字段权限（供流程节点注入） |
+| `data.taskForm.globalForm.fields[].value` | unknown | 否 | 运行时实例回填值 |
+| `data.taskForm.globalForm.fields[].displayValue` | unknown | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.taskForm.globalForm.fields[].displaySummary` | string | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
+| `data.taskForm.globalForm.groups` | DynamicFormFieldGroupVO[] | 否 | 字段分组列表 |
+| `data.taskForm.globalForm.groups[]` | DynamicFormFieldGroupVO | 否 | 动态表单字段分组视图对象 |
+| `data.taskForm.globalForm.groups[].id` | string | 否 | 分组 ID |
+| `data.taskForm.globalForm.groups[].name` | string | 否 | 分组名称 |
+| `data.taskForm.globalForm.groups[].description` | string | 否 | 分组描述 |
+| `data.taskForm.globalForm.groups[].sort` | integer/int32 | 否 | 分组排序（越小越靠前） |
+| `data.taskForm.globalForm.groups[].collapsed` | string | 否 | 默认折叠（0 展开 / 1 折叠） |
+| `data.taskForm.globalForm.groups[].fields` | DynamicFormFieldVO[] | 否 | 分组内字段列表 |
+| `data.taskForm.globalForm.groups[].fields[]` | DynamicFormFieldVO | 否 | 动态表单字段视图对象 |
+| `data.taskForm.globalForm.groups[].fields[].id` | string (截断) | 否 | 字段记录 ID |
+| `data.taskForm.globalForm.groups[].fields[].fieldId` | string (截断) | 否 | 前端设计字段标识 |
+| `data.taskForm.globalForm.groups[].fields[].groupId` | string (截断) | 否 | 所属分组 ID |
+| `data.taskForm.globalForm.groups[].fields[].title` | string (截断) | 否 | 字段标题 |
+| `data.taskForm.globalForm.groups[].fields[].type` | string (截断) | 否 | 字段类型 |
+| `data.taskForm.globalForm.groups[].fields[].customType` | string (截断) | 否 | 自定义字段二级类型编码（仅 type=CUSTOM 时有效） |
+| `data.taskForm.globalForm.groups[].fields[].required` | string (截断) | 否 | 是否必填（1 必填 / 0 选填） |
+| `data.taskForm.globalForm.groups[].fields[].defaultValue` | unknown (截断) | 否 | 默认值 |
+| `data.taskForm.globalForm.groups[].fields[].placeholder` | string (截断) | 否 | 占位提示 |
+| `data.taskForm.globalForm.groups[].fields[].options` | array (截断) | 否 | 静态候选项 |
+| `data.taskForm.globalForm.groups[].fields[].optionSource` | DynamicFormOptionSource (截断) | 否 | 远程选项数据源配置 |
+| `data.taskForm.globalForm.groups[].fields[].minLength` | integer/int32 (截断) | 否 | 最小长度 / 最少上传数 |
+| `data.taskForm.globalForm.groups[].fields[].maxLength` | integer/int32 (截断) | 否 | 最大长度 / 最多上传数 |
+| `data.taskForm.globalForm.groups[].fields[].min` | integer/int32 (截断) | 否 | 最小值 / 最少选项或行数 |
+| `data.taskForm.globalForm.groups[].fields[].max` | integer/int32 (截断) | 否 | 最大值 / 最多选项或行数 |
+| `data.taskForm.globalForm.groups[].fields[].pattern` | string (截断) | 否 | 正则表达式 |
+| `data.taskForm.globalForm.groups[].fields[].patternTips` | string (截断) | 否 | 正则校验提示 |
+| `data.taskForm.globalForm.groups[].fields[].span` | integer/int32 (截断) | 否 | 栅格宽度（1-24） |
+| `data.taskForm.globalForm.groups[].fields[].sort` | integer/int32 (截断) | 否 | 排序 |
+| `data.taskForm.globalForm.groups[].fields[].columns` | array (截断) | 否 | 动态表格列定义（仅 TABLE 类型） |
+| `data.taskForm.globalForm.groups[].fields[].props` | unknown (截断) | 否 | 组件扩展配置 |
+| `data.taskForm.globalForm.groups[].fields[].visible` | boolean (截断) | 否 | 是否可见 |
+| `data.taskForm.globalForm.groups[].fields[].permission` | string (截断) | 否 | 运行时字段权限（供流程节点注入） |
+| `data.taskForm.globalForm.groups[].fields[].value` | unknown (截断) | 否 | 运行时实例回填值 |
+| `data.taskForm.globalForm.groups[].fields[].displayValue` | unknown (截断) | 否 | 运行时批量水合的只读展示值（不影响纯净存储值 value） |
+| `data.taskForm.globalForm.groups[].fields[].displaySummary` | string (截断) | 否 | 运行时纯文本摘要（供未知组件降级展示与审批摘要使用） |
+| `data.taskForm.globalForm.linkageRules` | DynamicFormLinkageRuleVO[] | 否 | 字段联动规则列表 |
+| `data.taskForm.globalForm.linkageRules[]` | DynamicFormLinkageRuleVO | 否 | 动态表单字段联动规则视图对象 |
+| `data.taskForm.globalForm.linkageRules[].id` | string | 否 | 规则 ID |
+| `data.taskForm.globalForm.linkageRules[].name` | string | 否 | 规则名称 |
+| `data.taskForm.globalForm.linkageRules[].targetFieldId` | string | 否 | 目标字段 fieldId |
+| `data.taskForm.globalForm.linkageRules[].actionType` | string | 否 | 动作类型 |
+| `data.taskForm.globalForm.linkageRules[].actionValue` | unknown | 否 | 动作参数 |
+| `data.taskForm.globalForm.linkageRules[].enable` | boolean | 否 | 是否启用 |
+| `data.taskForm.globalForm.linkageRules[].sortOrder` | integer/int32 | 否 | 排序 |
+| `data.taskForm.globalForm.linkageRules[].conditionTree` | DynamicFormLinkageNodeVO[] | 否 | 条件树根节点列表 |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[]` | DynamicFormLinkageNodeVO | 否 | 动态表单联动条件节点视图对象 |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].id` | string (截断) | 否 | 节点 ID |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].ruleId` | string (截断) | 否 | 所属规则 ID |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].parentId` | string (截断) | 否 | 父节点 ID |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].nodeType` | string (截断) | 否 | 节点类型：AND / OR / CONDITION |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].triggerFieldId` | string (截断) | 否 | 触发字段 fieldId（仅 CONDITION 有效） |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].triggerCondition` | string (截断) | 否 | 条件运算符（EQ/NE/GT/LT/GE/LE/IN/NOT_IN/EMPTY/NOT_EMPTY/REGEX） |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].triggerValue` | unknown (截断) | 否 | 触发值（仅 CONDITION 有效） |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].sortOrder` | integer/int32 (截断) | 否 | 排序 |
+| `data.taskForm.globalForm.linkageRules[].conditionTree[].children` | array (截断) | 否 | 子节点列表（AND / OR 逻辑节点） |
+| `data.taskForm.globalForm.formInstanceId` | string | 否 | 关联表单实例 ID（实例详情回填时有值） |
+| `data.nextUserTaskInfos` | NextUserTaskInfoVO[] | 否 | 下一跳用户任务候选信息 |
+| `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
+| `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
+| `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / or_sign） |
+| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
+| `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
+| `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
+| `data.nextUserTaskInfos[].nodeName` | string | 否 | 节点名称 |
+| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseRequired=true 时有值） |
+| `data.nextUserTaskInfos[].candidateUsers[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
+| `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
+| `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
+| `data.nextUserTaskInfos[].candidateUsers[].nickname` | string | 否 | 用户昵称 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgIds[]` | integer/int32 | 否 |  |
+| `data.nextUserTaskInfos[].candidateUsers[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data.nextUserTaskInfos[].candidateUsers[].orgNames[]` | string | 否 |  |
+| `data.nextUserTaskInfos[].candidateUsers[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `data.processTrack` | ProcessTrackVO | 否 | 流程运行轨迹与审批记录 流程运行轨迹 |
+| `data.processTrack.doneNodeIds` | string[] | 否 | 已走过的节点 ID 列表（去重有序） |
+| `data.processTrack.doneNodeIds[]` | string | 否 |  |
+| `data.processTrack.passedEdgeIds` | string[] | 否 | 已走过的连线 ID 列表（BPMN sequenceFlow id，去重有序） |
+| `data.processTrack.passedEdgeIds[]` | string | 否 |  |
+| `data.processTrack.activeNodeIds` | string[] | 否 | 当前活动节点 ID 列表（去重有序） |
+| `data.processTrack.activeNodeIds[]` | string | 否 |  |
+| `data.processTrack.currentNodeId` | string | 否 | 当前任务所在节点 ID |
+| `data.processTrack.processHandleInfoList` | ProcessHandleInfoVO[] | 否 | 流程处理记录时间线 |
+| `data.processTrack.processHandleInfoList[]` | ProcessHandleInfoVO | 否 | 流程处理记录 |
+| `data.processTrack.processHandleInfoList[].id` | integer/int32 | 否 | 记录 ID |
+| `data.processTrack.processHandleInfoList[].processInstanceId` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.processTrack.processHandleInfoList[].taskId` | string | 否 | Flowable 任务 ID |
+| `data.processTrack.processHandleInfoList[].taskName` | string | 否 | 任务名称 |
+| `data.processTrack.processHandleInfoList[].handleUser` | string | 否 | 处理人用户 ID |
+| `data.processTrack.processHandleInfoList[].handleUserName` | string | 否 | 处理人昵称 |
+| `data.processTrack.processHandleInfoList[].handleType` | string | 否 | 处理类型（apply / pass / auto_pass / reject / back / claim 等） |
+| `data.processTrack.processHandleInfoList[].remark` | string | 否 | 审批意见/备注 |
+| `data.processTrack.processHandleInfoList[].handleTime` | string | 否 | 处理时间（精确到毫秒） |
+| `data.processTrack.processHandleInfoList[].round` | integer/int32 | 否 | 节点审批轮次 |
+| `data.processTrack.processHandleInfoList[].taskDefinitionKey` | string | 否 | BPMN 节点 ID |
+| `data.processTrack.processHandleInfoList[].extra` | string | 否 | 扩展 JSON 信息 |
+| `data.processTrack.nodeRoundRecordInfoList` | object | 否 | 按节点与轮次分组的处理记录 |
+| `data.processTrack.nodeRoundRecordInfoList.*` | RoundRecordVO[] | 否 |  |
+| `data.processTrack.nodeRoundRecordInfoList.*[]` | RoundRecordVO | 否 | 节点轮次处理记录 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].round` | integer/int32 | 否 | 审批轮次 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos` | ProcessHandleInfoVO[] | 否 | 该轮次下的处理记录列表 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[]` | ProcessHandleInfoVO | 否 | 流程处理记录 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].id` | integer/int32 (截断) | 否 | 记录 ID |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].processInstanceId` | integer/int32 (截断) | 否 | 流程实例业务 ID |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].taskId` | string (截断) | 否 | Flowable 任务 ID |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].taskName` | string (截断) | 否 | 任务名称 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleUser` | string (截断) | 否 | 处理人用户 ID |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleUserName` | string (截断) | 否 | 处理人昵称 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleType` | string (截断) | 否 | 处理类型（apply / pass / auto_pass / reject / back / claim 等） |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].remark` | string (截断) | 否 | 审批意见/备注 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].handleTime` | string (截断) | 否 | 处理时间（精确到毫秒） |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].round` | integer/int32 (截断) | 否 | 节点审批轮次 |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].taskDefinitionKey` | string (截断) | 否 | BPMN 节点 ID |
+| `data.processTrack.nodeRoundRecordInfoList.*[].handleInfos[].extra` | string (截断) | 否 | 扩展 JSON 信息 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "id": 0,
+    "processDefinitionId": 0,
+    "processDefinitionVersion": "",
+    "processDefinitionName": "",
+    "processCategory": "",
+    "processCategoryName": "",
+    "title": "",
+    "code": "",
+    "processInstanceId": "",
+    "processStatus": "",
+    "createBy": "",
+    "createByName": "",
+    "createTime": "2025-01-01 12:00:00",
+    "updateTime": "2025-01-01 12:00:00",
+    "lastHandleTime": "2025-01-01 12:00:00",
+    "taskId": "",
+    "taskName": "",
+    "buttonActions": [
+      ""
+    ],
+    "backConfig": {
+      "allowBack": true,
+      "backType": "",
+      "backNodeId": "",
+      "backAssigneePolicy": "",
+      "backReturnStrategy": "",
+      "backGatewayGuard": true,
+      "backParallelPolicy": "",
+      "backBlockedReason": "",
+      "resolvedBackTarget": {
+        "nodeId": "",
+        "nodeName": ""
+      },
+      "availableBackTargets": [
+        {
+          "nodeId": "",
+          "nodeName": ""
+        }
+      ]
+    },
+    "pendingDirectReturn": {
+      "returnToNodeId": "",
+      "returnToNodeName": "",
+      "gatewayGuardEnabled": true
+    },
+    "taskForm": {
+      "globalForm": {
+        "id": "",
+        "name": "",
+        "description": "",
+        "version": "",
+        "status": "",
+        "createBy": "",
+        "createByName": "",
+        "createTime": "2025-01-01 12:00:00",
+        "updateTime": "2025-01-01 12:00:00",
+        "fields": [
+          {
+            "id": "",
+            "fieldId": "",
+            "groupId": "",
+            "title": "",
+            "type": "INPUT",
+            "customType": "",
+            "required": "",
+            "defaultValue": {},
+            "placeholder": "",
+            "options": [
+              {
+                "label": "",
+                "value": "",
+                "visible": true,
+                "children": []
+              }
+            ],
+            "optionSource": {
+              "type": "",
+              "url": "",
+              "method": "",
+              "params": {},
+              "mapping": {
+                "listPath": "",
+                "labelPath": "",
+                "valuePath": "",
+                "childrenPath": ""
+              }
+            },
+            "minLength": 0,
+            "maxLength": 0,
+            "min": 0,
+            "max": 0,
+            "pattern": "",
+            "patternTips": "",
+            "span": 0,
+            "sort": 0,
+            "columns": [
+              {
+                "key": "",
+                "title": ""
+              }
+            ],
+            "props": {},
+            "visible": true,
+            "permission": "",
+            "value": {},
+            "displayValue": {},
+            "displaySummary": ""
+          }
+        ],
+        "groups": [
+          {
+            "id": "",
+            "name": "",
+            "description": "",
+            "sort": 0,
+            "collapsed": "",
+            "fields": [
+              {
+                "id": "",
+                "fieldId": "",
+                "groupId": "",
+                "title": "",
+                "type": "INPUT",
+                "customType": "",
+                "required": "",
+                "defaultValue": {},
+                "placeholder": "",
+                "options": [
+                  {
+                    "label": "",
+                    "value": "",
+                    "visible": true,
+                    "children": []
+                  }
+                ],
+                "optionSource": {
+                  "type": "",
+                  "url": "",
+                  "method": "",
+                  "params": {},
+                  "mapping": {
+                    "listPath": "",
+                    "labelPath": "",
+                    "valuePath": "",
+                    "childrenPath": ""
+                  }
+                },
+                "minLength": 0,
+                "maxLength": 0,
+                "min": 0,
+                "max": 0,
+                "pattern": "",
+                "patternTips": "",
+                "span": 0,
+                "sort": 0,
+                "columns": [
+                  {
+                    "key": "",
+                    "title": ""
+                  }
+                ],
+                "props": {},
+                "visible": true,
+                "permission": "",
+                "value": {},
+                "displayValue": {},
+                "displaySummary": ""
+              }
+            ]
+          }
+        ],
+        "linkageRules": [
+          {
+            "id": "",
+            "name": "",
+            "targetFieldId": "",
+            "actionType": "SHOW",
+            "actionValue": {},
+            "enable": true,
+            "sortOrder": 0,
+            "conditionTree": [
+              {
+                "id": "",
+                "ruleId": "",
+                "parentId": "",
+                "nodeType": "",
+                "triggerFieldId": "",
+                "triggerCondition": "",
+                "triggerValue": {},
+                "sortOrder": 0,
+                "children": []
+              }
+            ]
+          }
+        ],
+        "formInstanceId": ""
+      }
+    },
+    "nextUserTaskInfos": [
+      {
+        "assigneeStrategy": "",
+        "approvalMode": "",
+        "chooseRequired": true,
+        "chooseMultiple": true,
+        "nodeId": "",
+        "nodeName": "",
+        "candidateUsers": [
+          {
+            "id": 0,
+            "username": "",
+            "nickname": "",
+            "orgIds": [
+              0
+            ],
+            "orgNames": [
+              ""
+            ],
+            "deleted": true
+          }
+        ]
+      }
+    ],
+    "processTrack": {
+      "doneNodeIds": [
+        ""
+      ],
+      "passedEdgeIds": [
+        ""
+      ],
+      "activeNodeIds": [
+        ""
+      ],
+      "currentNodeId": "",
+      "processHandleInfoList": [
+        {
+          "id": 0,
+          "processInstanceId": 0,
+          "taskId": "",
+          "taskName": "",
+          "handleUser": "",
+          "handleUserName": "",
+          "handleType": "",
+          "remark": "",
+          "handleTime": "2025-01-01 12:00:00",
+          "round": 0,
+          "taskDefinitionKey": "",
+          "extra": ""
+        }
+      ],
+      "nodeRoundRecordInfoList": {}
+    }
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 申请中心·Tab 角标计数（待重提 / 草稿 / 审批中）
+
+**GET** `/processInstance/application/counts`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `processCategory` | query | string | 是 | 流程分类编码（default / oa，必填） |
+
+#### 请求参数 `processCategory`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultApplicationCountsVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultApplicationCountsVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | ApplicationCountsVO | 否 | 响应数据 申请中心 Tab 角标计数 |
+| `data.pendingResubmit` | integer/int64 | 否 | 驳回待重提任务数 |
+| `data.draft` | integer/int64 | 否 | 草稿数 |
+| `data.running` | integer/int64 | 否 | 审批中流程数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "pendingResubmit": 0,
+    "draft": 0,
+    "running": 0
+  },
   "msg": "请求成功",
   "timestamp": 0
 }

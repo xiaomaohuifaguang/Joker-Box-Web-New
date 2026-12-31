@@ -7,7 +7,7 @@ import { Container } from "@/components/Container";
 import { MenuIcon } from "@/components/menuIcons";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { processTypeName, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import { PERMISSION_SCOPE, type ProcessInstanceType } from "@/types";
+import { PERMISSION_SCOPE, type ApplicationTab } from "@/types";
 import { InstanceListPanel } from "./InstanceListPanel";
 import { StartProcessSection } from "./StartProcessSection";
 import { DetailView } from "./DetailView";
@@ -87,7 +87,7 @@ export function ApplicationInner({ processType }: { processType?: string }) {
   }
   const view = override ?? urlView;
 
-  const [activeTab, setActiveTab] = useState<ProcessInstanceType>("1");
+  const [activeTab, setActiveTab] = useState<ApplicationTab>("running");
   const [refreshKey, setRefreshKey] = useState(0);
   const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle =
@@ -115,7 +115,7 @@ export function ApplicationInner({ processType }: { processType?: string }) {
   const handleDone = useCallback(
     (kind: "start" | "draft") => {
       setRefreshKey((k) => k + 1);
-      setActiveTab(kind === "start" ? "1" : "0");
+      setActiveTab(kind === "start" ? "running" : "draft");
       go({ name: "list" });
     },
     [go],

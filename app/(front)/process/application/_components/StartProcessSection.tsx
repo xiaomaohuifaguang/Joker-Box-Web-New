@@ -24,12 +24,12 @@ function tintIndex(seed: string): number {
 }
 
 // 方案 A · 浮岛签批台：快捷发起流程浮岛网格（3 列卡片直达发起，超过 6 个自动出现搜索框）。
-// processCategory：流程分类（路由 [type]）——deployList 按它过滤；不传=全部。
+// processCategory：流程分类（路由 [type]，必填）——deployList 按它过滤与校验分类权。
 export function StartProcessSection({
   processCategory,
   onStart,
 }: {
-  processCategory?: string;
+  processCategory: string;
   onStart: (definitionId: number) => void;
 }) {
   const [list, setList] = useState<DeployedProcessDefinition[] | null>(null);

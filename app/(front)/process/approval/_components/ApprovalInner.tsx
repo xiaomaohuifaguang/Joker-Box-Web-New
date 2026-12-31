@@ -7,7 +7,7 @@ import { Container } from "@/components/Container";
 import { MenuIcon } from "@/components/menuIcons";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
 import { processTypeName, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
-import { PERMISSION_SCOPE, type ApprovalInstanceType } from "@/types";
+import { PERMISSION_SCOPE, type ApprovalTab } from "@/types";
 import { ApprovalListPanel } from "./ApprovalListPanel";
 import { HandleView } from "./HandleView";
 import { DetailView } from "../../application/_components/DetailView";
@@ -73,7 +73,7 @@ export function ApprovalInner({ processType }: { processType?: string }) {
   }
   const view = override ?? urlView;
 
-  const [activeTab, setActiveTab] = useState<ApprovalInstanceType>("2");
+  const [activeTab, setActiveTab] = useState<ApprovalTab>("todo");
   const [refreshKey, setRefreshKey] = useState(0);
   const activeMenu = useActiveMenu(PERMISSION_SCOPE.FRONT);
   const menuTitle =
