@@ -23,6 +23,7 @@ import type {
   ProcessStartInfo,
   ProcessStartPayload,
   ProcessTask,
+  ProcessTaskAddSignPayload,
   ProcessTaskBackPayload,
   ProcessTaskCandidateAction,
   ProcessTaskClaimPayload,
@@ -373,7 +374,7 @@ export async function getAvailableBackTargets(
   return data;
 }
 
-// 懒加载转办/委派/抄送候选人列表（仅 candidate_pool / specified 范围）：GET /processTask/actionCandidates。
+// 懒加载转办/委派/抄送/加签候选人列表（仅 candidate_pool / specified 范围）：GET /processTask/actionCandidates。
 export async function getTaskActionCandidates(
   taskId: string,
   action: ProcessTaskCandidateAction,
@@ -383,6 +384,13 @@ export async function getTaskActionCandidates(
     { taskId, action },
   );
   return data ?? [];
+}
+
+// 任务办理页加签（前加签 / 后加签 / 多实例并加签）：POST /processTask/addSign。
+export async function addSignProcessTask(
+  payload: ProcessTaskAddSignPayload,
+): Promise<void> {
+  await api.post<unknown>("/processTask/addSign", { body: payload });
 }
 
 // 任务办理页手动抄送（含申请中心驳回重提页，不改任务状态与表单数据）：POST /processTask/copy。

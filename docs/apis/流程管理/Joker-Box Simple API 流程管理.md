@@ -577,6 +577,9 @@ _无请求参数_
 | `data.records[].ownerName` | string | 否 | 原委派人昵称 |
 | `data.records[].assignee` | string | 否 | 当前办理人/受托人用户 ID |
 | `data.records[].assigneeName` | string | 否 | 当前办理人/受托人昵称 |
+| `data.records[].addSignType` | string | 否 | 临时加签类型（before-前加签 / after-后加签；非临时加签任务为空） |
+| `data.records[].addSignFromUserId` | string | 否 | 加签发起人用户 ID |
+| `data.records[].addSignFromUserName` | string | 否 | 加签发起人昵称 |
 | `data.records[].instanceId` | integer/int32 | 否 | 所属流程实例业务 ID |
 | `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
 | `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
@@ -617,6 +620,9 @@ _无请求参数_
         "ownerName": "",
         "assignee": "",
         "assigneeName": "",
+        "addSignType": "",
+        "addSignFromUserId": "",
+        "addSignFromUserName": "",
         "instanceId": 0,
         "processInstanceId": "",
         "processDefinitionId": 0,
@@ -710,6 +716,9 @@ _无请求参数_
 | `data.records[].ownerName` | string | 否 | 原委派人昵称 |
 | `data.records[].assignee` | string | 否 | 当前办理人/受托人用户 ID |
 | `data.records[].assigneeName` | string | 否 | 当前办理人/受托人昵称 |
+| `data.records[].addSignType` | string | 否 | 临时加签类型（before-前加签 / after-后加签；非临时加签任务为空） |
+| `data.records[].addSignFromUserId` | string | 否 | 加签发起人用户 ID |
+| `data.records[].addSignFromUserName` | string | 否 | 加签发起人昵称 |
 | `data.records[].instanceId` | integer/int32 | 否 | 所属流程实例业务 ID |
 | `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
 | `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
@@ -750,6 +759,9 @@ _无请求参数_
         "ownerName": "",
         "assignee": "",
         "assigneeName": "",
+        "addSignType": "",
+        "addSignFromUserId": "",
+        "addSignFromUserName": "",
         "instanceId": 0,
         "processInstanceId": "",
         "processDefinitionId": 0,
@@ -771,6 +783,76 @@ _无请求参数_
     "current": 0,
     "pages": 0
   },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 任务办理页加签（支持前加签、后加签与多实例并加签）
+
+**POST** `/processTask/addSign`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessTaskAddSignDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `taskId` | string | 是 | Flowable 任务 ID |
+| `remark` | string | 否 | 审批意见/操作备注 |
+| `addSignType` | string | 是 | 加签方式（before-前加签 / after-后加签 / parallel-并加签） |
+| `targetUserIds` | integer/int32[] | 是 | 加签目标用户 ID 列表（前/后加签按此顺序依次审批，至少包含 1 名用户） |
+| `targetUserIds[]` | integer/int32 | 否 |  |
+| `globalFormData` | object | 否 | 全局表单数据（可选，后加签场景可同步保存已填写的表单值） |
+| `globalFormData.*` | unknown | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "addSignType": "before",
+  "targetUserIds": [
+    0
+  ],
+  "taskId": "a",
+  "remark": "",
+  "globalFormData": {}
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
   "msg": "请求成功",
   "timestamp": 0
 }
@@ -997,7 +1079,7 @@ _无请求体_
 
 ---
 
-## 弹窗懒加载转办/委派/抄送候选人列表（仅 candidate_pool / specified 范围）
+## 弹窗懒加载转办/委派/抄送/加签候选人列表（仅 candidate_pool / specified 范围）
 
 **GET** `/processTask/actionCandidates`
 
@@ -1006,7 +1088,7 @@ _无请求体_
 | 参数名 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | `taskId` | query | string | 是 | Flowable 任务 ID |
-| `action` | query | string | 是 | 操作类型（transfer / delegate / copy） |
+| `action` | query | string | 是 | 操作类型（transfer / delegate / copy / add_sign） |
 
 #### 请求参数 `taskId`
 
@@ -2721,11 +2803,15 @@ _无请求体_
 | `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
 | `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
 | `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / sequential_countersign / or_sign） |
-| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
+| `data.nextUserTaskInfos[].chooseSelectable` | boolean | 否 | 当前办理页是否需要展示下一跳选人框 |
+| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 当前操作人本次提交是否必须选择至少 1 名审批人 |
 | `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
+| `data.nextUserTaskInfos[].chooseMultiPolicy` | string | 否 | 多前置审批人指定聚合策略（last-终签人决定 / union-全员汇总取并集） |
+| `data.nextUserTaskInfos[].accumulatedCandidateUserIds` | integer/int32[] | 否 | union 模式下当前节点本轮前序审批人已提名的用户 ID 列表 |
+| `data.nextUserTaskInfos[].accumulatedCandidateUserIds[]` | integer/int32 | 否 |  |
 | `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
 | `data.nextUserTaskInfos[].nodeName` | string | 否 | 节点名称 |
-| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseRequired=true 时有值） |
+| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseSelectable=true 时有值） |
 | `data.nextUserTaskInfos[].candidateUsers[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
 | `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
 | `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
@@ -2917,8 +3003,13 @@ _无请求体_
       {
         "assigneeStrategy": "",
         "approvalMode": "",
+        "chooseSelectable": true,
         "chooseRequired": true,
         "chooseMultiple": true,
+        "chooseMultiPolicy": "",
+        "accumulatedCandidateUserIds": [
+          0
+        ],
         "nodeId": "",
         "nodeName": "",
         "candidateUsers": [
@@ -4172,6 +4263,13 @@ _无请求体_
 | `data.delegateScope` | string | 否 | 当前任务委派选人范围（all / same_org / candidate_pool / specified） |
 | `data.allowCopy` | boolean | 否 | 草稿态是否允许发起时手动抄送 |
 | `data.copyScope` | string | 否 | 当前抄送选人范围（草稿态：all / same_org / specified；任务办理态：all / same_org / candidate_pool / specified） |
+| `data.addSignScope` | string | 否 | 当前任务加签选人范围（all / same_org / candidate_pool / specified） |
+| `data.allowedAddSignTypes` | string[] | 否 | 当前任务允许的加签方式列表（单人/认领：[before, after]；多实例：[before, after, parallel]） |
+| `data.allowedAddSignTypes[]` | string | 否 |  |
+| `data.addSignType` | string | 否 | 当前任务所处的临时加签方式（before-前加签 / after-后加签） |
+| `data.addSignFromUserId` | string | 否 | 当前任务加签发起人用户 ID |
+| `data.addSignFromUserName` | string | 否 | 当前任务加签发起人昵称 |
+| `data.addSignPendingCount` | integer/int32 | 否 | 当前临时加签链在当前办理人之后剩余待审人数（0 表示当前为链尾最后一人） |
 | `data.buttonActions` | string[] | 否 | 当前任务允许的操作按钮列表 |
 | `data.buttonActions[]` | string | 否 |  |
 | `data.backConfig` | BackConfigVO | 否 | 当前任务驳回配置 节点驳回配置 |
@@ -4311,11 +4409,15 @@ _无请求体_
 | `data.nextUserTaskInfos[]` | NextUserTaskInfoVO | 否 | 下一个用户任务节点信息 |
 | `data.nextUserTaskInfos[].assigneeStrategy` | string | 否 | 审批人分配策略编码（applicant_self / specified / random / prev_choose） |
 | `data.nextUserTaskInfos[].approvalMode` | string | 否 | 审批办理模式编码（single / claim / countersign / sequential_countersign / or_sign） |
-| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 是否需要上一节点办理人选择审批人 |
+| `data.nextUserTaskInfos[].chooseSelectable` | boolean | 否 | 当前办理页是否需要展示下一跳选人框 |
+| `data.nextUserTaskInfos[].chooseRequired` | boolean | 否 | 当前操作人本次提交是否必须选择至少 1 名审批人 |
 | `data.nextUserTaskInfos[].chooseMultiple` | boolean | 否 | 选人时是否允许多选（true 多选，false 单选） |
+| `data.nextUserTaskInfos[].chooseMultiPolicy` | string | 否 | 多前置审批人指定聚合策略（last-终签人决定 / union-全员汇总取并集） |
+| `data.nextUserTaskInfos[].accumulatedCandidateUserIds` | integer/int32[] | 否 | union 模式下当前节点本轮前序审批人已提名的用户 ID 列表 |
+| `data.nextUserTaskInfos[].accumulatedCandidateUserIds[]` | integer/int32 | 否 |  |
 | `data.nextUserTaskInfos[].nodeId` | string | 否 | BPMN 节点 ID |
 | `data.nextUserTaskInfos[].nodeName` | string | 否 | 节点名称 |
-| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseRequired=true 时有值） |
+| `data.nextUserTaskInfos[].candidateUsers` | UserSelectorVO[] | 否 | 可选候选人列表（仅 chooseSelectable=true 时有值） |
 | `data.nextUserTaskInfos[].candidateUsers[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
 | `data.nextUserTaskInfos[].candidateUsers[].id` | integer/int32 | 否 | 用户 ID |
 | `data.nextUserTaskInfos[].candidateUsers[].username` | string | 否 | 用户名 |
@@ -4402,6 +4504,14 @@ _无请求体_
     "delegateScope": "",
     "allowCopy": true,
     "copyScope": "",
+    "addSignScope": "",
+    "allowedAddSignTypes": [
+      ""
+    ],
+    "addSignType": "",
+    "addSignFromUserId": "",
+    "addSignFromUserName": "",
+    "addSignPendingCount": 0,
     "buttonActions": [
       ""
     ],
@@ -4587,8 +4697,13 @@ _无请求体_
       {
         "assigneeStrategy": "",
         "approvalMode": "",
+        "chooseSelectable": true,
         "chooseRequired": true,
         "chooseMultiple": true,
+        "chooseMultiPolicy": "",
+        "accumulatedCandidateUserIds": [
+          0
+        ],
         "nodeId": "",
         "nodeName": "",
         "candidateUsers": [

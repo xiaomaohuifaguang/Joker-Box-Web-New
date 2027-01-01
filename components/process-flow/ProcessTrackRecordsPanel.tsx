@@ -23,6 +23,7 @@ const HANDLE_MARKER: Record<string, string> = {
   delegate: "bg-warning",
   resolve_delegate: "bg-info",
   copy: "bg-info",
+  add_sign: "bg-warning",
   to_claim: "bg-primary",
   to_do: "bg-primary",
 };
@@ -49,6 +50,10 @@ interface HandleExtraInfo {
   sourceType?: "AUTO" | "MANUAL" | (string & {});
   ccUserIds?: Array<string | number>;
   ccUserNames?: string[];
+  addSignType?: "before" | "after" | "parallel" | (string & {});
+  targetUserIds?: Array<string | number>;
+  targetUserNames?: string[];
+  addSignFromUserId?: string | number;
 }
 
 function parseHandleExtra(raw?: string): HandleExtraInfo | null {
@@ -95,6 +100,21 @@ function recordItem(
           : (extra?.ccUserIds ?? []).map(String)
         ).filter(Boolean)
       : [];
+  const addSignNames =
+    handleTypeLower === "add_sign"
+      ? (extra?.targetUserNames?.length
+          ? extra.targetUserNames
+          : (extra?.targetUserIds ?? []).map(String)
+        ).filter(Boolean)
+      : [];
+  const addSignTypeLabel =
+    extra?.addSignType === "before"
+      ? "前加签"
+      : extra?.addSignType === "after"
+        ? "后加签"
+        : extra?.addSignType === "parallel"
+          ? "并加签"
+          : "加签";
   const backTargetName = extra?.targetNodeName || extra?.targetNodeId;
   const directTargetName = extra?.returnToNodeName || extra?.returnToNodeId;
   const degradeOrigName = extra?.originalReturnToNodeName || extra?.originalReturnToNodeId;
@@ -129,6 +149,12 @@ function recordItem(
             {displayUser}
           </span>
         )}
+        {handleTypeLower === "pass" &&
+          (extra?.addSignType === "before" || extra?.addSignType === "after") && (
+            <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+              {addSignTypeLabel}
+            </span>
+          )}
       </div>
       {h.handleTime && (
         <time className="mt-0.5 block text-xs text-muted-foreground tabular-nums">
@@ -164,6 +190,11 @@ function recordItem(
       {handleTypeLower === "copy" && ccNames.length > 0 && (
         <div className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">
           抄送给：{ccNames.join("、")}
+        </div>
+      )}
+      {handleTypeLower === "add_sign" && addSignNames.length > 0 && (
+        <div className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">
+          {addSignTypeLabel}给：{addSignNames.join("、")}
         </div>
       )}
       {extra?.directReturned && directTargetName && (

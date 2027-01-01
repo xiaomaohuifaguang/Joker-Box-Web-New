@@ -39,6 +39,8 @@ interface ApprovalRow {
   ownerName?: string;
   assignee?: string;
   assigneeName?: string;
+  addSignType?: string;
+  addSignFromUserName?: string;
   lastNodeName?: string;
   lastSourceType?: string;
   lastFromUserName?: string;
@@ -126,6 +128,8 @@ export function ApprovalListPanel({
         ownerName: r.ownerName || r.owner,
         assignee: r.assignee,
         assigneeName: r.assigneeName,
+        addSignType: r.addSignType,
+        addSignFromUserName: r.addSignFromUserName || r.addSignFromUserId,
         processDefinitionName: r.processDefinitionName,
         processDefinitionVersion: r.processDefinitionVersion,
         processStatus: r.processStatus,
@@ -432,6 +436,16 @@ export function ApprovalListPanel({
                           {activeTab === "todo" && r.delegationState === "RESOLVED" && (
                             <Badge variant="info" className="px-1.5 py-0 text-[10px] leading-4">
                               委派已归还
+                            </Badge>
+                          )}
+                          {activeTab === "todo" && r.addSignType === "before" && (
+                            <Badge variant="warning" className="px-1.5 py-0 text-[10px] leading-4">
+                              前加签{r.addSignFromUserName ? ` · ${r.addSignFromUserName}` : ""}
+                            </Badge>
+                          )}
+                          {activeTab === "todo" && r.addSignType === "after" && (
+                            <Badge variant="info" className="px-1.5 py-0 text-[10px] leading-4">
+                              后加签{r.addSignFromUserName ? ` · ${r.addSignFromUserName}` : ""}
                             </Badge>
                           )}
                         </div>

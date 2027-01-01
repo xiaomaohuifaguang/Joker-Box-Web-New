@@ -12,6 +12,7 @@ import {
   Send,
   SlidersHorizontal,
   UserPlus,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -38,9 +39,16 @@ import { parseCsvIds } from "./CandidateSelects";
 import { ScopeCandidateFields, TASK_ASSIGNEE_SCOPES } from "./ScopeCandidateFields";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
 
-export type UserTaskActionKey = "pass" | "back" | "reject" | "transfer" | "delegate" | "copy";
+export type UserTaskActionKey =
+  | "pass"
+  | "back"
+  | "reject"
+  | "transfer"
+  | "delegate"
+  | "copy"
+  | "add_sign";
 
-type ScopeActionKey = "transfer" | "delegate" | "copy";
+type ScopeActionKey = "transfer" | "delegate" | "copy" | "add_sign";
 
 interface UserTaskActionMeta {
   key: UserTaskActionKey;
@@ -94,16 +102,23 @@ export const USER_TASK_ACTIONS: UserTaskActionMeta[] = [
     icon: Send,
     hasConfig: true,
   },
+  {
+    key: "add_sign",
+    label: "加签",
+    desc: "前加签 / 后加签 / 同级加人",
+    icon: Users,
+    hasConfig: true,
+  },
 ];
 
-// 转办 / 委派 / 抄送字段元数据映射（单一真源，消除三份重复配置表单）。
-const SCOPE_ACTION_META: Record<
+// 转办 / 委派 / 抄送 / 加签字段元数据映射（单一真源，消除重复配置表单）。
+export const SCOPE_ACTION_META: Record<
   ScopeActionKey,
   {
-    scopeField: "transferScope" | "delegateScope" | "copyScope";
-    usersField: "transferUsers" | "delegateUsers" | "copyUsers";
-    rolesField: "transferRoles" | "delegateRoles" | "copyRoles";
-    deptsField: "transferDepts" | "delegateDepts" | "copyDepts";
+    scopeField: "transferScope" | "delegateScope" | "copyScope" | "addSignScope";
+    usersField: "transferUsers" | "delegateUsers" | "copyUsers" | "addSignUsers";
+    rolesField: "transferRoles" | "delegateRoles" | "copyRoles" | "addSignRoles";
+    deptsField: "transferDepts" | "delegateDepts" | "copyDepts" | "addSignDepts";
     scopeLabel: string;
     poolTitle: string;
   }
@@ -132,10 +147,18 @@ const SCOPE_ACTION_META: Record<
     scopeLabel: "抄送选人范围",
     poolTitle: "抄送独立候选池",
   },
+  add_sign: {
+    scopeField: "addSignScope",
+    usersField: "addSignUsers",
+    rolesField: "addSignRoles",
+    deptsField: "addSignDepts",
+    scopeLabel: "加签选人范围",
+    poolTitle: "加签独立候选池",
+  },
 };
 
-function isScopeActionKey(key: UserTaskActionKey): key is ScopeActionKey {
-  return key === "transfer" || key === "delegate" || key === "copy";
+export function isScopeActionKey(key: UserTaskActionKey): key is ScopeActionKey {
+  return key === "transfer" || key === "delegate" || key === "copy" || key === "add_sign";
 }
 
 // 驳回方式（backType，勾选「驳回」后显示）。
@@ -181,6 +204,8 @@ export const USER_TASK_ACTION_FIELD_TO_KEY: Record<string, UserTaskActionKey> = 
   delegateUsers: "delegate",
   copyScope: "copy",
   copyUsers: "copy",
+  addSignScope: "add_sign",
+  addSignUsers: "add_sign",
 };
 
 // 为面板摘要行与弹窗提供统一的一行规则描述。

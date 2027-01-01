@@ -16,21 +16,32 @@ function candidateLabel(u: NextTaskCandidate): string {
 //   chooseMultiple !== true 单选（点选即关、再选替换；点已选=取消）；chooseMultiple === true 多选（面板常开切换）。面板带搜索过滤。
 // 值=Record<nodeId, number[]>（选中人员 id 集合）：单选集合大小 1，多选 ≥1。提交时装进 nodeCandidateUsersChoose。
 
-// 需要选人的下一任务（chooseRequired === true 且有候选人可选）。
-export function chooseTypeInfos(
+// 可渲染选人框的下一任务（chooseSelectable ?? chooseRequired === true 且有候选人可选）。
+export function selectableChooseInfos(
   infos?: NextUserTaskInfo[],
 ): NextUserTaskInfo[] {
   return (infos ?? []).filter(
-    (i) => i.chooseRequired === true && (i.candidateUsers?.length ?? 0) > 0,
+    (i) =>
+      (i.chooseSelectable ?? i.chooseRequired) === true &&
+      (i.candidateUsers?.length ?? 0) > 0,
   );
 }
 
-// 校验：每个需选人节点都已选（单选选 1，多选至少 1）。返回缺失的节点名列表（空=通过）。
+// 过滤提交时非空的选择映射（union 模式下允许不选直接过，省略空数组避免无意义传输）。
+export function compactChooseMap(
+  value: Record<string, number[]>,
+): Record<string, number[]> | undefined {
+  const entries = Object.entries(value).filter(([, ids]) => ids.length > 0);
+  return entries.length > 0 ? Object.fromEntries(entries) : undefined;
+}
+
+// 校验：仅对 chooseRequired === true 的节点强拦至少选 1 人。返回缺失的节点名列表（空=通过）。
 export function missingChooseNodes(
   infos: NextUserTaskInfo[] | undefined,
   value: Record<string, number[]>,
 ): string[] {
-  return chooseTypeInfos(infos)
+  return (infos ?? [])
+    .filter((i) => i.chooseRequired === true && (i.candidateUsers?.length ?? 0) > 0)
     .filter((i) => (value[i.nodeId ?? ""]?.length ?? 0) === 0)
     .map((i) => i.nodeName ?? i.nodeId ?? "未命名节点");
 }
@@ -55,7 +66,7 @@ export function NextTaskCandidatePicker({
   /** 某节点选择变化：ids=该节点最新选中 id 集合 */
   onChange: (nodeId: string, ids: number[]) => void;
 }) {
-  const list = chooseTypeInfos(infos);
+  const list = selectableChooseInfos(infos);
   if (list.length === 0) return null;
 
   const gridCls =
@@ -103,8 +114,16 @@ function NodeCandidateSelect({
   const ref = useRef<HTMLDivElement>(null);
   const single = info.chooseMultiple !== true;
   const isSequential = !single && info.approvalMode === "sequential_countersign";
+  const isUnion = !single && info.chooseMultiPolicy === "union";
+  const isRequired = info.chooseRequired === true;
   const candidates = (info.candidateUsers ?? []).filter((u) => u.id != null);
   const candidateById = new Map(candidates.map((u) => [u.id!, u]));
+  const accumulatedIds = isUnion ? (info.accumulatedCandidateUserIds ?? []) : [];
+  const accumulatedSet = new Set(accumulatedIds);
+  const accumulatedNames = accumulatedIds.map((id) => {
+    const u = candidateById.get(id);
+    return u ? candidateLabel(u) : `用户#${id}`;
+  });
 
   // 点外部收起（pointerdown，与 MultiSelectControl 一致）。
   useEffect(() => {
@@ -124,7 +143,7 @@ function NodeCandidateSelect({
   }, [open]);
 
   function pick(id: number) {
-    if (disabled) return;
+    if (disabled || accumulatedSet.has(id)) return;
     if (single) {
       // 单选：点已选=取消，点未选=替换为仅此项，并关面板。
       onChange(selected.includes(id) ? [] : [id]);
@@ -171,14 +190,28 @@ function NodeCandidateSelect({
           ? "按顺位选择处理人（可多选）"
           : "选择处理人（可多选）";
 
+  const subtitleText = single
+    ? "选择 1 人"
+    : isUnion
+      ? `${isRequired ? "汇总并集 · 必选" : "汇总并集 · 可补充"}${isSequential ? "（按顺位）" : ""}`
+      : isSequential
+        ? "按顺位依次审批（可多选）"
+        : "可多选";
+
   return (
     <div className="grid min-w-0 gap-1.5">
       <span className="truncate text-xs font-medium text-foreground">
         {info.nodeName ?? info.nodeId}
         <span className="ml-2 font-normal text-muted-foreground">
-          {single ? "选择 1 人" : isSequential ? "按顺位依次审批（可多选）" : "可多选"}
+          {subtitleText}
         </span>
       </span>
+      {isUnion && accumulatedNames.length > 0 && (
+        <p className="rounded-lg border border-info/30 bg-info/8 px-2.5 py-1.5 text-[11px] leading-snug text-foreground">
+          前序审批人已提名：<span className="font-medium">{accumulatedNames.join("、")}</span>
+          （可继续补充）
+        </p>
+      )}
       {/* 相对容器：面板绝对定位在其中，宽度随触发器（填满所在网格格）。 */}
       <div ref={ref} className="relative w-full">
         <div
@@ -232,6 +265,7 @@ function NodeCandidateSelect({
                 </p>
               ) : (
                 filtered.map((u) => {
+                  const isAccumulated = accumulatedSet.has(u.id!);
                   const rank = selected.indexOf(u.id!);
                   const on = rank !== -1;
                   return (
@@ -239,7 +273,8 @@ function NodeCandidateSelect({
                     <div
                       key={u.id}
                       role="button"
-                      tabIndex={0}
+                      tabIndex={isAccumulated ? -1 : 0}
+                      aria-disabled={isAccumulated}
                       onClick={() => pick(u.id!)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -248,32 +283,48 @@ function NodeCandidateSelect({
                         }
                       }}
                       className={cn(
-                        "flex w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent",
-                        on && "bg-brand/12 font-medium text-foreground",
+                        "flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs transition-colors",
+                        isAccumulated
+                          ? "cursor-not-allowed opacity-55"
+                          : "cursor-pointer hover:bg-accent",
+                        on && !isAccumulated && "bg-brand/12 font-medium text-foreground",
                       )}
                     >
                       {isSequential ? (
                         <span
                           className={cn(
                             "flex h-4 min-w-4 shrink-0 items-center justify-center rounded font-mono text-[10px] font-medium",
-                            on
-                              ? "bg-brand text-background"
-                              : "border border-border text-transparent",
+                            isAccumulated
+                              ? "bg-muted text-muted-foreground"
+                              : on
+                                ? "bg-brand text-background"
+                                : "border border-border text-transparent",
                           )}
                         >
-                          {on ? rank + 1 : ""}
+                          {isAccumulated ? (
+                            <Check className="size-2.5" />
+                          ) : on ? (
+                            rank + 1
+                          ) : (
+                            ""
+                          )}
                         </span>
                       ) : (
                         <Check
                           className={cn(
                             "h-3.5 w-3.5 shrink-0 text-foreground",
-                            on ? "opacity-100" : "opacity-0",
+                            on || isAccumulated ? "opacity-100" : "opacity-0",
                           )}
                         />
                       )}
                       <span className="min-w-0 flex-1 truncate">
                         {candidateLabel(u)}
                       </span>
+                      {isAccumulated && (
+                        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                          已提名
+                        </span>
+                      )}
                     </div>
                   );
                 })
