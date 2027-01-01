@@ -1,7 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, Loader2, Search, X, type LucideIcon } from "lucide-react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Search,
+  X,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import { notifyApiError } from "@/lib/api";
 import { selectorUserByScope } from "@/lib/api/user";
@@ -47,6 +55,8 @@ export function ScopedUserPickerDialog({
   loadCandidates,
   withRemark = false,
   allowEmpty = false,
+  ordered = false,
+  topSlot,
   remarkLabel = "说明（可空）",
   remarkPlaceholder = "填写说明…",
   confirmText = "确认",
@@ -68,6 +78,10 @@ export function ScopedUserPickerDialog({
   withRemark?: boolean;
   /** 允许空选确认（用于发起抄送弹窗中取消全部已选并确认清空） */
   allowEmpty?: boolean;
+  /** 多选时展示 1 → 2 → 3 顺位编号并支持前后调序（前/后加签用） */
+  ordered?: boolean;
+  /** 弹窗主体顶部扩展区（如加签方式切换） */
+  topSlot?: ReactNode;
   remarkLabel?: string;
   remarkPlaceholder?: string;
   confirmText?: string;
@@ -200,6 +214,17 @@ export function ScopedUserPickerDialog({
     );
   }
 
+  function moveSelected(index: number, delta: -1 | 1) {
+    const target = index + delta;
+    if (target < 0 || target >= selected.length) return;
+    setSelected((prev) => {
+      const next = [...prev];
+      const [item] = next.splice(index, 1);
+      next.splice(target, 0, item);
+      return next;
+    });
+  }
+
   async function handleConfirm() {
     if ((!allowEmpty && selected.length === 0) || submitting) return;
     setSubmitting(true);
@@ -244,24 +269,57 @@ export function ScopedUserPickerDialog({
         </DialogHeader>
 
         <div className="space-y-3 py-1">
+          {topSlot}
+
           {mode === "multiple" && selected.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-muted/30 p-2">
-              {selected.map((u) => (
-                <span
-                  key={u.id}
-                  className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs text-foreground ring-1 ring-border/70"
-                >
-                  <span className="max-w-28 truncate">{userDisplayName(u)}</span>
-                  <button
-                    type="button"
-                    disabled={submitting}
-                    aria-label={`移除 ${userDisplayName(u)}`}
-                    onClick={() => setSelected((prev) => prev.filter((x) => x.id !== u.id))}
-                    className="text-muted-foreground hover:text-foreground disabled:opacity-40"
-                  >
-                    <X className="size-3" />
-                  </button>
-                </span>
+              {selected.map((u, idx) => (
+                <div key={u.id} className="inline-flex items-center gap-1">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs text-foreground ring-1 ring-border/70">
+                    {ordered && (
+                      <span className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-brand/15 font-mono text-[10px] font-medium text-brand">
+                        {idx + 1}
+                      </span>
+                    )}
+                    <span className="max-w-28 truncate">{userDisplayName(u)}</span>
+                    {ordered && selected.length > 1 && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={submitting || idx === 0}
+                          aria-label={`前移 ${userDisplayName(u)}`}
+                          onClick={() => moveSelected(idx, -1)}
+                          className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ChevronLeft className="size-3" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting || idx === selected.length - 1}
+                          aria-label={`后移 ${userDisplayName(u)}`}
+                          onClick={() => moveSelected(idx, 1)}
+                          className="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+                        >
+                          <ChevronRight className="size-3" />
+                        </button>
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      aria-label={`移除 ${userDisplayName(u)}`}
+                      onClick={() => setSelected((prev) => prev.filter((x) => x.id !== u.id))}
+                      className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </span>
+                  {ordered && idx < selected.length - 1 && (
+                    <span aria-hidden className="text-[11px] text-muted-foreground">
+                      →
+                    </span>
+                  )}
+                </div>
               ))}
             </div>
           )}
@@ -298,6 +356,7 @@ export function ScopedUserPickerDialog({
               <div className="space-y-1">
                 {filteredUsers.map((u) => {
                   const isPicked = selectedIdSet.has(u.id);
+                  const rank = ordered && mode === "multiple" ? selected.findIndex((x) => x.id === u.id) : -1;
                   const displayName = userDisplayName(u);
                   const orgText = (u.orgNames ?? []).filter(Boolean).join(" / ");
                   return (
@@ -313,17 +372,30 @@ export function ScopedUserPickerDialog({
                           : "hover:bg-accent/70",
                       )}
                     >
-                      <span
-                        className={cn(
-                          "flex size-4 shrink-0 items-center justify-center border transition-colors",
-                          mode === "single" ? "rounded-full" : "rounded",
-                          isPicked
-                            ? "border-brand bg-brand text-background"
-                            : "border-border bg-background",
-                        )}
-                      >
-                        {isPicked && <Check className="size-2.5" />}
-                      </span>
+                      {ordered && mode === "multiple" ? (
+                        <span
+                          className={cn(
+                            "flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full font-mono text-[10px] font-medium transition-colors",
+                            isPicked
+                              ? "bg-brand text-background"
+                              : "border border-border bg-background text-transparent",
+                          )}
+                        >
+                          {rank !== -1 ? rank + 1 : ""}
+                        </span>
+                      ) : (
+                        <span
+                          className={cn(
+                            "flex size-4 shrink-0 items-center justify-center border transition-colors",
+                            mode === "single" ? "rounded-full" : "rounded",
+                            isPicked
+                              ? "border-brand bg-brand text-background"
+                              : "border-border bg-background",
+                          )}
+                        >
+                          {isPicked && <Check className="size-2.5" />}
+                        </span>
+                      )}
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
                           <span className="truncate text-xs font-medium text-foreground">

@@ -240,7 +240,7 @@ export interface ProcessHandleInfo {
   id?: number;
   /** 流程实例业务 ID */
   processInstanceId?: number;
-  /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfer 转办 / delegate 委派 / resolve_delegate 回复委派 / copy 抄送 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
+  /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfer 转办 / delegate 委派 / resolve_delegate 回复委派 / copy 抄送 / add_sign 加签 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
   handleType?: string;
   /** 处理人id */
   handleUser?: string;
@@ -311,6 +311,7 @@ export const PROCESS_HANDLE_TYPES: Record<
   delegate: { label: "委派", variant: "warning" },
   resolve_delegate: { label: "回复委派", variant: "info" },
   copy: { label: "抄送", variant: "secondary" },
+  add_sign: { label: "加签", variant: "warning" },
   back: { label: "驳回", variant: "outline" },
   claim: { label: "认领", variant: "secondary" },
   to_claim: { label: "待认领", variant: "outline" },
@@ -364,11 +365,23 @@ export interface ProcessInstance {
   allowCopy?: boolean;
   /** 当前抄送选人范围（草稿态：all / same_org / specified；办理态：含 candidate_pool） */
   copyScope?: TaskAssigneeScope | (string & {});
+  /** 当前任务加签选人范围 */
+  addSignScope?: TaskAssigneeScope | (string & {});
+  /** 当前任务允许的加签方式列表 */
+  allowedAddSignTypes?: ProcessAddSignType[];
+  /** 当前任务所处的临时加签方式（before / after） */
+  addSignType?: "before" | "after" | (string & {});
+  /** 当前任务加签发起人用户 ID */
+  addSignFromUserId?: string;
+  /** 当前任务加签发起人昵称 */
+  addSignFromUserName?: string;
+  /** 当前临时加签链在当前办理人之后剩余待审人数（0 表示链尾最后一人） */
+  addSignPendingCount?: number;
   /** 申请人用户 ID */
   createBy?: string;
   /** 发起人昵称 */
   createByName?: string;
-  /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass / back / reject / transfer / delegate / copy / resolve_delegate */
+  /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass / back / reject / transfer / delegate / copy / add_sign / resolve_delegate */
   buttonActions?: string[];
   /** 驳回配置（info 返回，与 buttonActions 同级；含驳回按钮时携带） */
   backConfig?: BackConfig;
@@ -407,6 +420,12 @@ export interface ProcessTask {
   assignee?: string;
   /** 当前办理人/受托人昵称 */
   assigneeName?: string;
+  /** 临时加签类型（before 前加签 / after 后加签） */
+  addSignType?: "before" | "after" | (string & {});
+  /** 加签发起人用户 ID */
+  addSignFromUserId?: string;
+  /** 加签发起人昵称 */
+  addSignFromUserName?: string;
   /** 所属流程实例业务 ID */
   instanceId: number;
   /** Flowable 流程实例 ID */
@@ -640,6 +659,20 @@ export interface ProcessTaskCopyPayload {
   remark?: string;
 }
 
+// 任务办理页加签请求体（POST /processTask/addSign -> ProcessTaskAddSignDTO）。
+export interface ProcessTaskAddSignPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 加签方式：before 前加签 / after 后加签 / parallel 并加签 */
+  addSignType: ProcessAddSignType;
+  /** 加签目标用户 ID 列表（前/后加签按此顺序依次审批） */
+  targetUserIds: number[];
+  /** 审批意见/操作备注 */
+  remark?: string;
+  /** 全局表单数据（可选，后加签场景同步保存已填值） */
+  globalFormData?: Record<string, unknown>;
+}
+
 // 实例状态徽标映射。0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
 export const PROCESS_INSTANCE_STATUS: Record<
   string,
@@ -666,6 +699,7 @@ export const PROCESS_BUTTON_ACTIONS: Record<
   pass: { label: "通过", variant: "default" },
   resolve_delegate: { label: "回复委派", variant: "default" },
   copy: { label: "抄送", variant: "outline" },
+  add_sign: { label: "加签", variant: "outline" },
   transfer: { label: "转办", variant: "outline" },
   delegate: { label: "委派", variant: "outline" },
   back: { label: "驳回", variant: "outline" },
@@ -827,8 +861,17 @@ export type ProcessDelegationState = "PENDING" | "RESOLVED";
 /** 需选人的任务移交动作 */
 export type ProcessTaskDelegateAction = "transfer" | "delegate";
 
+/** 加签方式枚举 */
+export type ProcessAddSignType = "before" | "after" | "parallel";
+
+/** 多前置审批人指定下一跳 prev_choose 聚合策略 */
+export type ProcessChooseMultiPolicy = "last" | "union";
+
 /** 支持 /processTask/actionCandidates 懒加载选人的动作 */
-export type ProcessTaskCandidateAction = ProcessTaskDelegateAction | "copy";
+export type ProcessTaskCandidateAction =
+  | ProcessTaskDelegateAction
+  | "copy"
+  | "add_sign";
 
 /** 审批操作按钮键名 */
 export type ProcessButtonActionKey =
@@ -838,6 +881,7 @@ export type ProcessButtonActionKey =
   | "transfer"
   | "delegate"
   | "copy"
+  | "add_sign"
   | "resolve_delegate";
 
 // ===== 下一用户任务候选人选择（prev_choose 上一节点指定）=====
@@ -859,10 +903,16 @@ export interface NextUserTaskInfo {
   assigneeStrategy?: ProcessAssigneeStrategy | (string & {});
   /** 审批办理模式编码 */
   approvalMode?: ProcessApprovalMode | (string & {});
-  /** 是否需要上一节点办理人选择审批人 */
+  /** 当前办理页是否需要展示下一跳选人框（旧接口缺省时按 chooseRequired 兜底） */
+  chooseSelectable?: boolean;
+  /** 是否需要上一节点办理人必选审批人 */
   chooseRequired?: boolean;
   /** 选人时是否允许多选（true 多选，false 单选） */
   chooseMultiple?: boolean;
+  /** 多前置审批人聚合策略：last 终签人决定 / union 全员汇总取并集 */
+  chooseMultiPolicy?: ProcessChooseMultiPolicy | (string & {});
+  /** union 模式下当前节点本轮前序审批人已提名的用户 ID 列表 */
+  accumulatedCandidateUserIds?: number[];
   /** 节点id */
   nodeId?: string;
   /** 节点名称 */

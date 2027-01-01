@@ -10,12 +10,14 @@ import {
   Send,
   UserCheck,
   UserPlus,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useUser } from "@/hooks/useUser";
 import { notifyApiError } from "@/lib/api";
 import {
+  addSignProcessTask,
   backProcessTask,
   copyProcessTask,
   delegateProcessTask,
@@ -63,8 +65,9 @@ import {
 } from "../../application/_components/ProcessForm";
 import {
   NextTaskCandidatePicker,
-  chooseTypeInfos,
+  compactChooseMap,
   missingChooseNodes,
+  selectableChooseInfos,
 } from "../../application/_components/NextTaskCandidatePicker";
 import { ProcessWorkHeader } from "../../application/_components/ProcessWorkHeader";
 import { ScopedUserPickerDialog } from "../../application/_components/ScopedUserPickerDialog";
@@ -72,11 +75,64 @@ import {
   PROCESS_BUTTON_ACTIONS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
+  type ProcessAddSignType,
   type ProcessButtonActionKey,
   type ProcessInstance,
   type ProcessTaskCandidateAction,
   type SelectorUser,
 } from "@/types";
+
+const ADD_SIGN_MODE_META: Record<
+  ProcessAddSignType,
+  { label: string; desc: string }
+> = {
+  before: {
+    label: "前加签",
+    desc: "在当前审批前按顺序依次审批，全部通过后回到你继续审批。",
+  },
+  after: {
+    label: "后加签",
+    desc: "视为你已同意（并保存当前已填表单），按顺序流经加签人全部通过后推进下一节点。",
+  },
+  parallel: {
+    label: "并加签",
+    desc: "向当前多实例节点动态追加同级正式审批人，不影响你当前办理。",
+  },
+};
+
+const USER_ACTION_META = {
+  add_sign: {
+    title: "加签",
+    icon: Users,
+    remarkLabel: "加签说明（可空）",
+    remarkPlaceholder: "填写加签原因或审批提示…",
+    confirmText: "确认加签",
+  },
+  copy: {
+    title: "抄送流程",
+    description: "选择需要知会的人员；抄送不会改变当前任务状态或已填写的表单内容。",
+    icon: Send,
+    remarkLabel: "抄送附言（可空）",
+    remarkPlaceholder: "填写抄送附言…",
+    confirmText: "确认抄送",
+  },
+  delegate: {
+    title: "委派任务",
+    description: "选择目标受托人协助处理；对方回复委派后，任务将回到你的待办由你最终审批。",
+    icon: UserPlus,
+    remarkLabel: "委派说明（可空）",
+    remarkPlaceholder: "填写委派原因或交接说明…",
+    confirmText: "确认委派",
+  },
+  transfer: {
+    title: "转办任务",
+    description: "选择目标办理人后，当前任务将直接移交对方全权办理。",
+    icon: ArrowRightLeft,
+    remarkLabel: "转办说明（可空）",
+    remarkPlaceholder: "填写转办原因或交接说明…",
+    confirmText: "确认转办",
+  },
+} as const;
 
 // 处理任务视图（方案 B1 · 自适应居中收束）：
 // 外层固定 @container/work max-w-6xl；有可见表单时 @4xl/work 走 8/4 双栏签批台（左表单 / 右粘性工单信息与签批决策），窄容器自动缩单栏；
@@ -108,6 +164,7 @@ export function HandleView({
     "pass" | "reject" | "back" | "resolve_delegate" | null
   >(null);
   const [userAction, setUserAction] = useState<ProcessTaskCandidateAction | null>(null);
+  const [addSignType, setAddSignType] = useState<ProcessAddSignType>("before");
   const [submitting, setSubmitting] = useState(false);
   const [remark, setRemark] = useState("");
   const [targetNodeId, setTargetNodeId] = useState("");
@@ -172,17 +229,29 @@ export function HandleView({
   const isDelegatedPending = detail?.delegationState === "PENDING";
   const isDelegatedResolved = detail?.delegationState === "RESOLVED";
   const delegatorName = detail?.ownerName || detail?.owner || "原办理人";
+  const isBeforeAddSign = detail?.addSignType === "before";
+  const isAfterAddSign = detail?.addSignType === "after";
+  const isTempAddSign = isBeforeAddSign || isAfterAddSign;
+  const addSignFromName = detail?.addSignFromUserName || detail?.addSignFromUserId || "原办理人";
+  const addSignPendingCount = detail?.addSignPendingCount ?? 0;
+  // 前加签与后加签非链尾人通过时不强拦必填（已填值仍随 globalFormData 提交保存）。
+  const skipPassFormValidate =
+    isBeforeAddSign || (isAfterAddSign && addSignPendingCount > 0);
+  const allowedAddSignTypes: ProcessAddSignType[] =
+    detail?.allowedAddSignTypes && detail.allowedAddSignTypes.length > 0
+      ? detail.allowedAddSignTypes
+      : ["before", "after"];
 
   const hasChooseCandidates =
     pendingDirectReturn?.gatewayGuardEnabled === true &&
-    chooseTypeInfos(detail?.nextUserTaskInfos).length > 0;
+    selectableChooseInfos(detail?.nextUserTaskInfos).length > 0;
 
   // 点按钮 -> 通过/提交前前置校验表单与候选人（避免先填意见后报错白填、弹窗遮挡字段）；
-  // resolve_delegate 仅保存当前已填表单值，不强拦未填必填项。
+  // resolve_delegate 与临时加签非完成态通过仅保存已填表单值，不强拦未填必填项。
   function openConfirm(action: "pass" | "reject" | "back" | "resolve_delegate") {
     if (action === "back" && backBlockedReason) return;
     if (action === "pass") {
-      if (showForm) {
+      if (showForm && !skipPassFormValidate) {
         const errs = rendererRef.current?.validate() ?? {};
         setErrors(errs);
         if (Object.keys(errs).length > 0) {
@@ -205,19 +274,21 @@ export function HandleView({
     setConfirmAction(action);
   }
 
-  // 确认提交：pass 校验表单必填带 globalFormData；resolve_delegate 仅带已填 globalFormData 不拦必填；
+  // 确认提交：pass（完成态）校验表单必填带 globalFormData；resolve_delegate / 临时加签非完成态仅带已填值不拦必填；
   // reject 只带 remark；back 在 choose 时必带 targetNodeId、choose_on_back 时必带 returnStrategy。
   async function submit() {
     if (confirmAction == null || submitting || taskId == null) return;
     let globalFormData: Record<string, unknown> | undefined;
     if (confirmAction === "pass" && showForm) {
-      const errs = rendererRef.current?.validate() ?? {};
-      setErrors(errs);
-      if (Object.keys(errs).length > 0) {
-        setConfirmAction(null);
-        rendererRef.current?.scrollToFirstError(errs);
-        toast.error("请完善表单必填项");
-        return;
+      if (!skipPassFormValidate) {
+        const errs = rendererRef.current?.validate() ?? {};
+        setErrors(errs);
+        if (Object.keys(errs).length > 0) {
+          setConfirmAction(null);
+          rendererRef.current?.scrollToFirstError(errs);
+          toast.error("请完善表单必填项");
+          return;
+        }
       }
       globalFormData = rendererRef.current?.collectAllData() ?? {};
     } else if (confirmAction === "resolve_delegate" && showForm) {
@@ -245,11 +316,12 @@ export function HandleView({
     const actionLabel = labelOf(confirmAction);
     try {
       if (confirmAction === "pass") {
+        const nodeCandidateUsersChoose = compactChooseMap(choose);
         await passProcessTask({
           taskId,
           remark: trimmedRemark,
           ...(globalFormData ? { globalFormData } : {}),
-          ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+          ...(nodeCandidateUsersChoose ? { nodeCandidateUsersChoose } : {}),
         });
       } else if (confirmAction === "resolve_delegate") {
         await resolveDelegateTask({
@@ -317,6 +389,35 @@ export function HandleView({
     </div>
   ) : null;
 
+  const addSignBanner = isTempAddSign ? (
+    <div
+      className={cn(
+        "flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs text-foreground",
+        isBeforeAddSign
+          ? "border-warning/35 bg-warning/10"
+          : "border-info/35 bg-info/10",
+      )}
+    >
+      <Users
+        className={cn(
+          "mt-0.5 size-4 shrink-0",
+          isBeforeAddSign ? "text-warning" : "text-info",
+        )}
+      />
+      <p className="leading-relaxed">
+        本任务由「<span className="font-medium">{addSignFromName}</span>」发起
+        <span className="font-medium">{isBeforeAddSign ? "前加签" : "后加签"}</span>。
+        {isBeforeAddSign
+          ? addSignPendingCount > 0
+            ? `通过后将依次流向后续 ${addSignPendingCount} 位加签人（未填必填项不阻断通过）。`
+            : `通过后将返回「${addSignFromName}」继续审批（未填必填项不阻断通过）。`
+          : addSignPendingCount > 0
+            ? `通过后将依次流向后续 ${addSignPendingCount} 位加签人（未填必填项不阻断通过）。`
+            : "你为本加签链最后一位审批人，通过后流程将推进至下一节点。"}
+      </p>
+    </div>
+  ) : null;
+
   function actionButtonClass(
     action: ProcessButtonActionKey,
     full?: boolean,
@@ -333,7 +434,7 @@ export function HandleView({
   }
 
   function renderSecondaryAction(
-    action: "copy" | "transfer" | "delegate" | "reject" | "back",
+    action: "add_sign" | "copy" | "transfer" | "delegate" | "reject" | "back",
     full?: boolean,
     extraClassName?: string,
   ) {
@@ -363,7 +464,10 @@ export function HandleView({
         key={action}
         type="button"
         onClick={() => {
-          if (action === "transfer" || action === "delegate" || action === "copy") {
+          if (action === "add_sign") {
+            setAddSignType(allowedAddSignTypes[0] ?? "before");
+            setUserAction("add_sign");
+          } else if (action === "transfer" || action === "delegate" || action === "copy") {
             setUserAction(action);
           } else {
             openConfirm(action);
@@ -381,30 +485,69 @@ export function HandleView({
     : actions.includes("resolve_delegate")
       ? "resolve_delegate"
       : null;
-  const secondaryActions = (["copy", "transfer", "delegate", "back", "reject"] as const).filter(
-    (a) => actions.includes(a),
-  );
+  const secondaryActions = (
+    ["add_sign", "copy", "transfer", "delegate", "back", "reject"] as const
+  ).filter((a) => actions.includes(a));
+
+  function refreshDetailSilently() {
+    if (!taskId) return;
+    getProcessInstanceInfo(instanceId, taskId)
+      .then((latest) => {
+        if (!mountedRef.current) return;
+        setDetail((prev) =>
+          prev ? { ...latest, taskForm: prev.taskForm } : latest,
+        );
+        const selectableIds = new Set(
+          selectableChooseInfos(latest.nextUserTaskInfos)
+            .map((i) => i.nodeId)
+            .filter((id): id is string => id != null),
+        );
+        setChoose((prev) => {
+          let changed = false;
+          const next: Record<string, number[]> = {};
+          for (const [nodeId, ids] of Object.entries(prev)) {
+            if (selectableIds.has(nodeId)) {
+              next[nodeId] = ids;
+            } else {
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
+      })
+      .catch(() => {});
+  }
 
   async function handleUserActionConfirm(picked: SelectorUser[], actionRemark?: string) {
     if (!userAction || !taskId) return;
     const actionLabel = labelOf(userAction);
+    const targetUserIds = picked.map((u) => u.id);
     try {
       if (userAction === "copy") {
-        await copyProcessTask({
-          taskId,
-          targetUserIds: picked.map((u) => u.id),
-          remark: actionRemark,
-        });
+        await copyProcessTask({ taskId, targetUserIds, remark: actionRemark });
         toast.success(`已抄送 ${picked.length} 人`);
-        // 抄送不改任务状态与未提交表单，停留在当前页并静默刷新轨迹供随时查看。
-        getProcessInstanceInfo(instanceId, taskId)
-          .then((latest) => {
-            if (!mountedRef.current) return;
-            setDetail((prev) =>
-              prev ? { ...prev, processTrack: latest.processTrack } : latest,
-            );
-          })
-          .catch(() => {});
+        refreshDetailSilently();
+        return;
+      }
+      if (userAction === "add_sign") {
+        const globalFormData =
+          addSignType === "after" && showForm
+            ? (rendererRef.current?.collectAllData() ?? {})
+            : undefined;
+        await addSignProcessTask({
+          taskId,
+          addSignType,
+          targetUserIds,
+          remark: actionRemark,
+          ...(globalFormData ? { globalFormData } : {}),
+        });
+        if (addSignType === "parallel") {
+          toast.success(`已并加签 ${picked.length} 人`);
+          refreshDetailSilently();
+          return;
+        }
+        toast.success(addSignType === "after" ? "已通过并后加签" : "已前加签");
+        onDone();
         return;
       }
       if (userAction === "transfer") {
@@ -479,6 +622,7 @@ export function HandleView({
 
             {directReturnBanner}
             {delegationBanner}
+            {addSignBanner}
 
             {showForm && detail.taskForm && (
               <ProcessFormFields
@@ -521,6 +665,16 @@ export function HandleView({
                     <dt className="shrink-0 text-muted-foreground">原委派人</dt>
                     <dd className="truncate font-medium text-foreground">
                       {delegatorName}
+                    </dd>
+                  </div>
+                )}
+                {isTempAddSign && (
+                  <div className="flex items-center justify-between gap-3">
+                    <dt className="shrink-0 text-muted-foreground">
+                      {isBeforeAddSign ? "前加签发起人" : "后加签发起人"}
+                    </dt>
+                    <dd className="truncate font-medium text-foreground">
+                      {addSignFromName}
                     </dd>
                   </div>
                 )}
@@ -639,6 +793,7 @@ export function HandleView({
 
             {directReturnBanner}
             {delegationBanner}
+            {addSignBanner}
 
             <NextTaskCandidatePicker
               columns={2}
@@ -693,9 +848,15 @@ export function HandleView({
             <AlertDialogTitle>确认{confirmLabel ?? ""}？</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmAction === "pass"
-                ? pendingDirectReturn
-                  ? `提交后将直返至「${directReturnName}」${pendingDirectReturn.gatewayGuardEnabled ? "（若分支条件变化将自动重走流程）" : ""}。`
-                  : "通过后流程将进入下一节点。"
+                ? isBeforeAddSign
+                  ? addSignPendingCount > 0
+                    ? `通过后将流向下一位前加签人（剩余 ${addSignPendingCount} 人），不会阻断未填必填项。`
+                    : `通过后将返回「${addSignFromName}」继续审批，不会阻断未填必填项。`
+                  : isAfterAddSign && addSignPendingCount > 0
+                    ? `通过后将流向下一位后加签人（剩余 ${addSignPendingCount} 人），不会阻断未填必填项。`
+                    : pendingDirectReturn
+                      ? `提交后将直返至「${directReturnName}」${pendingDirectReturn.gatewayGuardEnabled ? "（若分支条件变化将自动重走流程）" : ""}。`
+                      : "通过后流程将进入下一节点。"
                 : confirmAction === "resolve_delegate"
                   ? `回复后将保存已填表单数据（不校验未填必填项），并将任务归还给「${delegatorName}」最终审批。`
                   : confirmAction === "back"
@@ -803,71 +964,74 @@ export function HandleView({
         </AlertDialogContent>
       </AlertDialog>
 
-      <ScopedUserPickerDialog
-        open={userAction != null}
-        sessionId={`${userAction ?? ""}|${taskId ?? ""}`}
-        mode={userAction === "copy" ? "multiple" : "single"}
-        title={
-          userAction === "copy"
-            ? "抄送流程"
-            : userAction === "delegate"
-              ? "委派任务"
-              : "转办任务"
-        }
-        description={
-          userAction === "copy"
-            ? "选择需要知会的人员；抄送不会改变当前任务状态或已填写的表单内容。"
-            : userAction === "delegate"
-              ? "选择目标受托人协助处理；对方回复委派后，任务将回到你的待办由你最终审批。"
-              : "选择目标办理人后，当前任务将直接移交对方全权办理。"
-        }
-        icon={
-          userAction === "copy"
-            ? Send
-            : userAction === "delegate"
-              ? UserPlus
-              : ArrowRightLeft
-        }
-        scope={
-          userAction === "copy"
-            ? detail?.copyScope
-            : userAction === "delegate"
-              ? detail?.delegateScope
-              : detail?.transferScope
-        }
-        currentUserId={user?.userId}
-        loadCandidates={
-          taskId && userAction
-            ? () => getTaskActionCandidates(taskId, userAction)
-            : undefined
-        }
-        withRemark
-        remarkLabel={
-          userAction === "copy"
-            ? "抄送附言（可空）"
-            : userAction === "delegate"
-              ? "委派说明（可空）"
-              : "转办说明（可空）"
-        }
-        remarkPlaceholder={
-          userAction === "copy"
-            ? "填写抄送附言…"
-            : userAction === "delegate"
-              ? "填写委派原因或交接说明…"
-              : "填写转办原因或交接说明…"
-        }
-        confirmText={
-          userAction === "copy"
-            ? "确认抄送"
-            : userAction === "delegate"
-              ? "确认委派"
-              : "确认转办"
-        }
-        onOpenChange={(open) => {
-          if (!open) setUserAction(null);
-        }}
-        onConfirm={handleUserActionConfirm}
-      />
+      {(() => {
+        const dialogMeta = userAction ? USER_ACTION_META[userAction] : USER_ACTION_META.transfer;
+        const isAddSign = userAction === "add_sign";
+        const scope =
+          userAction === "add_sign"
+            ? detail?.addSignScope
+            : userAction === "copy"
+              ? detail?.copyScope
+              : userAction === "delegate"
+                ? detail?.delegateScope
+                : detail?.transferScope;
+        return (
+          <ScopedUserPickerDialog
+            open={userAction != null}
+            sessionId={`${userAction ?? ""}|${taskId ?? ""}`}
+            mode={userAction === "copy" || isAddSign ? "multiple" : "single"}
+            ordered={isAddSign && addSignType !== "parallel"}
+            title={dialogMeta.title}
+            description={
+              isAddSign
+                ? ADD_SIGN_MODE_META[addSignType].desc
+                : USER_ACTION_META[userAction ?? "transfer"].description
+            }
+            icon={dialogMeta.icon}
+            scope={scope}
+            currentUserId={user?.userId}
+            loadCandidates={
+              taskId && userAction
+                ? () => getTaskActionCandidates(taskId, userAction)
+                : undefined
+            }
+            topSlot={
+              isAddSign ? (
+                <div className="space-y-1.5">
+                  <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${allowedAddSignTypes.length}, minmax(0, 1fr))` }}>
+                    {allowedAddSignTypes.map((t) => {
+                      const active = addSignType === t;
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          onClick={() => setAddSignType(t)}
+                          className={cn(
+                            "rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors",
+                            active
+                              ? "border-brand bg-brand/12 text-brand"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground",
+                          )}
+                        >
+                          {ADD_SIGN_MODE_META[t].label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : undefined
+            }
+            withRemark
+            remarkLabel={dialogMeta.remarkLabel}
+            remarkPlaceholder={dialogMeta.remarkPlaceholder}
+            confirmText={dialogMeta.confirmText}
+            onOpenChange={(open) => {
+              if (!open) setUserAction(null);
+            }}
+            onConfirm={handleUserActionConfirm}
+          />
+        );
+      })()}
     </Container>
   );
 }

@@ -23,6 +23,7 @@ import {
 } from "./ProcessForm";
 import {
   NextTaskCandidatePicker,
+  compactChooseMap,
   missingChooseNodes,
 } from "./NextTaskCandidatePicker";
 import { StartCopySection } from "./StartCopySection";
@@ -118,9 +119,10 @@ export function StartView({
         ...(globalFormData ? { globalFormData } : {}),
       };
       if (kind === "start") {
+        const nodeCandidateUsersChoose = compactChooseMap(choose);
         await startProcessInstance({
           ...base,
-          ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+          ...(nodeCandidateUsersChoose ? { nodeCandidateUsersChoose } : {}),
           ...(ccUsers.length > 0
             ? {
                 ccUserIds: ccUsers.map((u) => u.id),

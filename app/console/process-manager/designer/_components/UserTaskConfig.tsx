@@ -36,9 +36,11 @@ import { InheritMainFormField } from "./InheritMainFormField";
 import { InspectorSection } from "./InspectorPrimitives";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
 import {
+  SCOPE_ACTION_META,
   USER_TASK_ACTIONS,
   USER_TASK_ACTION_FIELD_TO_KEY,
   UserTaskActionsDialog,
+  isScopeActionKey,
   summarizeUserTaskAction,
   type UserTaskActionKey,
 } from "./UserTaskActionsDialog";
@@ -104,11 +106,26 @@ const BACK_MULTI_INSTANCE_POLICIES = [
   },
 ];
 
-const APPLY_NODE_DELEGATE_DISABLED_REASON = "申请节点不支持配置转办或委派";
+const APPLY_NODE_DELEGATE_DISABLED_REASON = "申请节点不支持配置转办、委派或加签";
+
+// 多前置审批人指定下一跳 prev_choose 聚合策略（仅多人模式支持 union）。
+const CHOOSE_MULTI_POLICIES = [
+  {
+    value: "last",
+    label: "终签人决定",
+    hint: "仅由触发离开本节点的最后一票审批人选择下一跳人员",
+  },
+  {
+    value: "union",
+    label: "全员汇总取并集",
+    hint: "所有非前加签审批人均可提名，按提交顺序去重汇总并集（离节点时非空）",
+  },
+];
 
 const APPROVAL_SECTION_FIELDS = new Set([
   "assigneeStrategy",
   "approvalMode",
+  "chooseMultiPolicy",
   "autoApproveIfSelf",
   "passRate",
   "backMultiInstancePolicy",
@@ -124,13 +141,16 @@ function isCountersignMode(mode: string): boolean {
   return mode === "countersign" || mode === "sequential_countersign";
 }
 
+function isMultiMode(mode: string): boolean {
+  return mode === "countersign" || mode === "sequential_countersign" || mode === "or_sign";
+}
+
 function isRandomMultiMode(strategy: string, mode: string): boolean {
-  return (
-    strategy === "random" &&
-    (mode === "countersign" ||
-      mode === "sequential_countersign" ||
-      mode === "or_sign")
-  );
+  return strategy === "random" && isMultiMode(mode);
+}
+
+function isPrevChooseMultiMode(strategy: string, mode: string): boolean {
+  return strategy === "prev_choose" && isMultiMode(mode);
 }
 
 // 策略/模式切换时的附属字段清理（所见即所存）。
@@ -150,14 +170,19 @@ function buildApprovalPatch(
     backMultiInstancePolicy: isCountersign
       ? current.backMultiInstancePolicy
       : undefined,
+    chooseMultiPolicy: isPrevChooseMultiMode(nextStrategy, nextMode)
+      ? current.chooseMultiPolicy
+      : undefined,
   };
   if (nextStrategy === "applicant_self") {
     patch.candidateUsers = undefined;
     patch.candidateRoles = undefined;
     patch.candidateDepts = undefined;
-    if (current.transferScope === "candidate_pool") patch.transferScope = "all";
-    if (current.delegateScope === "candidate_pool") patch.delegateScope = "all";
-    if (current.copyScope === "candidate_pool") patch.copyScope = "all";
+    for (const meta of Object.values(SCOPE_ACTION_META)) {
+      if (current[meta.scopeField] === "candidate_pool") {
+        patch[meta.scopeField] = "all";
+      }
+    }
   }
   return patch;
 }
@@ -429,10 +454,10 @@ export function UserTaskConfig({
     onChange({ __names: { ...names, ...added } });
   }
 
-  // 回显候选/转办/委派/抄送用户名。
+  // 回显候选/转办/委派/抄送/加签用户名。
   useCandidateUserNames(
     node.id,
-    [d.candidateUsers, d.transferUsers, d.delegateUsers, d.copyUsers],
+    [d.candidateUsers, d.transferUsers, d.delegateUsers, d.copyUsers, d.addSignUsers],
     names,
     mergeNames,
   );
@@ -452,7 +477,13 @@ export function UserTaskConfig({
     const exists = actionButtons.includes(key);
     if (enable === exists) return;
     if (key === "back" && enable && !hasBaseBackTargets) return;
-    if ((key === "transfer" || key === "delegate") && enable && isApplyNode) return;
+    if (
+      (key === "transfer" || key === "delegate" || key === "add_sign") &&
+      enable &&
+      isApplyNode
+    ) {
+      return;
+    }
 
     const next = enable
       ? [...actionButtons, key]
@@ -474,32 +505,15 @@ export function UserTaskConfig({
       patch.backAssigneePolicy = "auto";
       patch.backReturnStrategy = "normal";
       patch.backParallelPolicy = "collapse_all";
-    } else if (key === "transfer") {
+    } else if (isScopeActionKey(key)) {
+      const meta = SCOPE_ACTION_META[key];
       if (enable) {
-        patch.transferScope = d.transferScope ?? "all";
+        patch[meta.scopeField] = d[meta.scopeField] ?? "all";
       } else {
-        patch.transferScope = undefined;
-        patch.transferUsers = undefined;
-        patch.transferRoles = undefined;
-        patch.transferDepts = undefined;
-      }
-    } else if (key === "delegate") {
-      if (enable) {
-        patch.delegateScope = d.delegateScope ?? "all";
-      } else {
-        patch.delegateScope = undefined;
-        patch.delegateUsers = undefined;
-        patch.delegateRoles = undefined;
-        patch.delegateDepts = undefined;
-      }
-    } else if (key === "copy") {
-      if (enable) {
-        patch.copyScope = d.copyScope ?? "all";
-      } else {
-        patch.copyScope = undefined;
-        patch.copyUsers = undefined;
-        patch.copyRoles = undefined;
-        patch.copyDepts = undefined;
+        patch[meta.scopeField] = undefined;
+        patch[meta.usersField] = undefined;
+        patch[meta.rolesField] = undefined;
+        patch[meta.deptsField] = undefined;
       }
     }
     onChange(patch);
@@ -524,7 +538,10 @@ export function UserTaskConfig({
     if (key === "back" && !hasBaseBackTargets) {
       return backDisableReason ?? "当前节点上游无可驳回的用户任务节点";
     }
-    if ((key === "transfer" || key === "delegate") && isApplyNode) {
+    if (
+      (key === "transfer" || key === "delegate" || key === "add_sign") &&
+      isApplyNode
+    ) {
       return APPLY_NODE_DELEGATE_DISABLED_REASON;
     }
     return null;
@@ -618,6 +635,41 @@ export function UserTaskConfig({
             </SelectContent>
           </Select>
         </div>
+
+        {isPrevChooseMultiMode(assigneeStrategy, approvalMode) && (
+          <div
+            data-validation-field="chooseMultiPolicy"
+            className={cn(
+              "grid gap-1.5",
+              validationFieldHighlight(highlightField, "chooseMultiPolicy"),
+            )}
+          >
+            <Label className="text-xs text-muted-foreground">多前置选人策略</Label>
+            <Select
+              value={d.chooseMultiPolicy ?? "last"}
+              onValueChange={(v) => onChange({ chooseMultiPolicy: v })}
+              disabled={readOnly}
+            >
+              <SelectTrigger className="h-8 w-full text-xs">
+                <SelectValue placeholder="选择聚合策略" />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                {CHOOSE_MULTI_POLICIES.map((p) => (
+                  <SelectItem key={p.value} value={p.value} className="text-xs">
+                    {p.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] leading-snug text-muted-foreground">
+              {
+                CHOOSE_MULTI_POLICIES.find(
+                  (p) => p.value === (d.chooseMultiPolicy ?? "last"),
+                )?.hint
+              }
+            </p>
+          </div>
+        )}
 
         {isCountersign && (
           <div className={cn("grid gap-2", hasPassRate ? "grid-cols-2" : "grid-cols-1")}>
