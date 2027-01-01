@@ -25,7 +25,13 @@ import {
   NextTaskCandidatePicker,
   missingChooseNodes,
 } from "./NextTaskCandidatePicker";
-import type { TaskFormVO, NextUserTaskInfo } from "@/types";
+import { StartCopySection } from "./StartCopySection";
+import type {
+  NextUserTaskInfo,
+  SelectorUser,
+  TaskAssigneeScope,
+  TaskFormVO,
+} from "@/types";
 
 // 编辑草稿视图（方案 B1 · 自适应居中收束）：
 // 外层固定 @container/work max-w-6xl；有可见表单时 @4xl/work 走 8/4 双栏，窄容器自动缩单栏；无表单或全隐藏时收束为居中 w-full max-w-4xl 草稿卡。
@@ -47,6 +53,12 @@ export function EditView({
   const [submitting, setSubmitting] = useState<"start" | "draft" | null>(null);
   const [form, setForm] = useState<TaskFormVO | undefined>(undefined);
   const [nextInfos, setNextInfos] = useState<NextUserTaskInfo[] | undefined>(undefined);
+  const [allowCopy, setAllowCopy] = useState(false);
+  const [copyScope, setCopyScope] = useState<TaskAssigneeScope | (string & {}) | undefined>(
+    undefined,
+  );
+  const [ccUsers, setCcUsers] = useState<SelectorUser[]>([]);
+  const [ccRemark, setCcRemark] = useState("");
   const [values, setValues] = useState<Record<string, unknown>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   // 下一用户任务候选人选择（prev_choose）：nodeId -> 选中人员 id 集合。
@@ -64,6 +76,10 @@ export function EditView({
     setPrevId(instanceId);
     setLoading(true);
     setChoose({});
+    setAllowCopy(false);
+    setCopyScope(undefined);
+    setCcUsers([]);
+    setCcRemark("");
   }
 
   useEffect(() => {
@@ -77,6 +93,8 @@ export function EditView({
         setTitle(data.title ?? "");
         setForm(data.taskForm);
         setNextInfos(data.nextUserTaskInfos);
+        setAllowCopy(data.allowCopy === true);
+        setCopyScope(data.copyScope);
         setValues(seedProcessFormValues(data.taskForm));
       })
       .catch(() => {
@@ -126,6 +144,12 @@ export function EditView({
         await startProcessInstance({
           ...base,
           ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+          ...(ccUsers.length > 0
+            ? {
+                ccUserIds: ccUsers.map((u) => u.id),
+                ...(ccRemark.trim() ? { ccRemark: ccRemark.trim() } : {}),
+              }
+            : {}),
         });
       } else {
         await saveProcessDraft(base);
@@ -244,6 +268,17 @@ export function EditView({
                 disabled={submitting != null}
                 onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
               />
+              <StartCopySection
+                allowCopy={allowCopy}
+                copyScope={copyScope}
+                definitionId={definitionId ?? undefined}
+                version={metaVersion || undefined}
+                users={ccUsers}
+                remark={ccRemark}
+                disabled={submitting != null}
+                onUsersChange={setCcUsers}
+                onRemarkChange={setCcRemark}
+              />
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
@@ -295,6 +330,18 @@ export function EditView({
               value={choose}
               disabled={submitting != null}
               onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
+            />
+
+            <StartCopySection
+              allowCopy={allowCopy}
+              copyScope={copyScope}
+              definitionId={definitionId ?? undefined}
+              version={metaVersion || undefined}
+              users={ccUsers}
+              remark={ccRemark}
+              disabled={submitting != null}
+              onUsersChange={setCcUsers}
+              onRemarkChange={setCcRemark}
             />
           </div>
 

@@ -25,7 +25,8 @@ import {
   NextTaskCandidatePicker,
   missingChooseNodes,
 } from "./NextTaskCandidatePicker";
-import type { ProcessStartInfo } from "@/types";
+import { StartCopySection } from "./StartCopySection";
+import type { ProcessStartInfo, SelectorUser } from "@/types";
 
 // 发起流程视图（方案 B1 · 自适应居中收束）：
 // 外层固定 @container/work max-w-6xl；有可见表单时 @4xl/work 走 8/4 双栏（左表单 / 右粘性流程信息与发起操作），窄容器自动缩单栏；
@@ -47,6 +48,8 @@ export function StartView({
   const [errors, setErrors] = useState<Record<string, string>>({});
   // 下一用户任务候选人选择（prev_choose）：nodeId -> 选中人员 id 集合。
   const [choose, setChoose] = useState<Record<string, number[]>>({});
+  const [ccUsers, setCcUsers] = useState<SelectorUser[]>([]);
+  const [ccRemark, setCcRemark] = useState("");
   const rendererRef = useRef<DynamicFormRendererHandle>(null);
 
   const showForm = hasProcessForm(info?.startForm);
@@ -62,6 +65,8 @@ export function StartView({
     setInfo(null);
     setLoading(true);
     setChoose({});
+    setCcUsers([]);
+    setCcRemark("");
   }
 
   useEffect(() => {
@@ -116,6 +121,12 @@ export function StartView({
         await startProcessInstance({
           ...base,
           ...(Object.keys(choose).length > 0 ? { nodeCandidateUsersChoose: choose } : {}),
+          ...(ccUsers.length > 0
+            ? {
+                ccUserIds: ccUsers.map((u) => u.id),
+                ...(ccRemark.trim() ? { ccRemark: ccRemark.trim() } : {}),
+              }
+            : {}),
         });
       } else {
         await saveProcessDraft(base);
@@ -241,6 +252,17 @@ export function StartView({
                 disabled={submitting != null}
                 onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
               />
+              <StartCopySection
+                allowCopy={info?.allowCopy}
+                copyScope={info?.copyScope}
+                definitionId={definitionId}
+                version={info?.version}
+                users={ccUsers}
+                remark={ccRemark}
+                disabled={submitting != null}
+                onUsersChange={setCcUsers}
+                onRemarkChange={setCcRemark}
+              />
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
@@ -294,6 +316,18 @@ export function StartView({
               value={choose}
               disabled={submitting != null}
               onChange={(nodeId, ids) => setChoose((s) => ({ ...s, [nodeId]: ids }))}
+            />
+
+            <StartCopySection
+              allowCopy={info?.allowCopy}
+              copyScope={info?.copyScope}
+              definitionId={definitionId}
+              version={info?.version}
+              users={ccUsers}
+              remark={ccRemark}
+              disabled={submitting != null}
+              onUsersChange={setCcUsers}
+              onRemarkChange={setCcRemark}
             />
           </div>
 

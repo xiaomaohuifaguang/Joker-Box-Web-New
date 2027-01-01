@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   CornerUpLeft,
   Eye,
+  Send,
   SlidersHorizontal,
   UserPlus,
   type LucideIcon,
@@ -33,16 +34,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import type { ProcessFlowNode, ProcessNodeData } from "@/components/process-flow/nodes";
-import type { TaskAssigneeScope } from "@/types";
-import {
-  CandidateDeptsSelect,
-  CandidateRolesSelect,
-  CandidateUsersSelect,
-  parseCsvIds,
-} from "./CandidateSelects";
+import { parseCsvIds } from "./CandidateSelects";
+import { ScopeCandidateFields, TASK_ASSIGNEE_SCOPES } from "./ScopeCandidateFields";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
 
-export type UserTaskActionKey = "pass" | "back" | "reject" | "transfer" | "delegate";
+export type UserTaskActionKey = "pass" | "back" | "reject" | "transfer" | "delegate" | "copy";
+
+type ScopeActionKey = "transfer" | "delegate" | "copy";
 
 interface UserTaskActionMeta {
   key: UserTaskActionKey;
@@ -89,19 +87,56 @@ export const USER_TASK_ACTIONS: UserTaskActionMeta[] = [
     icon: UserPlus,
     hasConfig: true,
   },
+  {
+    key: "copy",
+    label: "抄送",
+    desc: "知会他人查看流程",
+    icon: Send,
+    hasConfig: true,
+  },
 ];
 
-// 转办 / 委派选人范围选项（与后端 TaskAssigneeScopeEnum 对齐）。
-const TASK_ASSIGNEE_SCOPES: ReadonlyArray<{
-  value: TaskAssigneeScope;
-  label: string;
-  hint: string;
-}> = [
-  { value: "all", label: "全站有效用户", hint: "当前办理人可从全站有效用户中选择（自动排除本人）" },
-  { value: "same_org", label: "同部门及下级", hint: "仅限当前办理人所属非根部门及下级子部门成员（多部门取并集）" },
-  { value: "candidate_pool", label: "当前节点审批候选池", hint: "复用本节点审批候选人配置展开（申请人本人策略不可用）" },
-  { value: "specified", label: "独立指定范围", hint: "为本操作单独指定用户、角色或部门（并集去重）" },
-];
+// 转办 / 委派 / 抄送字段元数据映射（单一真源，消除三份重复配置表单）。
+const SCOPE_ACTION_META: Record<
+  ScopeActionKey,
+  {
+    scopeField: "transferScope" | "delegateScope" | "copyScope";
+    usersField: "transferUsers" | "delegateUsers" | "copyUsers";
+    rolesField: "transferRoles" | "delegateRoles" | "copyRoles";
+    deptsField: "transferDepts" | "delegateDepts" | "copyDepts";
+    scopeLabel: string;
+    poolTitle: string;
+  }
+> = {
+  transfer: {
+    scopeField: "transferScope",
+    usersField: "transferUsers",
+    rolesField: "transferRoles",
+    deptsField: "transferDepts",
+    scopeLabel: "转办选人范围",
+    poolTitle: "转办独立候选池",
+  },
+  delegate: {
+    scopeField: "delegateScope",
+    usersField: "delegateUsers",
+    rolesField: "delegateRoles",
+    deptsField: "delegateDepts",
+    scopeLabel: "委派选人范围",
+    poolTitle: "委派独立候选池",
+  },
+  copy: {
+    scopeField: "copyScope",
+    usersField: "copyUsers",
+    rolesField: "copyRoles",
+    deptsField: "copyDepts",
+    scopeLabel: "抄送选人范围",
+    poolTitle: "抄送独立候选池",
+  },
+};
+
+function isScopeActionKey(key: UserTaskActionKey): key is ScopeActionKey {
+  return key === "transfer" || key === "delegate" || key === "copy";
+}
 
 // 驳回方式（backType，勾选「驳回」后显示）。
 const BACK_TYPES = [
@@ -144,6 +179,8 @@ export const USER_TASK_ACTION_FIELD_TO_KEY: Record<string, UserTaskActionKey> = 
   transferUsers: "transfer",
   delegateScope: "delegate",
   delegateUsers: "delegate",
+  copyScope: "copy",
+  copyUsers: "copy",
 };
 
 // 为面板摘要行与弹窗提供统一的一行规则描述。
@@ -167,18 +204,18 @@ export function summarizeUserTaskAction(
           : "原流程重走";
     return `${typeLabel} · ${retLabel}`;
   }
-  if (key === "transfer" || key === "delegate") {
-    const isTransfer = key === "transfer";
-    const scope = (isTransfer ? data.transferScope : data.delegateScope) ?? "all";
+  if (isScopeActionKey(key)) {
+    const meta = SCOPE_ACTION_META[key];
+    const scope = data[meta.scopeField] ?? "all";
     const scopeMeta = TASK_ASSIGNEE_SCOPES.find((s) => s.value === scope);
     if (scope !== "specified") return scopeMeta?.label ?? "全站有效用户";
-    const u = parseCsvIds(isTransfer ? data.transferUsers : data.delegateUsers).length;
-    const r = parseCsvIds(isTransfer ? data.transferRoles : data.delegateRoles).length;
-    const d = parseCsvIds(isTransfer ? data.transferDepts : data.delegateDepts).length;
+    const u = parseCsvIds(data[meta.usersField]).length;
+    const r = parseCsvIds(data[meta.rolesField]).length;
+    const dd = parseCsvIds(data[meta.deptsField]).length;
     const parts: string[] = [];
     if (u > 0) parts.push(`${u}人`);
     if (r > 0) parts.push(`${r}角色`);
-    if (d > 0) parts.push(`${d}部门`);
+    if (dd > 0) parts.push(`${dd}部门`);
     return parts.length > 0 ? `指定 · ${parts.join("/")}` : "独立指定范围";
   }
   return "";
@@ -281,127 +318,38 @@ export function UserTaskActionsDialog({
     return sw;
   }
 
-  function renderDelegateScopeConfig(kind: "transfer" | "delegate") {
-    const isTransfer = kind === "transfer";
-    const scopeField = isTransfer ? "transferScope" : "delegateScope";
-    const usersField = isTransfer ? "transferUsers" : "delegateUsers";
-    const rolesField = isTransfer ? "transferRoles" : "delegateRoles";
-    const deptsField = isTransfer ? "transferDepts" : "delegateDepts";
-    const currentScope = (isTransfer ? d.transferScope : d.delegateScope) ?? "all";
-    const currentUsers = (isTransfer ? d.transferUsers : d.delegateUsers) ?? "";
-    const currentRoles = (isTransfer ? d.transferRoles : d.delegateRoles) ?? "";
-    const currentDepts = (isTransfer ? d.transferDepts : d.delegateDepts) ?? "";
-    const scopeMeta = TASK_ASSIGNEE_SCOPES.find((s) => s.value === currentScope);
-
+  function renderScopeActionConfig(kind: ScopeActionKey) {
+    const meta = SCOPE_ACTION_META[kind];
+    const currentScope = d[meta.scopeField] ?? "all";
     return (
-      <div className={cn("min-w-0 space-y-4", currentScope === "specified" && "pb-16")}>
-        <div
-          data-validation-field={scopeField}
-          className={cn("grid gap-1.5", validationFieldHighlight(highlightField, scopeField))}
-        >
-          <Label className="text-xs text-muted-foreground">
-            {isTransfer ? "转办选人范围" : "委派选人范围"}
-          </Label>
-          <Select
-            value={currentScope}
-            onValueChange={(v) => {
-              const patch: Partial<ProcessNodeData> = { [scopeField]: v };
-              if (v !== "specified") {
-                patch[usersField] = undefined;
-                patch[rolesField] = undefined;
-                patch[deptsField] = undefined;
-              }
-              onChange(patch);
-            }}
-            disabled={readOnly}
-          >
-            <SelectTrigger className="h-9 w-full text-xs">
-              <SelectValue placeholder="选择选人范围" />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {TASK_ASSIGNEE_SCOPES.map((s) => {
-                const optionDisabled = s.value === "candidate_pool" && isSelfReview;
-                return (
-                  <SelectItem
-                    key={s.value}
-                    value={s.value}
-                    disabled={optionDisabled}
-                    className="text-xs"
-                  >
-                    {s.label}
-                    {optionDisabled ? "（申请人本人策略不可用）" : ""}
-                  </SelectItem>
-                );
-              })}
-            </SelectContent>
-          </Select>
-          {scopeMeta && (
-            <p className="text-[11px] leading-snug text-muted-foreground">{scopeMeta.hint}</p>
-          )}
-          {isSelfReview && currentScope === "candidate_pool" && (
-            <div className="flex items-start gap-1.5 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs leading-relaxed text-warning">
-              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-              <span>当前节点分配策略为「申请人本人」，不允许使用审批候选池作为选人范围，请切换为其他范围。</span>
-            </div>
-          )}
-        </div>
-
-        {currentScope === "specified" && (
-          <div
-            data-validation-field={usersField}
-            className={cn(
-              "space-y-3 rounded-xl border border-border/75 bg-muted/20 p-3.5",
-              validationFieldHighlight(highlightField, usersField),
-            )}
-          >
-            <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-foreground">
-                {isTransfer ? "转办独立候选池" : "委派独立候选池"}
-              </div>
-              <p className="text-[11px] leading-snug text-muted-foreground">
-                用户、角色、部门至少配置一项，运行时取并集去重并自动排除当前办理人自身。
-              </p>
-            </div>
-
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">候选用户</Label>
-              <CandidateUsersSelect
-                value={currentUsers}
-                names={names}
-                disabled={readOnly}
-                onChange={(ids, added) => {
-                  onChange({ [usersField]: ids || undefined });
-                  onMergeNames(added);
-                }}
-              />
-            </div>
-
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">候选角色</Label>
-              <CandidateRolesSelect
-                value={currentRoles}
-                disabled={readOnly}
-                onChange={(ids, added) => {
-                  onChange({ [rolesField]: ids || undefined });
-                  onMergeNames(added);
-                }}
-              />
-            </div>
-
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">候选部门</Label>
-              <CandidateDeptsSelect
-                value={currentDepts}
-                disabled={readOnly}
-                onChange={(ids, added) => {
-                  onChange({ [deptsField]: ids || undefined });
-                  onMergeNames(added);
-                }}
-              />
-            </div>
-          </div>
-        )}
-      </div>
+      <ScopeCandidateFields
+        scopeLabel={meta.scopeLabel}
+        poolTitle={meta.poolTitle}
+        scopeField={meta.scopeField}
+        usersField={meta.usersField}
+        scope={currentScope}
+        users={d[meta.usersField] ?? ""}
+        roles={d[meta.rolesField] ?? ""}
+        depts={d[meta.deptsField] ?? ""}
+        names={names}
+        readOnly={readOnly}
+        highlightField={highlightField}
+        allowCandidatePool={!isSelfReview}
+        bottomPad
+        onChangeScope={(v) => {
+          const patch: Partial<ProcessNodeData> = { [meta.scopeField]: v };
+          if (v !== "specified") {
+            patch[meta.usersField] = undefined;
+            patch[meta.rolesField] = undefined;
+            patch[meta.deptsField] = undefined;
+          }
+          onChange(patch);
+        }}
+        onChangeUsers={(ids) => onChange({ [meta.usersField]: ids || undefined })}
+        onChangeRoles={(ids) => onChange({ [meta.rolesField]: ids || undefined })}
+        onChangeDepts={(ids) => onChange({ [meta.deptsField]: ids || undefined })}
+        onMergeNames={onMergeNames}
+      />
     );
   }
 
@@ -579,8 +527,8 @@ export function UserTaskActionsDialog({
                       );
                     })()}
                 </div>
-              ) : currentMeta.key === "transfer" || currentMeta.key === "delegate" ? (
-                renderDelegateScopeConfig(currentMeta.key)
+              ) : isScopeActionKey(currentMeta.key) ? (
+                renderScopeActionConfig(currentMeta.key)
               ) : currentMeta.key === "back" ? (
                 <fieldset disabled={readOnly} className="min-w-0 space-y-4">
                   {backEmptyReason && (

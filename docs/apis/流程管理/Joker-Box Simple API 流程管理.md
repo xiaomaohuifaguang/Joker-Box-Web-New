@@ -321,6 +321,71 @@ _无请求参数_
 
 ---
 
+## 任务办理页手动抄送（含申请中心驳回重提页，不改变任务状态与表单数据）
+
+**POST** `/processTask/copy`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessTaskCopyDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `taskId` | string | 是 | Flowable 任务 ID |
+| `remark` | string | 否 | 审批意见/操作备注 |
+| `targetUserIds` | integer/int32[] | 是 | 抄送目标用户 ID 列表（至少包含 1 名用户） |
+| `targetUserIds[]` | integer/int32 | 否 |  |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "targetUserIds": [
+    0
+  ],
+  "taskId": "a",
+  "remark": ""
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 认领待办任务
 
 **POST** `/processTask/claim`
@@ -867,7 +932,7 @@ _无请求体_
 
 ---
 
-## 审批中心·Tab 角标计数（待审批 / 待认领 / 我委派的）
+## 审批中心·Tab 角标计数（待审批 / 待认领 / 我委派的 / 未读抄送）
 
 **GET** `/processTask/approval/counts`
 
@@ -908,6 +973,7 @@ _无请求体_
 | `data.todo` | integer/int64 | 否 | 待审批任务数 |
 | `data.toClaim` | integer/int64 | 否 | 待认领任务数 |
 | `data.delegated` | integer/int64 | 否 | 我委派的待回复任务数 |
+| `data.unreadCc` | integer/int64 | 否 | 未读抄送数 |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -921,7 +987,8 @@ _无请求体_
   "data": {
     "todo": 0,
     "toClaim": 0,
-    "delegated": 0
+    "delegated": 0,
+    "unreadCc": 0
   },
   "msg": "请求成功",
   "timestamp": 0
@@ -930,7 +997,7 @@ _无请求体_
 
 ---
 
-## 弹窗懒加载转办/委派候选人列表（仅 candidate_pool / specified 范围）
+## 弹窗懒加载转办/委派/抄送候选人列表（仅 candidate_pool / specified 范围）
 
 **GET** `/processTask/actionCandidates`
 
@@ -939,7 +1006,7 @@ _无请求体_
 | 参数名 | 位置 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- | --- |
 | `taskId` | query | string | 是 | Flowable 任务 ID |
-| `action` | query | string | 是 | 操作类型（transfer / delegate） |
+| `action` | query | string | 是 | 操作类型（transfer / delegate / copy） |
 
 #### 请求参数 `taskId`
 
@@ -1044,7 +1111,7 @@ _无请求参数_
 | `rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `rawData.nodes[].id` | string | 否 | 节点 ID |
-| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -1250,7 +1317,7 @@ _无请求参数_
 | `rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `rawData.nodes[].id` | string | 否 | 节点 ID |
-| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -1342,7 +1409,7 @@ _无请求参数_
 | `data.rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `data.rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `data.rawData.nodes[].id` | string | 否 | 节点 ID |
-| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `data.rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `data.rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `data.rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -1565,7 +1632,7 @@ _无请求参数_
 | `data.rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `data.rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `data.rawData.nodes[].id` | string | 否 | 节点 ID |
-| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `data.rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `data.rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `data.rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -1954,7 +2021,7 @@ _无请求体_
 | `data.rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `data.rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `data.rawData.nodes[].id` | string | 否 | 节点 ID |
-| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `data.rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `data.rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `data.rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -2139,7 +2206,7 @@ _无请求参数_
 | `rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `rawData.nodes[].id` | string | 否 | 节点 ID |
-| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -2230,7 +2297,7 @@ _无请求参数_
 | `data.rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `data.rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `data.rawData.nodes[].id` | string | 否 | 节点 ID |
-| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `data.rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `data.rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `data.rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -2476,7 +2543,7 @@ _无请求体_
 
 ---
 
-## 获取流程发起页表单与候选审批人信息
+## 获取流程发起页表单、候选审批人与发起抄送配置
 
 **GET** `/processDefinition/startInfo`
 
@@ -2668,6 +2735,8 @@ _无请求体_
 | `data.nextUserTaskInfos[].candidateUsers[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
 | `data.nextUserTaskInfos[].candidateUsers[].orgNames[]` | string | 否 |  |
 | `data.nextUserTaskInfos[].candidateUsers[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `data.allowCopy` | boolean | 否 | 是否允许发起阶段手动抄送 |
+| `data.copyScope` | string | 否 | 发起阶段抄送选人范围（all / same_org / specified，仅 allowCopy 为 true 时返回） |
 | `msg` | string | 否 | 响应消息 |
 | `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
 
@@ -2867,8 +2936,99 @@ _无请求体_
           }
         ]
       }
-    ]
+    ],
+    "allowCopy": true,
+    "copyScope": ""
   },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 弹窗懒加载发起阶段/草稿页手动抄送候选人（仅 specified 范围）
+
+**GET** `/processDefinition/startCopyCandidates`
+
+### 请求参数
+
+| 参数名 | 位置 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- | --- |
+| `id` | query | integer/int32 | 是 | 流程定义 ID |
+| `version` | query | string | 否 | 版本号（可选，留空读当前发布版本） |
+
+#### 请求参数 `id`
+
+**类型:** `integer/int32`
+
+##### 请求示例
+
+```
+0
+```
+
+#### 请求参数 `version`
+
+**类型:** `string`
+
+##### 请求示例
+
+```
+
+```
+
+### 请求体
+
+_无请求体_
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultListUserSelectorVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultListUserSelectorVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | UserSelectorVO[] | 否 | 响应数据 |
+| `data[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
+| `data[].id` | integer/int32 | 否 | 用户 ID |
+| `data[].username` | string | 否 | 用户名 |
+| `data[].nickname` | string | 否 | 用户昵称 |
+| `data[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data[].orgIds[]` | integer/int32 | 否 |  |
+| `data[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data[].orgNames[]` | string | 否 |  |
+| `data[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 0,
+      "username": "",
+      "nickname": "",
+      "orgIds": [
+        0
+      ],
+      "orgNames": [
+        ""
+      ],
+      "deleted": true
+    }
+  ],
   "msg": "请求成功",
   "timestamp": 0
 }
@@ -2942,7 +3102,7 @@ _无请求体_
 | `data.rawData.nodes` | DesignerNode[] | 否 | 节点列表 |
 | `data.rawData.nodes[]` | DesignerNode | 否 | 流程画布节点 |
 | `data.rawData.nodes[].id` | string | 否 | 节点 ID |
-| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / exclusiveGateway / parallelGateway / inclusiveGateway） |
+| `data.rawData.nodes[].type` | string | 否 | 节点类型（startEvent / endEvent / userTask / serviceTask / ccNode / exclusiveGateway / parallelGateway / inclusiveGateway） |
 | `data.rawData.nodes[].position` | DesignerPosition | 否 | 节点坐标 |
 | `data.rawData.nodes[].position.x` | number/double | 否 | X 坐标 |
 | `data.rawData.nodes[].position.y` | number/double | 否 | Y 坐标 |
@@ -3267,6 +3427,9 @@ _无请求参数_
 | `nodeCandidateUsersChoose` | object | 否 | 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表） |
 | `nodeCandidateUsersChoose.*` | integer/int32[] | 否 |  |
 | `nodeCandidateUsersChoose.*[]` | integer/int32 | 否 |  |
+| `ccUserIds` | integer/int32[] | 否 | 发起阶段自选抄送人 ID 列表（仅开始节点开启允许抄送时可用） |
+| `ccUserIds[]` | integer/int32 | 否 |  |
+| `ccRemark` | string | 否 | 发起阶段手动抄送附言（可选，最长 500 字） |
 
 #### 请求示例
 
@@ -3278,7 +3441,11 @@ _无请求参数_
   "processDefinitionId": 0,
   "title": "",
   "globalFormData": {},
-  "nodeCandidateUsersChoose": {}
+  "nodeCandidateUsersChoose": {},
+  "ccUserIds": [
+    0
+  ],
+  "ccRemark": ""
 }
 ```
 
@@ -3558,6 +3725,259 @@ _无请求参数_
 
 ---
 
+## 标记单条抄送已读（幂等）
+
+**POST** `/processInstance/approval/ccRead`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessCcReadDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `instanceId` | integer/int32 | 是 | 流程实例业务 ID |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "instanceId": 0
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 按流程分类一键全部标记抄送已读
+
+**POST** `/processInstance/approval/ccReadAll`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessCcReadAllDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `processCategory` | string | 是 | 流程分类编码（default / oa，必填） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "processCategory": "oa"
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultVoid |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultVoid`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | unknown | 否 | 响应数据 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {},
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
+## 审批中心·抄送我的分页列表
+
+**POST** `/processInstance/approval/ccPage`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `ProcessCcQueryDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `size` | integer/int64 | 否 | 每页条数（1~100，默认 10） |
+| `current` | integer/int64 | 否 | 当前页码（从 1 开始，默认 1） |
+| `search` | string | 否 | 通用搜索关键字 |
+| `processCategory` | string | 是 | 流程分类编码（default / oa，必填） |
+| `processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `processStatus` | string | 否 | 流程状态（0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起） |
+| `startTime` | string | 否 | 创建时间起始（yyyy-MM-dd HH:mm:ss） |
+| `endTime` | string | 否 | 创建时间结束（yyyy-MM-dd HH:mm:ss） |
+| `readStatus` | string | 否 | 阅读状态筛选：0-未读 / 1-已读 / 留空-全部 |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "processCategory": "default",
+  "size": 10,
+  "current": 1,
+  "search": "",
+  "processDefinitionId": 0,
+  "processStatus": "",
+  "startTime": "",
+  "endTime": "",
+  "readStatus": "0"
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultPageResultProcessCcVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultPageResultProcessCcVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | PageResultProcessCcVO | 否 | 响应数据 分页响应结果 |
+| `data.records` | ProcessCcVO[] | 否 | 当前页数据列表 |
+| `data.records[]` | ProcessCcVO | 否 | 流程抄送收件箱项 |
+| `data.records[].ccId` | integer/int32 | 否 | 抄送记录 ID |
+| `data.records[].instanceId` | integer/int32 | 否 | 流程实例业务 ID |
+| `data.records[].processInstanceId` | string | 否 | Flowable 流程实例 ID |
+| `data.records[].processDefinitionId` | integer/int32 | 否 | 流程定义 ID |
+| `data.records[].processDefinitionVersion` | string | 否 | 流程定义版本 |
+| `data.records[].processDefinitionName` | string | 否 | 流程定义名称 |
+| `data.records[].processCategory` | string | 否 | 流程分类编码 |
+| `data.records[].processCategoryName` | string | 否 | 流程分类名称 |
+| `data.records[].title` | string | 否 | 流程标题 |
+| `data.records[].code` | string | 否 | 流程编号 |
+| `data.records[].processStatus` | string | 否 | 流程状态：0-草稿 / 1-审批中 / 10-已完成 / 11-已终止 / 20-已挂起 |
+| `data.records[].createBy` | string | 否 | 申请人用户 ID |
+| `data.records[].createByName` | string | 否 | 申请人昵称 |
+| `data.records[].createTime` | string | 否 | 流程发起时间 |
+| `data.records[].lastNodeId` | string | 否 | 最近一次触发抄送的节点 ID |
+| `data.records[].lastNodeName` | string | 否 | 最近一次触发抄送的节点名称 |
+| `data.records[].lastSourceType` | string | 否 | 最近一次抄送来源：AUTO-自动抄送节点 / MANUAL-手动抄送 |
+| `data.records[].lastFromUserId` | string | 否 | 最近一次抄送发起人 ID（自动抄送节点为空） |
+| `data.records[].lastFromUserName` | string | 否 | 最近一次抄送发起人昵称 |
+| `data.records[].lastRemark` | string | 否 | 最近一次抄送附言 |
+| `data.records[].ccCount` | integer/int32 | 否 | 该流程实例累计抄送次数 |
+| `data.records[].readStatus` | string | 否 | 阅读状态：0-未读 / 1-已读 |
+| `data.records[].readTime` | string | 否 | 最近一次阅读时间 |
+| `data.records[].lastCcTime` | string | 否 | 最近一次抄送时间 |
+| `data.total` | integer/int64 | 否 | 总记录数 |
+| `data.size` | integer/int64 | 否 | 每页条数 |
+| `data.current` | integer/int64 | 否 | 当前页码 |
+| `data.pages` | integer/int64 | 否 | 总页数 |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "records": [
+      {
+        "ccId": 0,
+        "instanceId": 0,
+        "processInstanceId": "",
+        "processDefinitionId": 0,
+        "processDefinitionVersion": "",
+        "processDefinitionName": "",
+        "processCategory": "",
+        "processCategoryName": "",
+        "title": "",
+        "code": "",
+        "processStatus": "",
+        "createBy": "",
+        "createByName": "",
+        "createTime": "2025-01-01 12:00:00",
+        "lastNodeId": "",
+        "lastNodeName": "",
+        "lastSourceType": "",
+        "lastFromUserId": "",
+        "lastFromUserName": "",
+        "lastRemark": "",
+        "ccCount": 0,
+        "readStatus": "",
+        "readTime": "2025-01-01 12:00:00",
+        "lastCcTime": "2025-01-01 12:00:00"
+      }
+    ],
+    "total": 0,
+    "size": 0,
+    "current": 0,
+    "pages": 0
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 申请中心·我的申请流程分页（draft / running / all）
 
 **POST** `/processInstance/application/page`
@@ -3677,7 +4097,7 @@ _无请求参数_
 
 ---
 
-## 查询流程实例或任务详情
+## 查询流程实例或任务详情（纯只读）
 
 **GET** `/processInstance/info`
 
@@ -3750,6 +4170,8 @@ _无请求体_
 | `data.assigneeName` | string | 否 | 当前任务办理人/受托人昵称 |
 | `data.transferScope` | string | 否 | 当前任务转办选人范围（all / same_org / candidate_pool / specified） |
 | `data.delegateScope` | string | 否 | 当前任务委派选人范围（all / same_org / candidate_pool / specified） |
+| `data.allowCopy` | boolean | 否 | 草稿态是否允许发起时手动抄送 |
+| `data.copyScope` | string | 否 | 当前抄送选人范围（草稿态：all / same_org / specified；任务办理态：all / same_org / candidate_pool / specified） |
 | `data.buttonActions` | string[] | 否 | 当前任务允许的操作按钮列表 |
 | `data.buttonActions[]` | string | 否 |  |
 | `data.backConfig` | BackConfigVO | 否 | 当前任务驳回配置 节点驳回配置 |
@@ -3978,6 +4400,8 @@ _无请求体_
     "assigneeName": "",
     "transferScope": "",
     "delegateScope": "",
+    "allowCopy": true,
+    "copyScope": "",
     "buttonActions": [
       ""
     ],

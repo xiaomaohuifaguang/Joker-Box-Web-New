@@ -67,7 +67,7 @@ export function ProcessLeftDrawer({
     if (!q || APPLY_NODE.label.toLowerCase().includes(q)) list.push(APPLY_NODE);
     const groups = new Map<string, typeof list>();
     for (const m of list) groups.set(m.group, [...(groups.get(m.group) ?? []), m]);
-    const TASK_ORDER = [APPLY_NODE.kind, "userTask", "serviceTask"];
+    const TASK_ORDER = [APPLY_NODE.kind, "userTask", "ccNode", "serviceTask"];
     const taskGroup = groups.get("任务");
     if (taskGroup) {
       taskGroup.sort((a, b) => {

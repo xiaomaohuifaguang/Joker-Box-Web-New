@@ -1,7 +1,7 @@
 "use client";
 
 import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { Play, Square, Settings, User, UserCheck, X, Plus, CircleDot, type LucideIcon } from "lucide-react";
+import { Play, Square, Settings, Send, User, UserCheck, X, Plus, CircleDot, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
   ProcessApprovalMode,
@@ -30,6 +30,7 @@ export type ProcessNodeKind =
   | "startEvent"
   | "endEvent"
   | "serviceTask"
+  | "ccNode"
   | "userTask"
   | "exclusiveGateway"
   | "parallelGateway"
@@ -86,6 +87,16 @@ export interface ProcessNodeData extends Record<string, unknown> {
   delegateRoles?: string;
   /** 委派独立候选部门 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
   delegateDepts?: string;
+  /** 发起阶段是否允许手动抄送（仅 startEvent 使用） */
+  allowCopy?: boolean;
+  /** 抄送选人范围：all / same_org / candidate_pool / specified（startEvent 与 userTask 共用） */
+  copyScope?: TaskAssigneeScope | (string & {});
+  /** 手动抄送独立候选用户 id 集合（逗号间隔，仅 copyScope=specified 时有效） */
+  copyUsers?: string;
+  /** 手动抄送独立候选角色 id 集合（逗号间隔，仅 copyScope=specified 时有效） */
+  copyRoles?: string;
+  /** 手动抄送独立候选部门 id 集合（逗号间隔，仅 copyScope=specified 时有效） */
+  copyDepts?: string;
   /** 驳回方式（勾选「驳回」后显示）：prev 上一节点 / specific 驳回到指定节点 / choose 用户自选 */
   backType?: string;
   /** 驳回节点 id（backType=specific 时显示；当前流程内某 userTask 的 id） */
@@ -119,6 +130,14 @@ export interface ProcessNodeData extends Record<string, unknown> {
   delegateExpression?: string;
   /** 异步开启 */
   async?: boolean;
+
+  // ---- ccNode 专属（自动抄送节点）----
+  /** 自动抄送用户 id 集合（逗号间隔） */
+  ccUsers?: string;
+  /** 自动抄送角色 id 集合（逗号间隔） */
+  ccRoles?: string;
+  /** 自动抄送部门 id 集合（逗号间隔） */
+  ccDepts?: string;
 }
 
 export type ProcessFlowNode = Node<ProcessNodeData, ProcessNodeKind>;
@@ -210,6 +229,19 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     unique: false,
     card: "border-primary/50 bg-primary/10",
     iconChip: "bg-primary/15 text-primary",
+  },
+  ccNode: {
+    kind: "ccNode",
+    label: "抄送节点",
+    group: "任务",
+    shape: "task",
+    icon: Send,
+    target: true,
+    source: true,
+    maxOut: 1,
+    unique: false,
+    card: "border-cyan-500/50 bg-cyan-500/10",
+    iconChip: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400",
   },
   userTask: {
     kind: "userTask",
@@ -479,6 +511,7 @@ export const processNodeTypes = {
   startEvent: EventNode,
   endEvent: EventNode,
   serviceTask: TaskNode,
+  ccNode: TaskNode,
   userTask: TaskNode,
   exclusiveGateway: GatewayNode,
   parallelGateway: GatewayNode,

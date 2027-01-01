@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { AlertTriangle, ChevronRight, Eye, SlidersHorizontal } from "lucide-react";
 import type { Edge } from "@xyflow/react";
 import { cn } from "@/lib/utils";
@@ -21,7 +21,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { selectorInitByIds } from "@/lib/api/user";
 import {
   APPLY_NODE,
   type ProcessFlowNode,
@@ -29,10 +28,9 @@ import {
 } from "@/components/process-flow/nodes";
 import type { ProcessApprovalMode, ProcessAssigneeStrategy } from "@/types";
 import {
-  CandidateDeptsSelect,
-  CandidateRolesSelect,
-  CandidateUsersSelect,
+  CandidatePoolFields,
   parseCsvIds,
+  useCandidateUserNames,
 } from "./CandidateSelects";
 import { InheritMainFormField } from "./InheritMainFormField";
 import { InspectorSection } from "./InspectorPrimitives";
@@ -159,6 +157,7 @@ function buildApprovalPatch(
     patch.candidateDepts = undefined;
     if (current.transferScope === "candidate_pool") patch.transferScope = "all";
     if (current.delegateScope === "candidate_pool") patch.delegateScope = "all";
+    if (current.copyScope === "candidate_pool") patch.copyScope = "all";
   }
   return patch;
 }
@@ -425,37 +424,18 @@ export function UserTaskConfig({
     }
   }
 
-  // 回显候选/转办/委派用户名：合并三处 user ids 去重，拉展示名并入 __names（若无）。
-  useEffect(() => {
-    const ids = Array.from(
-      new Set([
-        ...parseCsvIds(d.candidateUsers),
-        ...parseCsvIds(d.transferUsers),
-        ...parseCsvIds(d.delegateUsers),
-      ]),
-    );
-    const missing = ids.filter((id) => !names[id]);
-    if (missing.length === 0) return;
-    let cancelled = false;
-    selectorInitByIds(missing.map(Number))
-      .then((list) => {
-        if (cancelled) return;
-        const added: Record<string, string> = {};
-        for (const u of list) added[String(u.id)] = u.nickname || u.username;
-        if (Object.keys(added).length > 0) onChange({ __names: { ...names, ...added } });
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-    // names 一并入 dep 会因 onChange 写 __names 而循环，故只读最新；node.id 保证切节点重跑。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [node.id, d.candidateUsers, d.transferUsers, d.delegateUsers]);
-
   function mergeNames(added: Record<string, string>) {
     if (Object.keys(added).length === 0) return;
     onChange({ __names: { ...names, ...added } });
   }
+
+  // 回显候选/转办/委派/抄送用户名。
+  useCandidateUserNames(
+    node.id,
+    [d.candidateUsers, d.transferUsers, d.delegateUsers, d.copyUsers],
+    names,
+    mergeNames,
+  );
 
   function onPassRateBlur() {
     const n = Number(passRate);
@@ -511,6 +491,15 @@ export function UserTaskConfig({
         patch.delegateUsers = undefined;
         patch.delegateRoles = undefined;
         patch.delegateDepts = undefined;
+      }
+    } else if (key === "copy") {
+      if (enable) {
+        patch.copyScope = d.copyScope ?? "all";
+      } else {
+        patch.copyScope = undefined;
+        patch.copyUsers = undefined;
+        patch.copyRoles = undefined;
+        patch.copyDepts = undefined;
       }
     }
     onChange(patch);
@@ -758,43 +747,18 @@ export function UserTaskConfig({
               </div>
             )}
 
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">候选用户</Label>
-              <CandidateUsersSelect
-                value={d.candidateUsers ?? ""}
-                names={names}
-                ordered={isSpecifiedSequential}
-                disabled={readOnly}
-                onChange={(ids, added) => {
-                  onChange({ candidateUsers: ids });
-                  mergeNames(added);
-                }}
-              />
-            </div>
-
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">候选角色</Label>
-              <CandidateRolesSelect
-                value={d.candidateRoles ?? ""}
-                disabled={readOnly}
-                onChange={(ids, added) => {
-                  onChange({ candidateRoles: ids });
-                  mergeNames(added);
-                }}
-              />
-            </div>
-
-            <div className="grid gap-1">
-              <Label className="text-xs text-muted-foreground">候选部门</Label>
-              <CandidateDeptsSelect
-                value={d.candidateDepts ?? ""}
-                disabled={readOnly}
-                onChange={(ids, added) => {
-                  onChange({ candidateDepts: ids });
-                  mergeNames(added);
-                }}
-              />
-            </div>
+            <CandidatePoolFields
+              users={d.candidateUsers ?? ""}
+              roles={d.candidateRoles ?? ""}
+              depts={d.candidateDepts ?? ""}
+              names={names}
+              orderedUsers={isSpecifiedSequential}
+              disabled={readOnly}
+              onChangeUsers={(ids) => onChange({ candidateUsers: ids })}
+              onChangeRoles={(ids) => onChange({ candidateRoles: ids })}
+              onChangeDepts={(ids) => onChange({ candidateDepts: ids })}
+              onMergeNames={mergeNames}
+            />
           </div>
         )}
 

@@ -6,6 +6,7 @@ import {
   getApprovalTaskCounts,
   queryApplicationInstancePage,
   queryApplicationPendingTaskPage,
+  queryApprovalCcPage,
   queryApprovalDoneInstancePage,
   queryApprovalTaskPage,
 } from "@/lib/api/process";
@@ -15,6 +16,7 @@ import type {
   ApprovalTab,
   ApprovalTaskCounts,
   Page,
+  ProcessCcRecord,
   ProcessInstance,
   ProcessQueryBaseParam,
   ProcessTask,
@@ -22,7 +24,8 @@ import type {
 
 type ListResult =
   | { kind: "task"; page: Page<ProcessTask> | null }
-  | { kind: "instance"; page: Page<ProcessInstance> | null };
+  | { kind: "instance"; page: Page<ProcessInstance> | null }
+  | { kind: "cc"; page: Page<ProcessCcRecord> | null };
 
 interface ProcessListParams<TTab extends string> {
   tab: TTab;
@@ -31,6 +34,7 @@ interface ProcessListParams<TTab extends string> {
   size: number;
   refreshKey: number;
   processCategory: string;
+  readStatus?: "0" | "1";
 }
 
 /** Tab 角标数字格式化（0/空隐藏，>99 显示 99+）。 */
@@ -43,14 +47,18 @@ export function formatBadgeCount(n?: number): string | null {
 function useProcessListPage<TTab extends string>(
   params: ProcessListParams<TTab>,
   expectedKind: ListResult["kind"],
-  fetcher: (tab: TTab, base: ProcessQueryBaseParam) => Promise<ListResult>,
+  fetcher: (
+    tab: TTab,
+    base: ProcessQueryBaseParam,
+    readStatus?: "0" | "1",
+  ) => Promise<ListResult>,
 ) {
-  const { tab, search, current, size, refreshKey, processCategory } = params;
+  const { tab, search, current, size, refreshKey, processCategory, readStatus } = params;
   const [result, setResult] = useState<ListResult | null>(null);
   const [loading, setLoading] = useState(true);
 
   // 参数变化时回到加载态（render 期内条件 setState；effect 内只在异步回调 setState）。
-  const depKey = `${tab}|${search}|${current}|${size}|${refreshKey}|${processCategory}`;
+  const depKey = `${tab}|${search}|${current}|${size}|${refreshKey}|${processCategory}|${readStatus ?? ""}`;
   const [prevKey, setPrevKey] = useState(depKey);
   if (prevKey !== depKey) {
     setPrevKey(depKey);
@@ -65,7 +73,7 @@ function useProcessListPage<TTab extends string>(
       size,
       processCategory,
     };
-    fetcher(tab, base)
+    fetcher(tab, base, readStatus)
       .then((res) => {
         if (!cancelled) setResult(res);
       })
@@ -78,14 +86,15 @@ function useProcessListPage<TTab extends string>(
     return () => {
       cancelled = true;
     };
-  }, [tab, search, current, size, refreshKey, processCategory, expectedKind, fetcher]);
+  }, [tab, search, current, size, refreshKey, processCategory, readStatus, expectedKind, fetcher]);
 
   const matched = result?.kind === expectedKind ? result : null;
   const taskPage = matched?.kind === "task" ? matched.page : null;
   const instancePage = matched?.kind === "instance" ? matched.page : null;
+  const ccPage = matched?.kind === "cc" ? matched.page : null;
   const total = matched?.page?.total ?? 0;
 
-  return { loading, taskPage, instancePage, total };
+  return { loading, taskPage, instancePage, ccPage, total };
 }
 
 function fetchApplicationPage(
@@ -100,10 +109,18 @@ function fetchApplicationPage(
 function fetchApprovalPage(
   tab: ApprovalTab,
   base: ProcessQueryBaseParam,
+  readStatus?: "0" | "1",
 ): Promise<ListResult> {
-  return tab === "done"
-    ? queryApprovalDoneInstancePage(base).then((page) => ({ kind: "instance", page }))
-    : queryApprovalTaskPage({ ...base, tab }).then((page) => ({ kind: "task", page }));
+  if (tab === "done") {
+    return queryApprovalDoneInstancePage(base).then((page) => ({ kind: "instance", page }));
+  }
+  if (tab === "cc") {
+    return queryApprovalCcPage({
+      ...base,
+      ...(readStatus ? { readStatus } : {}),
+    }).then((page) => ({ kind: "cc", page }));
+  }
+  return queryApprovalTaskPage({ ...base, tab }).then((page) => ({ kind: "task", page }));
 }
 
 // 申请中心列表：pending 走任务分页（ProcessTask），其余走实例分页（ProcessInstance）。
@@ -115,13 +132,11 @@ export function useApplicationPage(params: ProcessListParams<ApplicationTab>) {
   );
 }
 
-// 审批中心列表：done 走实例分页（ProcessInstance），其余走任务分页（ProcessTask）。
+// 审批中心列表：done 走实例分页，cc 走抄送收件箱分页，其余走任务分页。
 export function useApprovalPage(params: ProcessListParams<ApprovalTab>) {
-  return useProcessListPage(
-    params,
-    params.tab === "done" ? "instance" : "task",
-    fetchApprovalPage,
-  );
+  const kind: ListResult["kind"] =
+    params.tab === "done" ? "instance" : params.tab === "cc" ? "cc" : "task";
+  return useProcessListPage(params, kind, fetchApprovalPage);
 }
 
 // 角标计数共用 hook：仅随 processCategory / refreshKey 刷新（严禁随切 Tab / 翻页 / 搜索重拉或轮询）。

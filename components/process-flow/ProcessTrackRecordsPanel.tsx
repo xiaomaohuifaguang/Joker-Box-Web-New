@@ -22,6 +22,7 @@ const HANDLE_MARKER: Record<string, string> = {
   transfer: "bg-info",
   delegate: "bg-warning",
   resolve_delegate: "bg-info",
+  copy: "bg-info",
   to_claim: "bg-primary",
   to_do: "bg-primary",
 };
@@ -45,6 +46,9 @@ interface HandleExtraInfo {
   toUserName?: string;
   returnToUserId?: string | number;
   returnToUserName?: string;
+  sourceType?: "AUTO" | "MANUAL" | (string & {});
+  ccUserIds?: Array<string | number>;
+  ccUserNames?: string[];
 }
 
 function parseHandleExtra(raw?: string): HandleExtraInfo | null {
@@ -79,6 +83,18 @@ function recordItem(
     (h.taskDefinitionKey != null ? opts?.nodeLabelOf?.(h.taskDefinitionKey) : undefined);
   const extra = parseHandleExtra(h.extra);
   const handleTypeLower = h.handleType?.toLowerCase();
+  const displayUser =
+    userName ||
+    (handleTypeLower === "copy" && extra?.sourceType === "AUTO"
+      ? "系统自动抄送"
+      : undefined);
+  const ccNames =
+    handleTypeLower === "copy"
+      ? (extra?.ccUserNames?.length
+          ? extra.ccUserNames
+          : (extra?.ccUserIds ?? []).map(String)
+        ).filter(Boolean)
+      : [];
   const backTargetName = extra?.targetNodeName || extra?.targetNodeId;
   const directTargetName = extra?.returnToNodeName || extra?.returnToNodeId;
   const degradeOrigName = extra?.originalReturnToNodeName || extra?.originalReturnToNodeId;
@@ -103,14 +119,14 @@ function recordItem(
         <Badge variant={t.variant} className="shrink-0 text-xs">
           {t.label}
         </Badge>
-        {userName && (
+        {displayUser && (
           <span
             className={cn(
               "min-w-0 flex-1 truncate text-sm",
               !(opts?.showNode && nodeName) && "font-medium",
             )}
           >
-            {userName}
+            {displayUser}
           </span>
         )}
       </div>
@@ -143,6 +159,11 @@ function recordItem(
       {handleTypeLower === "resolve_delegate" && returnToUserDisplay && (
         <div className="mt-1 text-[11px] text-muted-foreground">
           回复并归还给「{returnToUserDisplay}」
+        </div>
+      )}
+      {handleTypeLower === "copy" && ccNames.length > 0 && (
+        <div className="mt-1 break-words text-[11px] leading-relaxed text-muted-foreground">
+          抄送给：{ccNames.join("、")}
         </div>
       )}
       {extra?.directReturned && directTargetName && (

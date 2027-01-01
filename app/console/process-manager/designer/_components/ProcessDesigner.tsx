@@ -117,6 +117,9 @@ import {
   type HelperGuideLines,
 } from "@/components/process-flow/HelperLines";
 import { InspectorSection, CompactMetaHeader } from "./InspectorPrimitives";
+import { parseCsvIds, useCandidateUserNames } from "./CandidateSelects";
+import { CcNodeConfig } from "./CcNodeConfig";
+import { ScopeCandidateFields } from "./ScopeCandidateFields";
 import { UserTaskConfig } from "./UserTaskConfig";
 import { ServiceTaskConfig } from "./ServiceTaskConfig";
 import { InheritMainFormField } from "./InheritMainFormField";
@@ -826,19 +829,21 @@ function DesignerInner({
   // 开始节点 id（按 type=startEvent 找，不写死 "start"——rawData 回填的老流程开始节点 id 未必是 start）。
   const startNodeId = useMemo(() => nodes.find((n) => n.type === "startEvent")?.id ?? null, [nodes]);
 
-  // 开始节点 ↔ 申请节点（id=applyNode）的「表单配置」双向同步：仅 inheritMainForm/fieldPermissions 两个 key。
-  // 改任一节点的表单配置就镜像到另一节点（存在才同步）；其它字段（名称/备注/审批等）与普通用户任务一律不同步。
+  // 开始节点 ↔ 申请节点（id=applyNode）双向同步：表单权限（inheritMainForm/fieldPermissions）与发起抄送配置。
+  // 改任一节点的受控字段就镜像到另一节点（存在才同步）；其它字段与普通用户任务一律不同步。
   const FORM_CONFIG_KEYS = ["inheritMainForm", "fieldPermissions"] as const;
+  const COPY_POOL_KEYS = ["copyScope", "copyUsers", "copyRoles", "copyDepts"] as const;
   function updateSelected(patch: Partial<ProcessNodeData>) {
     if (!selectedNode) return;
+    const isStart = selectedNode.type === "startEvent";
+    const isApply = selectedNode.id === APPLY_NODE.nodeId;
+    const syncTargetId = isStart ? APPLY_NODE.nodeId : isApply ? startNodeId : null;
     const isFormConfig = FORM_CONFIG_KEYS.some((k) => k in patch);
-    const syncTargetId =
-      selectedNode.type === "startEvent"
-        ? APPLY_NODE.nodeId
-        : selectedNode.id === APPLY_NODE.nodeId
-          ? startNodeId
-          : null;
-    const shouldSync = isFormConfig && syncTargetId != null;
+    const isCopyConfig =
+      "allowCopy" in patch ||
+      "actionButtons" in patch ||
+      COPY_POOL_KEYS.some((k) => k in patch);
+    const shouldSync = syncTargetId != null && (isFormConfig || isCopyConfig);
     setNodes((nds) =>
       nds.map((n) => {
         if (n.id === selectedNode.id) return { ...n, data: { ...n.data, ...patch } };
@@ -846,7 +851,28 @@ function DesignerInner({
           const sub: Partial<ProcessNodeData> = {};
           if ("inheritMainForm" in patch) sub.inheritMainForm = patch.inheritMainForm;
           if ("fieldPermissions" in patch) sub.fieldPermissions = patch.fieldPermissions;
-          return { ...n, data: { ...n.data, ...sub } };
+
+          if (isStart && "allowCopy" in patch) {
+            const btns = parseCsvIds(n.data.actionButtons);
+            const hasCopy = btns.includes("copy");
+            if (patch.allowCopy && !hasCopy) {
+              sub.actionButtons = [...btns, "copy"].join(",");
+            } else if (!patch.allowCopy && hasCopy) {
+              sub.actionButtons = btns.filter((b) => b !== "copy").join(",");
+              for (const k of COPY_POOL_KEYS) sub[k] = undefined;
+            }
+          }
+          if (isApply && "actionButtons" in patch) {
+            const nextHasCopy = parseCsvIds(patch.actionButtons).includes("copy");
+            sub.allowCopy = nextHasCopy;
+            if (!nextHasCopy) {
+              for (const k of COPY_POOL_KEYS) sub[k] = undefined;
+            }
+          }
+          for (const k of COPY_POOL_KEYS) {
+            if (k in patch) sub[k] = patch[k];
+          }
+          return Object.keys(sub).length > 0 ? { ...n, data: { ...n.data, ...sub } } : n;
         }
         return n;
       }),
@@ -1033,16 +1059,38 @@ function DesignerInner({
       };
 
       // 申请节点预设：固定 id=applyNode（全图唯一），落库 type=userTask + 预置申请人自审配置。
+      // 若画布已存在 startEvent，初始镜像其表单权限与发起抄送配置。
       if (kind === APPLY_NODE.kind) {
         if (nodes.some((n) => n.id === APPLY_NODE.nodeId)) {
           toast.info(`「${APPLY_NODE.label}」已存在，唯一`);
           return;
         }
+        const startNode = nodes.find((n) => n.type === "startEvent");
+        const mirroredCopy = startNode?.data.allowCopy === true;
+        const applyData: ProcessNodeData = {
+          label: APPLY_NODE.nodeLabel,
+          ...APPLY_NODE.data,
+          ...(startNode?.data.inheritMainForm !== undefined
+            ? { inheritMainForm: startNode.data.inheritMainForm }
+            : {}),
+          ...(startNode?.data.fieldPermissions !== undefined
+            ? { fieldPermissions: startNode.data.fieldPermissions }
+            : {}),
+          ...(mirroredCopy
+            ? {
+                actionButtons: [...parseCsvIds(APPLY_NODE.data.actionButtons), "copy"].join(","),
+                copyScope: startNode.data.copyScope ?? "all",
+                copyUsers: startNode.data.copyUsers,
+                copyRoles: startNode.data.copyRoles,
+                copyDepts: startNode.data.copyDepts,
+              }
+            : {}),
+        };
         const node: ProcessFlowNode = {
           id: APPLY_NODE.nodeId,
           type: "userTask",
           position: centerPos("userTask"),
-          data: { label: APPLY_NODE.nodeLabel, ...APPLY_NODE.data },
+          data: applyData,
         };
         setNodes((nds) => nds.concat(node));
         const edgeId = hitEdgeIdAt(e.clientX, e.clientY);
@@ -1960,16 +2008,42 @@ function NodeConfig({
   onChange: (patch: Partial<ProcessNodeData>) => void;
 }) {
   const meta = PROCESS_NODE_REGISTRY[(node.type as ProcessNodeKind) ?? "serviceTask"];
+  const names = node.data.__names ?? {};
+  const mergeNames = (added: Record<string, string>) => {
+    if (Object.keys(added).length === 0) return;
+    onChange({ __names: { ...names, ...added } });
+  };
+  // startEvent 发起抄送用户名回显（无条件调用保持 Hook 顺序稳定）。
+  useCandidateUserNames(
+    node.id,
+    node.type === "startEvent" ? [node.data.copyUsers] : [],
+    names,
+    mergeNames,
+  );
   const forceBasicToken = highlightField === "label" ? `${highlightSeq}:${highlightField}` : null;
   const forceFormToken =
     highlightField === "inheritMainForm" || highlightField === "fieldPermissions"
       ? `${highlightSeq}:${highlightField}`
       : null;
+  const forceStartCopyToken =
+    highlightField === "allowCopy" ||
+    highlightField === "copyScope" ||
+    highlightField === "copyUsers"
+      ? `${highlightSeq}:${highlightField}`
+      : null;
+  const forceCcToken = highlightField === "ccUsers" ? `${highlightSeq}:${highlightField}` : null;
   const forceServiceToken =
     highlightField === "delegateExpression" || highlightField === "async"
       ? `${highlightSeq}:${highlightField}`
       : null;
   const fieldPermCount = node.data.fieldPermissions?.length ?? 0;
+  const hasApplyNode = nodes.some((n) => n.id === APPLY_NODE.nodeId);
+  const startAllowCopy = node.data.allowCopy === true;
+  const startCopyScope = node.data.copyScope ?? "all";
+  const ccPoolCount =
+    parseCsvIds(node.data.ccUsers).length +
+    parseCsvIds(node.data.ccRoles).length +
+    parseCsvIds(node.data.ccDepts).length;
 
   return (
     <div className="divide-y divide-border/70">
@@ -2035,25 +2109,119 @@ function NodeConfig({
         />
       )}
 
-      {/* startEvent 专属：表单权限（继承主表单字段） */}
+      {/* startEvent 专属：表单权限 + 发起抄送 */}
       {node.type === "startEvent" && (
+        <>
+          <InspectorSection
+            title="表单权限"
+            summary={
+              node.data.inheritMainForm
+                ? fieldPermCount > 0
+                  ? `已设 ${fieldPermCount} 项`
+                  : "已继承主表单"
+                : "未继承"
+            }
+            forceOpenToken={forceFormToken}
+          >
+            <InheritMainFormField
+              value={node.data.inheritMainForm ?? false}
+              fieldPermissions={node.data.fieldPermissions ?? []}
+              formId={formId}
+              formVersion={formVersion}
+              mainFormBound={mainFormBound}
+              readOnly={readOnly}
+              highlightField={highlightField}
+              onChange={onChange}
+            />
+          </InspectorSection>
+
+          <InspectorSection
+            title="发起抄送"
+            summary={startAllowCopy ? "已允许" : "未开启"}
+            forceOpenToken={forceStartCopyToken}
+          >
+            <div
+              data-validation-field="allowCopy"
+              className={cn(
+                "flex items-center justify-between gap-2",
+                validationFieldHighlight(highlightField, "allowCopy"),
+              )}
+            >
+              <Label htmlFor="start-allow-copy" className="text-xs">
+                允许发起时抄送
+                {hasApplyNode && (
+                  <span className="block text-[11px] font-normal text-muted-foreground">
+                    与「申请节点」抄送配置自动保持同步
+                  </span>
+                )}
+              </Label>
+              <Switch
+                id="start-allow-copy"
+                checked={startAllowCopy}
+                disabled={readOnly}
+                onCheckedChange={(checked) => {
+                  const enable = checked === true;
+                  onChange(
+                    enable
+                      ? { allowCopy: true, copyScope: node.data.copyScope ?? "all" }
+                      : {
+                          allowCopy: false,
+                          copyScope: undefined,
+                          copyUsers: undefined,
+                          copyRoles: undefined,
+                          copyDepts: undefined,
+                        },
+                  );
+                }}
+              />
+            </div>
+
+            {startAllowCopy && (
+              <ScopeCandidateFields
+                scopeLabel="抄送选人范围"
+                poolTitle="发起抄送候选池"
+                scopeField="copyScope"
+                usersField="copyUsers"
+                scope={startCopyScope}
+                users={node.data.copyUsers ?? ""}
+                roles={node.data.copyRoles ?? ""}
+                depts={node.data.copyDepts ?? ""}
+                names={names}
+                readOnly={readOnly}
+                highlightField={highlightField}
+                allowCandidatePool={false}
+                hideCandidatePoolOption
+                bottomPad
+                candidatePoolDisabledNote="（发起节点不可用）"
+                candidatePoolWarning="发起节点不允许使用审批候选池，请切换为其他范围。"
+                onChangeScope={(v) => {
+                  const patch: Partial<ProcessNodeData> = { copyScope: v };
+                  if (v !== "specified") {
+                    patch.copyUsers = undefined;
+                    patch.copyRoles = undefined;
+                    patch.copyDepts = undefined;
+                  }
+                  onChange(patch);
+                }}
+                onChangeUsers={(ids) => onChange({ copyUsers: ids || undefined })}
+                onChangeRoles={(ids) => onChange({ copyRoles: ids || undefined })}
+                onChangeDepts={(ids) => onChange({ copyDepts: ids || undefined })}
+                onMergeNames={mergeNames}
+              />
+            )}
+          </InspectorSection>
+        </>
+      )}
+
+      {/* ccNode 专属：自动抄送对象 */}
+      {node.type === "ccNode" && (
         <InspectorSection
-          title="表单权限"
-          summary={
-            node.data.inheritMainForm
-              ? fieldPermCount > 0
-                ? `已设 ${fieldPermCount} 项`
-                : "已继承主表单"
-              : "未继承"
-          }
-          forceOpenToken={forceFormToken}
+          title="抄送对象"
+          summary={ccPoolCount > 0 ? `已配 ${ccPoolCount} 项` : "未配置"}
+          forceOpenToken={forceCcToken}
         >
-          <InheritMainFormField
-            value={node.data.inheritMainForm ?? false}
-            fieldPermissions={node.data.fieldPermissions ?? []}
-            formId={formId}
-            formVersion={formVersion}
-            mainFormBound={mainFormBound}
+          <CcNodeConfig
+            node={node}
             readOnly={readOnly}
             highlightField={highlightField}
             onChange={onChange}
@@ -2077,7 +2245,10 @@ function NodeConfig({
         </InspectorSection>
       )}
 
-      {node.type !== "userTask" && node.type !== "serviceTask" && node.type !== "startEvent" && (
+      {node.type !== "userTask" &&
+        node.type !== "serviceTask" &&
+        node.type !== "ccNode" &&
+        node.type !== "startEvent" && (
         <div className="p-3.5">
           <p
             data-validation-field="defaultFlow"

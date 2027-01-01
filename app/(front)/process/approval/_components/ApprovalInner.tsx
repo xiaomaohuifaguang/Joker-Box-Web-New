@@ -6,6 +6,7 @@ import { Send } from "lucide-react";
 import { Container } from "@/components/Container";
 import { MenuIcon } from "@/components/menuIcons";
 import { useActiveMenu } from "@/hooks/useActiveMenu";
+import { markProcessCcRead } from "@/lib/api/process";
 import { processTypeName, DEFAULT_PROCESS_TYPE } from "@/lib/process-types";
 import { PERMISSION_SCOPE, type ApprovalTab } from "@/types";
 import { ApprovalListPanel } from "./ApprovalListPanel";
@@ -79,7 +80,7 @@ export function ApprovalInner({ processType }: { processType?: string }) {
   const menuTitle =
     activeMenu?.name?.trim() || `${processTypeName(processType)}审批中心`;
   const menuDesc =
-    activeMenu?.description?.trim() || "处理待办、待认领、我委派的与已办审批任务。";
+    activeMenu?.description?.trim() || "处理待办、待认领、我委派的、抄送我的与已办审批任务。";
   const menuIcon = activeMenu?.icon;
 
   // 浏览器前进/后退：popstate 直接用 window.location 重算（useSearchParams 在静态导出下可能滞后）。
@@ -151,6 +152,15 @@ export function ApprovalInner({ processType }: { processType?: string }) {
         onView={(id, taskId) =>
           go({ name: "detail", kind: "view", instanceId: id, taskId })
         }
+        onOpenCc={(instanceId, unread) => {
+          if (unread) {
+            void markProcessCcRead(instanceId)
+              .catch(() => {})
+              .finally(() => setRefreshKey((k) => k + 1));
+          }
+          go({ name: "detail", kind: "view", instanceId });
+        }}
+        onCountsDirty={() => setRefreshKey((k) => k + 1)}
         onOpenTask={(instanceId, taskId, claim) =>
           go({
             name: "detail",

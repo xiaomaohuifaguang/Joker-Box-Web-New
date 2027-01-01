@@ -8,6 +8,8 @@ import type {
   BackTargetNode,
   DeployedProcessDefinition,
   Page,
+  ProcessCcPageParam,
+  ProcessCcRecord,
   ProcessDefinition,
   ProcessDefinitionAddPayload,
   ProcessDefinitionPageParam,
@@ -22,8 +24,9 @@ import type {
   ProcessStartPayload,
   ProcessTask,
   ProcessTaskBackPayload,
+  ProcessTaskCandidateAction,
   ProcessTaskClaimPayload,
-  ProcessTaskDelegateAction,
+  ProcessTaskCopyPayload,
   ProcessTaskDelegatePayload,
   ProcessTaskPassPayload,
   ProcessTaskRejectPayload,
@@ -180,6 +183,18 @@ export async function getProcessDefinitionStartInfo(
   return data;
 }
 
+// 懒加载发起页/草稿页手动抄送候选人（仅 specified 范围）：GET /processDefinition/startCopyCandidates。
+export async function getStartCopyCandidates(
+  id: number,
+  version?: string,
+): Promise<SelectorUser[]> {
+  const { data } = await api.get<SelectorUser[]>(
+    "/processDefinition/startCopyCandidates",
+    version ? { id, version } : { id },
+  );
+  return data ?? [];
+}
+
 // ===== 流程实例管理（/processInstance/*）=====
 
 // 申请中心·我的申请流程分页：POST /processInstance/application/page，body ApplicationInstanceQueryDTO。
@@ -202,6 +217,33 @@ export async function queryApprovalDoneInstancePage(
     { body: params },
   );
   return data;
+}
+
+// 审批中心·抄送我的分页：POST /processInstance/approval/ccPage，body ProcessCcQueryDTO。
+export async function queryApprovalCcPage(
+  params: ProcessCcPageParam,
+): Promise<Page<ProcessCcRecord>> {
+  const { data } = await api.post<Page<ProcessCcRecord>>(
+    "/processInstance/approval/ccPage",
+    { body: params },
+  );
+  return data;
+}
+
+// 标记单条抄送已读（幂等）：POST /processInstance/approval/ccRead，body { instanceId }。
+export async function markProcessCcRead(instanceId: number): Promise<void> {
+  await api.post<unknown>("/processInstance/approval/ccRead", {
+    body: { instanceId },
+  });
+}
+
+// 按分类一键全部标记抄送已读：POST /processInstance/approval/ccReadAll，body { processCategory }。
+export async function markAllProcessCcRead(
+  processCategory: string,
+): Promise<void> {
+  await api.post<unknown>("/processInstance/approval/ccReadAll", {
+    body: { processCategory },
+  });
 }
 
 // 申请中心·Tab 角标计数：GET /processInstance/application/counts，query ?processCategory=。
@@ -331,16 +373,23 @@ export async function getAvailableBackTargets(
   return data;
 }
 
-// 懒加载转办/委派候选人列表（仅 candidate_pool / specified 范围）：GET /processTask/actionCandidates。
+// 懒加载转办/委派/抄送候选人列表（仅 candidate_pool / specified 范围）：GET /processTask/actionCandidates。
 export async function getTaskActionCandidates(
   taskId: string,
-  action: ProcessTaskDelegateAction,
+  action: ProcessTaskCandidateAction,
 ): Promise<SelectorUser[]> {
   const { data } = await api.get<SelectorUser[]>(
     "/processTask/actionCandidates",
     { taskId, action },
   );
   return data ?? [];
+}
+
+// 任务办理页手动抄送（含申请中心驳回重提页，不改任务状态与表单数据）：POST /processTask/copy。
+export async function copyProcessTask(
+  payload: ProcessTaskCopyPayload,
+): Promise<void> {
+  await api.post<unknown>("/processTask/copy", { body: payload });
 }
 
 // 转办任务给目标审批人：POST /processTask/transfer。
