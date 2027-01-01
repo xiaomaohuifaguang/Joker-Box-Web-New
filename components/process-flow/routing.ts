@@ -53,7 +53,7 @@ const NODE_PAD = 16;
 const STUB_LEN = 18;
 const OUTER_MARGIN = 36;
 const SNAP_EPS = 6;
-const CORNER_RADIUS = 8;
+const CORNER_RADIUS = 14;
 
 const BEND_COST = 90;
 const OVERLAP_COST = 360;
@@ -75,12 +75,12 @@ export function getNodeDimensions(n: ProcessFlowNode): { w: number; h: number } 
   const shape = PROCESS_NODE_REGISTRY[kind]?.shape ?? "task";
   const fallback =
     shape === "task"
-      ? { w: 128, h: 32 }
+      ? { w: 204, h: 70 }
       : shape === "gateway"
-        ? { w: 56, h: 56 }
+        ? { w: 60, h: 60 }
         : kind === "endEvent"
-          ? { w: 44, h: 44 }
-          : { w: 40, h: 40 };
+          ? { w: 48, h: 48 }
+          : { w: 44, h: 44 };
   return {
     w: n.measured?.width ?? fallback.w,
     h: n.measured?.height ?? fallback.h,
@@ -147,7 +147,7 @@ export function pickBestPorts(
   return { sourceSide: "bottom", targetSide: "bottom" };
 }
 
-function sideNormal(side: PortSide): Point {
+export function sideNormal(side: PortSide): Point {
   switch (side) {
     case "right":
       return { x: 1, y: 0 };

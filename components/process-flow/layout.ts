@@ -17,7 +17,7 @@ const ELK_LAYOUT_OPTIONS: Record<string, string> = {
   "elk.layered.crossingMinimization.strategy": "LAYER_SWEEP",
   "elk.layered.cycleBreaking.strategy": "GREEDY",
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
-  "elk.spacing.nodeNode": "64",
+  "elk.spacing.nodeNode": "68",
   "elk.layered.spacing.nodeNodeBetweenLayers": "120",
   "elk.layered.spacing.edgeNodeBetweenLayers": "36",
   "elk.layered.spacing.edgeEdgeBetweenLayers": "22",

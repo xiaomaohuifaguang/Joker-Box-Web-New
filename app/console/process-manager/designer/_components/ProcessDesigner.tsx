@@ -10,14 +10,21 @@ import {
   useNodesState,
   useEdgesState,
   useReactFlow,
+  useUpdateNodeInternals,
   type Connection,
   type Edge,
+  type EdgeChange,
   type FinalConnectionState,
   type NodeChange,
   type Node,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import {
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignHorizontalDistributeCenter,
+  AlignStartHorizontal,
+  AlignStartVertical,
   ArrowLeft,
   Database,
   GitBranch,
@@ -27,6 +34,7 @@ import {
   PanelRightClose,
   PanelRightOpen,
   Play,
+  Redo2,
   RotateCcw,
   Save,
   ShieldCheck,
@@ -80,6 +88,7 @@ import { ProcessLeftDrawer } from "./ProcessLeftDrawer";
 import { ProcessRunPanel } from "./ProcessRunPanel";
 import {
   APPLY_NODE,
+  FlowNodeInteractionContext,
   PROCESS_NODE_REGISTRY,
   hitEdgeIdAt,
   nextKindLabel,
@@ -92,6 +101,7 @@ import {
 } from "@/components/process-flow/nodes";
 import {
   applyEdgeVisual,
+  canvasBackdropColor,
   createEdge,
   edgesFromRaw,
   nodeSizeFor,
@@ -130,11 +140,60 @@ import {
 } from "./ProcessValidationPanel";
 
 const initialNodes: ProcessFlowNode[] = [
-  { id: "start", type: "startEvent", position: { x: 120, y: 140 }, data: { label: "开始" } },
+  { id: "start", type: "startEvent", position: { x: 100, y: 140 }, data: { label: "开始" } },
   { id: "end", type: "endEvent", position: { x: 560, y: 140 }, data: { label: "结束" } },
 ];
 const initialEdges: Edge[] = [];
 const EMPTY_PAYLOAD: Record<string, unknown> = {};
+const MAX_HISTORY = 30;
+const PICKER_NODE_KINDS: ProcessNodeKind[] = [
+  "userTask",
+  "ccNode",
+  "serviceTask",
+  "exclusiveGateway",
+  "inclusiveGateway",
+  "parallelGateway",
+];
+
+interface GraphSnapshot {
+  nodes: ProcessFlowNode[];
+  edges: Edge[];
+}
+
+interface PickerMenuState {
+  kind: "edge-insert" | "node-append";
+  targetId: string;
+  x: number;
+  y: number;
+}
+
+function cloneSnapshot(nodes: ProcessFlowNode[], edges: Edge[]): GraphSnapshot {
+  return {
+    nodes: nodes.map((n) => ({
+      ...n,
+      dragging: false,
+      position: { ...n.position },
+      data: structuredClone(n.data),
+    })),
+    edges: edges.map((e) => ({
+      ...e,
+      data: e.data != null ? structuredClone(e.data) : undefined,
+    })),
+  };
+}
+
+function defaultNodeData(kind: ProcessNodeKind, nodes: ProcessFlowNode[]): ProcessNodeData {
+  return {
+    label: nextKindLabel(kind, nodes),
+    ...(kind === "userTask"
+      ? {
+          assigneeStrategy: "specified",
+          approvalMode: "single",
+          actionButtons: "pass",
+        }
+      : {}),
+  };
+}
 
 // 生成节点 id 后缀：randomId() 去连字符；crypto.randomUUID 是安全上下文(Secure Context)限定 API，
 // nginx 部署后走 http://<内网IP/域名> 非安全上下文时没有它（randomId 内已兜底时间戳+随机数）。结果仍以 n_ 字母开头、仅字母数字，符合 NCName。
@@ -301,13 +360,41 @@ function DesignerInner({
   const [menu, setMenu] = useState<{ nodeId: string; x: number; y: number } | null>(null);
   // 模拟运行：null=未运行；{running} 运行中 / 已结束（running=false）。activeIds=画布高亮节点。
   const [sim, setSim] = useState<{ running: boolean; runKey: number; activeIds: string[] } | null>(null);
-  // 拖节点插入连线：当前拖动命中的 edge id（高亮提示「松手会插进去」）。
+  // 拖节点插入连线：当前拖动命中的 edge id（高亮提示「松手插入此处」）。
   const [hoverEdgeId, setHoverEdgeId] = useState<string | null>(null);
+  // 悬停连线显示 + 快捷插入（与 drag-on-edge 的 hoverEdgeId 隔离，180ms 离开缓冲防断焦）。
+  const [edgeHoverId, setEdgeHoverId] = useState<string | null>(null);
+  const [pickerMenu, setPickerMenu] = useState<PickerMenuState | null>(null);
+  const [editingNodeId, setEditingNodeId] = useState<string | null>(null);
+  const pickerMenuRef = useRef<HTMLDivElement>(null);
+  const edgeLeaveTimerRef = useRef<number | null>(null);
   // 悬停聚焦：当前悬停的节点/连线（选中态由 selectedNode/selectedEdge 派生，悬停优先）。
   const [hoverFocus, setHoverFocus] = useState<{ kind: "node" | "edge"; id: string } | null>(null);
-  // 一键整理布局：整理中 flag + 整理前坐标快照（一次性「撤销整理」用，恢复后清空）。
+  // 一键整理布局：整理中 flag。
   const [layouting, setLayouting] = useState(false);
-  const [layoutSnapshot, setLayoutSnapshot] = useState<Record<string, { x: number; y: number }> | null>(null);
+  // 统一撤销 / 重做历史栈（上限 30 步，合并单一状态防 React 19 Strict Mode updater 双压栈）。
+  const [history, setHistory] = useState<{ past: GraphSnapshot[]; future: GraphSnapshot[] }>({
+    past: [],
+    future: [],
+  });
+  const historyRef = useRef(history);
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  const dragSnapRef = useRef<GraphSnapshot | null>(null);
+  useEffect(() => {
+    historyRef.current = history;
+  }, [history]);
+  useEffect(() => {
+    nodesRef.current = nodes;
+    edgesRef.current = edges;
+  }, [nodes, edges]);
+  const pushHistory = useCallback((explicitSnap?: GraphSnapshot) => {
+    const snap = explicitSnap ?? cloneSnapshot(nodesRef.current, edgesRef.current);
+    setHistory((h) => ({
+      past: h.past.length >= MAX_HISTORY ? [...h.past.slice(h.past.length - MAX_HISTORY + 1), snap] : [...h.past, snap],
+      future: [],
+    }));
+  }, []);
   // 正在拖拽连线（显示所有合法锚点 + 暂停 focus dim，方便瞄准目标节点）。
   const [isConnecting, setIsConnecting] = useState(false);
   // 拖动节点时的中心/边缘对齐参考线（松手清空）。
@@ -315,8 +402,105 @@ function DesignerInner({
   // 右栏上下文：点空白（onPaneClick）显流程配置；点节点（有 selectedNode）显节点配置。
   const [paneActive, setPaneActive] = useState(false);
   const { screenToFlowPosition, getEdge, fitView } = useReactFlow();
+  const updateNodeInternals = useUpdateNodeInternals();
 
   const editing = !readOnly && !sim;
+  const activeInsertEdgeId = pickerMenu?.kind === "edge-insert" ? pickerMenu.targetId : null;
+
+  const onEdgeEnter = useCallback((edgeId: string) => {
+    if (edgeLeaveTimerRef.current != null) {
+      window.clearTimeout(edgeLeaveTimerRef.current);
+      edgeLeaveTimerRef.current = null;
+    }
+    setEdgeHoverId(edgeId);
+  }, []);
+
+  const onEdgeLeave = useCallback(() => {
+    if (edgeLeaveTimerRef.current != null) {
+      window.clearTimeout(edgeLeaveTimerRef.current);
+    }
+    edgeLeaveTimerRef.current = window.setTimeout(() => {
+      edgeLeaveTimerRef.current = null;
+      setEdgeHoverId(null);
+    }, 180);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (edgeLeaveTimerRef.current != null) window.clearTimeout(edgeLeaveTimerRef.current);
+    };
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const { past, future } = historyRef.current;
+    if (past.length === 0) return;
+    const target = past[past.length - 1];
+    const current = cloneSnapshot(nodesRef.current, edgesRef.current);
+    setHistory({ past: past.slice(0, -1), future: [...future, current] });
+    setNodes(target.nodes);
+    setEdges(target.edges);
+    requestAnimationFrame(() => updateNodeInternals(target.nodes.map((n) => n.id)));
+  }, [setNodes, setEdges, updateNodeInternals]);
+
+  const handleRedo = useCallback(() => {
+    const { past, future } = historyRef.current;
+    if (future.length === 0) return;
+    const target = future[future.length - 1];
+    const current = cloneSnapshot(nodesRef.current, edgesRef.current);
+    setHistory({ past: [...past, current], future: future.slice(0, -1) });
+    setNodes(target.nodes);
+    setEdges(target.edges);
+    requestAnimationFrame(() => updateNodeInternals(target.nodes.map((n) => n.id)));
+  }, [setNodes, setEdges, updateNodeInternals]);
+
+  useEffect(() => {
+    if (!editing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      if (e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        handleUndo();
+      } else if (
+        (e.key.toLowerCase() === "z" && e.shiftKey) ||
+        e.key.toLowerCase() === "y"
+      ) {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editing, handleUndo, handleRedo]);
+
+  useEffect(() => {
+    if (!pickerMenu) return;
+    const onPointer = (e: PointerEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!el) return;
+      if (pickerMenuRef.current?.contains(el)) return;
+      if (el.closest("[data-edge-insert-trigger]")) return;
+      setPickerMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPickerMenu(null);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [pickerMenu]);
 
   // 清空/换表单/换版本后重置依赖主表单的配置：
   //   节点「继承主表单字段」勾选 + 字段权限（失去前提）；网关出边 CUSTOM 的 ruleTree（字段=主表单字段，已失效）。
@@ -577,6 +761,7 @@ function DesignerInner({
           ((chosenSrc && chosenSrc !== auto.sourceSide) ||
             (chosenTgt && chosenTgt !== auto.targetSide)),
       );
+      pushHistory();
       setEdges((eds) =>
         addEdge(
           createEdge(connection.source!, connection.target!, {
@@ -588,7 +773,7 @@ function DesignerInner({
         ),
       );
     },
-    [checkLink, nodes, setEdges],
+    [checkLink, nodes, pushHistory, setEdges],
   );
 
   // 拉线松手在目标节点本体上（未对准小锚点）时自动吸附并按最优端口连线，极大改善连线手感。
@@ -617,6 +802,7 @@ function DesignerInner({
       const sourceHandle = fromSide ?? auto?.sourceSide;
       const targetHandle = auto?.targetSide;
       const portLocked = Boolean(auto && fromSide && fromSide !== auto.sourceSide);
+      pushHistory();
       setEdges((eds) =>
         addEdge(
           createEdge(fromId, hitNodeId, {
@@ -628,7 +814,7 @@ function DesignerInner({
         ),
       );
     },
-    [editing, checkLink, nodes, setEdges],
+    [editing, checkLink, nodes, pushHistory, setEdges],
   );
 
   // 选中连线后拖动任一端点重连（换节点或换锚点，保留原边 label/条件配置，清空旧手动折点）。
@@ -649,6 +835,7 @@ function DesignerInner({
         auto &&
           ((sHandle && sHandle !== auto.sourceSide) || (tHandle && tHandle !== auto.targetSide)),
       );
+      pushHistory();
       setEdges((eds) =>
         reconnectEdge(oldEdge, { ...newConn, sourceHandle: sHandle, targetHandle: tHandle }, eds).map((e) => {
           if (e.source !== newConn.source || e.target !== newConn.target) return e;
@@ -665,7 +852,7 @@ function DesignerInner({
         }),
       );
     },
-    [editing, checkLink, nodes, setEdges],
+    [editing, checkLink, nodes, pushHistory, setEdges],
   );
 
   // 手动拖动正交线中间段微调走线（传 undefined 即重置为自动避障路由）。
@@ -699,11 +886,13 @@ function DesignerInner({
   );
 
   // 把 nodeId 插入 edgeId 中间：A→B 拆成 A→nodeId（保留原边 label/data 等语义）→ nodeId→B。
+  // overrideNodes：顺延下游节点后传入最新节点列表，避免闭包读取顺延前旧坐标导致选口偏差。
   const insertIntoEdge = useCallback(
-    (nodeId: string, edgeId: string, droppedNode?: ProcessFlowNode) => {
+    (nodeId: string, edgeId: string, droppedNode?: ProcessFlowNode, overrideNodes?: ProcessFlowNode[]) => {
       const edge = getEdge(edgeId);
       if (!edge) return;
-      const node = droppedNode ?? nodes.find((n) => n.id === nodeId);
+      const nodePool = overrideNodes ?? nodes;
+      const node = droppedNode ?? nodePool.find((n) => n.id === nodeId);
       if (!node) return;
       if (!canInsertKind((node.type as ProcessNodeKind) ?? "serviceTask")) {
         toast.info("开始/结束节点不能插入连线中间");
@@ -718,8 +907,8 @@ function DesignerInner({
       setEdges((eds) =>
         eds.flatMap((e) => {
           if (e.id !== edgeId) return [e];
-          const src = nodes.find((n) => n.id === e.source);
-          const tgt = nodes.find((n) => n.id === e.target);
+          const src = nodePool.find((n) => n.id === e.source);
+          const tgt = nodePool.find((n) => n.id === e.target);
           const p1 = src ? pickBestPorts(buildNodeBox(src), buildNodeBox(node)) : null;
           const p2 = tgt ? pickBestPorts(buildNodeBox(node), buildNodeBox(tgt)) : null;
           return [
@@ -779,14 +968,13 @@ function DesignerInner({
   );
 
   // ===== 一键整理布局（ELK layered 正交分层，方向 RIGHT）=====
-  // 动态 import 懒加载 elkjs，不进首屏 bundle；整理前拍坐标快照供「撤销整理」一次性还原，
-  // 整理后重排四向智能端口 + 清空旧手动折点 + fitView。
+  // 动态 import 懒加载 elkjs，不进首屏 bundle；整理前压入统一撤销栈，整理后重排四向智能端口 + 清空旧手动折点 + fitView。
   async function autoLayout() {
     if (layouting) return;
     setLayouting(true);
     try {
       const laidOut = await layoutProcessGraph(nodes, edges);
-      setLayoutSnapshot(Object.fromEntries(nodes.map((n) => [n.id, { ...n.position }])));
+      pushHistory();
       setNodes(laidOut);
       // 端口按新坐标重排，并清空旧手动折点/锁口。
       const byId = new Map(laidOut.map((n) => [n.id, n]));
@@ -798,7 +986,7 @@ function DesignerInner({
         }),
       );
       setTimeout(() => fitView({ padding: 0.2, duration: 300 }), 50);
-      toast.success("已自动整理布局，可点「撤销整理」还原");
+      toast.success("已自动整理布局，可点撤销还原");
     } catch {
       toast.error("自动整理失败");
     } finally {
@@ -806,25 +994,19 @@ function DesignerInner({
     }
   }
 
-  // 撤销整理：恢复快照坐标 + 按恢复后坐标重排扇出锚点（一次性，恢复即清快照）。
-  function undoAutoLayout() {
-    if (!layoutSnapshot) return;
-    const snap = layoutSnapshot;
-    setLayoutSnapshot(null);
-    const restored = nodes.map((n) => (snap[n.id] ? { ...n, position: snap[n.id] } : n));
-    setNodes(restored);
-    const byId = new Map(restored.map((n) => [n.id, n]));
-    setEdges((eds) =>
-      eds.map((e) => {
-        const { sourceHandle, targetHandle } = resolveEdgePorts(e, byId);
-        return { ...e, sourceHandle: sourceHandle ?? null, targetHandle: targetHandle ?? null };
-      }),
-    );
-    setTimeout(() => fitView({ padding: 0.2, duration: 300 }), 50);
-  }
+  // 多选节点与单选节点（多选时隐藏单节点属性面板与 NodeToolbar，改为显示顶部对齐微条）。
+  const selectedNodes = useMemo(
+    () => (editing ? nodes.filter((n) => n.selected) : nodes.filter((n) => n.selected).slice(0, 1)),
+    [editing, nodes],
+  );
+  const singleSelectedId = selectedNodes.length === 1 ? selectedNodes[0].id : null;
+  const selectedNode = selectedNodes.length === 1 ? selectedNodes[0] : undefined;
 
-  // 选中节点（单选），属性面板编辑它。
-  const selectedNode = useMemo(() => nodes.find((n) => n.selected), [nodes]);
+  const nodeOutCount = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of edges) map.set(e.source, (map.get(e.source) ?? 0) + 1);
+    return map;
+  }, [edges]);
 
   // 开始节点 id（按 type=startEvent 找，不写死 "start"——rawData 回填的老流程开始节点 id 未必是 start）。
   const startNodeId = useMemo(() => nodes.find((n) => n.type === "startEvent")?.id ?? null, [nodes]);
@@ -926,14 +1108,206 @@ function DesignerInner({
     );
   }
 
-  // 删除节点 + 连带连线。
-  const removeNode = useCallback(
-    (nodeId: string) => {
+  // 统一删除节点逻辑（右键菜单与 NodeToolbar 共用）：单进单出自动安全桥接（校验防重边 + 保留原条件 data）。
+  const deleteNode = useCallback(
+    (nodeId: string, opts?: { allowUnique?: boolean }) => {
+      const target = nodesRef.current.find((n) => n.id === nodeId);
+      if (!target) return;
+      const meta = PROCESS_NODE_REGISTRY[(target.type as ProcessNodeKind) ?? "serviceTask"];
+      if (!opts?.allowUnique && meta.unique) return;
+      pushHistory();
+      setEdges((eds) => {
+        const ins = eds.filter((e) => e.target === nodeId);
+        const outs = eds.filter((e) => e.source === nodeId);
+        const rest = eds.filter((e) => e.source !== nodeId && e.target !== nodeId);
+        if (ins.length === 1 && outs.length === 1) {
+          const inEdge = ins[0];
+          const outEdge = outs[0];
+          const alreadyLinked = rest.some(
+            (e) => e.source === inEdge.source && e.target === outEdge.target,
+          );
+          if (inEdge.source !== outEdge.target && !alreadyLinked) {
+            const cleanData = inEdge.data
+              ? { ...structuredClone(inEdge.data), waypoints: undefined, portLocked: undefined }
+              : undefined;
+            const bridge = createEdge(inEdge.source, outEdge.target, {
+              ...(inEdge.label != null ? { label: inEdge.label } : {}),
+              ...(cleanData ? { data: cleanData } : {}),
+            });
+            const byId = new Map(nodesRef.current.map((n) => [n.id, n]));
+            const ports = resolveEdgePorts(bridge, byId);
+            rest.push({
+              ...bridge,
+              sourceHandle: ports.sourceHandle ?? null,
+              targetHandle: ports.targetHandle ?? null,
+            });
+          }
+        }
+        return rest;
+      });
       setNodes((nds) => nds.filter((n) => n.id !== nodeId));
-      setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
+      toast.success(`已删除「${target.data.label || meta.label}」`);
     },
-    [setNodes, setEdges],
+    [pushHistory, setEdges, setNodes],
   );
+
+  // 直接操纵：行内改名 / 复制 / + 插入或追加
+  const onStartRename = useCallback((nodeId: string) => {
+    setEditingNodeId(nodeId);
+  }, []);
+
+  const onCommitRename = useCallback(
+    (nodeId: string, rawLabel: string) => {
+      const target = nodesRef.current.find((n) => n.id === nodeId);
+      if (target) {
+        const meta = PROCESS_NODE_REGISTRY[(target.type as ProcessNodeKind) ?? "serviceTask"];
+        const nextLabel = rawLabel || meta.label;
+        if (target.data.label !== nextLabel) {
+          pushHistory();
+          setNodes((nds) =>
+            nds.map((n) =>
+              n.id === nodeId ? { ...n, data: { ...n.data, label: nextLabel } } : n,
+            ),
+          );
+        }
+      }
+      setEditingNodeId(null);
+    },
+    [pushHistory, setNodes],
+  );
+
+  const onCancelRename = useCallback(() => {
+    setEditingNodeId(null);
+  }, []);
+
+  const onDuplicateNode = useCallback(
+    (nodeId: string) => {
+      const orig = nodesRef.current.find((n) => n.id === nodeId);
+      if (!orig) return;
+      const meta = PROCESS_NODE_REGISTRY[(orig.type as ProcessNodeKind) ?? "serviceTask"];
+      if (meta.unique || orig.id === APPLY_NODE.nodeId) return;
+      pushHistory();
+      const s = nodeSizeFor(orig);
+      const cleanData = Object.fromEntries(
+        Object.entries(orig.data).filter(([k]) => !k.startsWith("__")),
+      ) as ProcessNodeData;
+      const copy: ProcessFlowNode = {
+        id: `n_${newNodeIdSuffix()}`,
+        type: orig.type,
+        position: { x: orig.position.x + 36, y: orig.position.y + s.h + 44 },
+        selected: true,
+        data: { ...structuredClone(cleanData), label: `${orig.data.label || meta.label} 副本` },
+      };
+      setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), copy]);
+      setPaneActive(false);
+      toast.success(`已复制「${orig.data.label || meta.label}」`);
+    },
+    [pushHistory, setNodes],
+  );
+
+  const onDeleteNode = useCallback(
+    (nodeId: string) => deleteNode(nodeId),
+    [deleteNode],
+  );
+
+  const onOpenEdgeInsert = useCallback(
+    (edgeId: string, clientX: number, clientY: number) => {
+      setPickerMenu((prev) => {
+        if (prev?.kind === "edge-insert" && prev.targetId === edgeId) return null;
+        return {
+          kind: "edge-insert",
+          targetId: edgeId,
+          x: Math.min(clientX + 10, window.innerWidth - 176),
+          y: Math.min(clientY + 10, window.innerHeight - 280),
+        };
+      });
+    },
+    [],
+  );
+
+  const onOpenNodeAppend = useCallback(
+    (nodeId: string, clientX: number, clientY: number) => {
+      setPickerMenu((prev) => {
+        if (prev?.kind === "node-append" && prev.targetId === nodeId) return null;
+        return {
+          kind: "node-append",
+          targetId: nodeId,
+          x: Math.min(clientX + 10, window.innerWidth - 176),
+          y: Math.min(clientY + 10, window.innerHeight - 280),
+        };
+      });
+    },
+    [],
+  );
+
+  const onWaypointsDragStart = useCallback(() => {
+    pushHistory();
+  }, [pushHistory]);
+
+  const alignSelected = useCallback(
+    (kind: "left" | "centerX" | "top" | "centerY" | "distributeX") => {
+      if (selectedNodes.length < 2) return;
+      pushHistory();
+      const items = selectedNodes.map((n) => {
+        const s = nodeSizeFor(n);
+        return { id: n.id, x: n.position.x, y: n.position.y, w: s.w, h: s.h, cx: n.position.x + s.w / 2, cy: n.position.y + s.h / 2 };
+      });
+      const nextPos = new Map<string, { x: number; y: number }>();
+      if (kind === "left") {
+        const minX = Math.min(...items.map((i) => i.x));
+        items.forEach((i) => nextPos.set(i.id, { x: Math.round(minX), y: i.y }));
+      } else if (kind === "centerX") {
+        const avgCx = items.reduce((sum, i) => sum + i.cx, 0) / items.length;
+        items.forEach((i) => nextPos.set(i.id, { x: Math.round(avgCx - i.w / 2), y: i.y }));
+      } else if (kind === "top") {
+        const minY = Math.min(...items.map((i) => i.y));
+        items.forEach((i) => nextPos.set(i.id, { x: i.x, y: Math.round(minY) }));
+      } else if (kind === "centerY") {
+        const avgCy = items.reduce((sum, i) => sum + i.cy, 0) / items.length;
+        items.forEach((i) => nextPos.set(i.id, { x: i.x, y: Math.round(avgCy - i.h / 2) }));
+      } else if (kind === "distributeX" && items.length >= 3) {
+        const sorted = [...items].sort((a, b) => a.cx - b.cx);
+        const first = sorted[0].cx;
+        const last = sorted[sorted.length - 1].cx;
+        const step = (last - first) / (sorted.length - 1);
+        sorted.forEach((item, idx) => {
+          nextPos.set(item.id, { x: Math.round(first + step * idx - item.w / 2), y: item.y });
+        });
+      }
+      if (nextPos.size === 0) return;
+      const nextNodes = nodes.map((n) => {
+        const p = nextPos.get(n.id);
+        return p ? { ...n, position: p } : n;
+      });
+      setNodes(nextNodes);
+      const byId = new Map(nextNodes.map((n) => [n.id, n]));
+      setEdges((eds) =>
+        eds.map((e) => {
+          if (!nextPos.has(e.source) && !nextPos.has(e.target)) return e;
+          const ports = resolveEdgePorts(e, byId);
+          return {
+            ...e,
+            sourceHandle: ports.sourceHandle ?? null,
+            targetHandle: ports.targetHandle ?? null,
+            data: e.data ? { ...e.data, waypoints: undefined } : undefined,
+          };
+        }),
+      );
+    },
+    [selectedNodes, nodes, pushHistory, setNodes, setEdges],
+  );
+
+  const deleteSelectedNodes = useCallback(() => {
+    const deletable = selectedNodes.filter(
+      (n) => !PROCESS_NODE_REGISTRY[(n.type as ProcessNodeKind) ?? "serviceTask"]?.unique,
+    );
+    if (deletable.length === 0) return;
+    pushHistory();
+    const delSet = new Set(deletable.map((n) => n.id));
+    setNodes((nds) => nds.filter((n) => !delSet.has(n.id)));
+    setEdges((eds) => eds.filter((e) => !delSet.has(e.source) && !delSet.has(e.target)));
+    toast.success(`已删除 ${deletable.length} 个节点`);
+  }, [selectedNodes, pushHistory, setNodes, setEdges]);
 
   // 节点右键 → 打开菜单（回调来自 nodes.tsx 的模块级 handler）。
   useEffect(() => {
@@ -946,19 +1320,33 @@ function DesignerInner({
     };
   }, [editing]);
 
-  // 运行/查看态禁删；编辑态拖动节点时执行中心/边缘对齐磁吸并绘制辅助线。
+  // 运行/查看态禁删；编辑态键盘删除补记撤销快照，拖动节点时执行中心/边缘对齐磁吸并绘制辅助线。
   const handleNodesChange = useCallback(
     (changes: NodeChange<ProcessFlowNode>[]) => {
       if (!editing) {
         onNodesChange(changes.filter((c) => c.type !== "remove"));
         return;
       }
+      if (changes.some((c) => c.type === "remove")) pushHistory();
       const { changes: snapped, lines } = applyHelperSnap(changes, nodes);
       const hasDrag = changes.some((c) => c.type === "position" && c.dragging === true);
       if (hasDrag) setHelperLines(lines);
       onNodesChange(snapped);
     },
-    [editing, nodes, onNodesChange],
+    [editing, nodes, pushHistory, onNodesChange],
+  );
+
+  // 编辑态键盘删除连线同样补记撤销快照。
+  const handleEdgesChange = useCallback(
+    (changes: EdgeChange<Edge>[]) => {
+      if (!editing) {
+        onEdgesChange(changes.filter((c) => c.type !== "remove"));
+        return;
+      }
+      if (changes.some((c) => c.type === "remove")) pushHistory();
+      onEdgesChange(changes);
+    },
+    [editing, pushHistory, onEdgesChange],
   );
 
   // 预校验标错/警告的节点与连线集合（用于画布视觉提示，保存前 __ 前缀自动剥离）。
@@ -1030,19 +1418,31 @@ function DesignerInner({
     [editing, canInsertKind, hoverEdgeId, getEdge],
   );
 
+  const onNodeDragStart = useCallback(() => {
+    if (!editing) return;
+    dragSnapRef.current = cloneSnapshot(nodesRef.current, edgesRef.current);
+  }, [editing]);
+
   // 拖动结束：清空辅助对齐线；压着 edge 松手 → 插入该 edge 中间；否则普通落点。结束后重排未锁定连线端口。
-  // 手动拖过节点 = 布局已被用户改动 → 清掉整理快照（否则之后「撤销整理」会把手动调整一起打回）。
   const onNodeDragStop = useCallback(
     (_event: MouseEvent | TouchEvent, node: Node, dragged: Node[]) => {
       setHelperLines({});
       if (!editing) return;
-      setLayoutSnapshot(null);
+      if (dragSnapRef.current) {
+        const snap = dragSnapRef.current;
+        dragSnapRef.current = null;
+        const moved = snap.nodes.some((old) => {
+          const cur = nodesRef.current.find((n) => n.id === old.id);
+          return cur && (cur.position.x !== old.position.x || cur.position.y !== old.position.y);
+        });
+        if (moved || hoverEdgeId) pushHistory(snap);
+      }
       const edgeId = hoverEdgeId;
       setHoverEdgeId(null);
       if (edgeId) insertIntoEdge(node.id, edgeId);
       reflowEdgePorts((dragged.length > 0 ? dragged : [node]) as ProcessFlowNode[]);
     },
-    [editing, hoverEdgeId, insertIntoEdge, reflowEdgePorts],
+    [editing, hoverEdgeId, pushHistory, insertIntoEdge, reflowEdgePorts],
   );
 
   // 拖入画布：换算屏幕坐标→画布坐标。落在某 edge 热区上则插入该线中间，否则普通放置。
@@ -1086,6 +1486,7 @@ function DesignerInner({
               }
             : {}),
         };
+        pushHistory();
         const node: ProcessFlowNode = {
           id: APPLY_NODE.nodeId,
           type: "userTask",
@@ -1104,29 +1505,21 @@ function DesignerInner({
         toast.info(`「${meta.label}」节点已存在，唯一`);
         return;
       }
+      pushHistory();
       const node: ProcessFlowNode = {
         // 节点 id：n_ 前缀（字母开头）+ newNodeIdSuffix（NCName；http 内网非安全上下文时 crypto.randomUUID 不可用，走兜底）。
         id: `n_${newNodeIdSuffix()}`,
         type: kind as ProcessNodeKind,
         position: centerPos(kind as ProcessNodeKind),
         // 默认名=类型标签+下一个同类序号（用户任务2）；新建 userTask 默认预填指定+单人审批+「通过」操作按钮（与发布强校验对齐）。
-        data: {
-          label: nextKindLabel(kind as ProcessNodeKind, nodes),
-          ...(kind === "userTask"
-            ? {
-                assigneeStrategy: "specified",
-                approvalMode: "single",
-                actionButtons: "pass",
-              }
-            : {}),
-        },
+        data: defaultNodeData(kind as ProcessNodeKind, nodes),
       };
       setNodes((nds) => nds.concat(node));
       // 落点压着连线 → 插入该线中间（仅任务/网关类）。传入新建节点——闭包 nodes 还是上一帧的。
       const edgeId = hitEdgeIdAt(e.clientX, e.clientY);
       if (edgeId && canInsertKind(kind as ProcessNodeKind)) insertIntoEdge(node.id, edgeId, node);
     },
-    [editing, nodes, screenToFlowPosition, setNodes, canInsertKind, insertIntoEdge],
+    [editing, nodes, screenToFlowPosition, pushHistory, setNodes, canInsertKind, insertIntoEdge],
   );
 
   // 从左栏拖节点经过画布连线时同样高亮命中边，松手即可插入。
@@ -1150,16 +1543,18 @@ function DesignerInner({
   const colors = useMemo(() => edgeColors(isDark), [isDark]);
 
   // ===== 悬停/选中聚焦（focus mode）=====
-  // 悬停优先于选中；正在拉线时暂停聚焦压暗，方便看清目标节点。
+  // 悬停优先于选中；拉线、拖压插线、打开插入菜单时暂停聚焦压暗。
   const focusSets = useMemo(() => {
-    if (isConnecting) return null;
+    if (isConnecting || hoverEdgeId || activeInsertEdgeId) return null;
     const target =
       hoverFocus ??
-      (selectedNode
-        ? { kind: "node" as const, id: selectedNode.id }
-        : selectedEdge
-          ? { kind: "edge" as const, id: selectedEdge.id }
-          : null);
+      (edgeHoverId
+        ? { kind: "edge" as const, id: edgeHoverId }
+        : selectedNode
+          ? { kind: "node" as const, id: selectedNode.id }
+          : selectedEdge
+            ? { kind: "edge" as const, id: selectedEdge.id }
+            : null);
     if (!target) return null;
     if (target.kind === "edge") {
       const e = edges.find((x) => x.id === target.id);
@@ -1171,21 +1566,24 @@ function DesignerInner({
       nodes: new Set([target.id, ...rel.flatMap((x) => [x.source, x.target])]),
       edges: new Set(rel.map((x) => x.id)),
     };
-  }, [isConnecting, hoverFocus, selectedNode, selectedEdge, edges]);
+  }, [isConnecting, hoverEdgeId, activeInsertEdgeId, hoverFocus, edgeHoverId, selectedNode, selectedEdge, edges]);
 
-  // 边显示态：统一走共享 applyEdgeVisual（优先级：拖入高亮 > 选中 > 校验错误 > 校验警告 > 默认分支 > 常态）。
+  // 边显示态：统一走共享 applyEdgeVisual（优先级：拖入高亮 > 选中/展开菜单 > 校验错误 > 校验警告 > 悬停 > 默认分支 > 常态）。
   const displayEdges = useMemo(
     () =>
       edges.map((e) => {
         const dimCls = focusSets != null && !focusSets.edges.has(e.id) ? "flow-focus-dim" : undefined;
         if (e.id === hoverEdgeId) return applyEdgeVisual(e, "hover-insert", colors, dimCls);
-        if (e.selected) return applyEdgeVisual(e, "selected", colors, dimCls);
+        if (e.selected || e.id === activeInsertEdgeId) {
+          return applyEdgeVisual(e, "selected", colors, dimCls);
+        }
         if (validationSets.errorEdges.has(e.id)) return applyEdgeVisual(e, "error", colors, dimCls);
         if (validationSets.warningEdges.has(e.id)) return applyEdgeVisual(e, "warning", colors, dimCls);
+        if (e.id === edgeHoverId) return applyEdgeVisual(e, "selected", colors, dimCls);
         if (e.data?.isDefault === true) return applyEdgeVisual(e, "default", colors, dimCls);
         return applyEdgeVisual(e, "base", colors, dimCls);
       }),
-    [edges, hoverEdgeId, colors, focusSets, validationSets],
+    [edges, hoverEdgeId, edgeHoverId, activeInsertEdgeId, colors, focusSets, validationSets],
   );
 
   // 点击校验条目后，把右侧属性面板中匹配 data-validation-field 的控件平滑滚入视野（含 rightOpen 依赖，确保收起态点开后也能定位）。
@@ -1232,7 +1630,127 @@ function DesignerInner({
   }, [simNodes, focusSets]);
 
   // 批量计算全部边的正交避障路径（含同侧分槽与平行分轨），通过 FlowRouteContext 一次注入所有 ProcessEdge。
+  const canvasBgCss = useMemo(() => canvasBackdropColor(isDark), [isDark]);
   const edgeRoutes = useMemo(() => computeEdgeRoutes(nodes, edges), [nodes, edges]);
+  const handlePickerOption = useCallback(
+    (kind: ProcessNodeKind) => {
+      if (!pickerMenu) return;
+      const sz = nodeSizeFor({ id: "", type: kind, position: { x: 0, y: 0 }, data: { label: "" } });
+      const newId = `n_${newNodeIdSuffix()}`;
+
+      if (pickerMenu.kind === "edge-insert") {
+        const edge = edgesRef.current.find((e) => e.id === pickerMenu.targetId);
+        const route = edgeRoutes.get(pickerMenu.targetId);
+        if (!edge || !route) {
+          setPickerMenu(null);
+          return;
+        }
+        const srcNode = nodesRef.current.find((n) => n.id === edge.source);
+        const srcRight = srcNode
+          ? srcNode.position.x + nodeSizeFor(srcNode).w
+          : route.labelX;
+        const midX = Math.max(route.labelX, srcRight + sz.w / 2 + 44);
+        const midY = route.labelY;
+        const newNode: ProcessFlowNode = {
+          id: newId,
+          type: kind,
+          position: { x: Math.round(midX - sz.w / 2), y: Math.round(midY - sz.h / 2) },
+          selected: true,
+          data: defaultNodeData(kind, nodesRef.current),
+        };
+        if (!canInsertKind(kind)) return;
+        const r1 = checkLink(edge.source, newId, edge.id, newNode);
+        const r2 = checkLink(newId, edge.target, edge.id, newNode);
+        if (r1 || r2) {
+          toast.info(r1 ?? r2 ?? "无法插入");
+          return;
+        }
+        pushHistory();
+        const shiftX = sz.w + 72;
+        const nextNodes: ProcessFlowNode[] = [
+          ...nodesRef.current.map((n) => {
+            const ns = nodeSizeFor(n);
+            const nCx = n.position.x + ns.w / 2;
+            const nCy = n.position.y + ns.h / 2;
+            const shouldShift =
+              n.id !== edge.source && nCx >= midX - sz.w / 2 - 20 && Math.abs(nCy - midY) < 95;
+            return {
+              ...n,
+              selected: false,
+              ...(shouldShift ? { position: { x: n.position.x + shiftX, y: n.position.y } } : {}),
+            };
+          }),
+          newNode,
+        ];
+        setNodes(nextNodes);
+        insertIntoEdge(newId, edge.id, newNode, nextNodes);
+        setPickerMenu(null);
+        setEdgeHoverId(null);
+        setPaneActive(false);
+        requestAnimationFrame(() => updateNodeInternals([newId]));
+        return;
+      }
+
+      const srcNode = nodesRef.current.find((n) => n.id === pickerMenu.targetId);
+      if (!srcNode) {
+        setPickerMenu(null);
+        return;
+      }
+      const newNode: ProcessFlowNode = {
+        id: newId,
+        type: kind,
+        position: { x: 0, y: 0 },
+        selected: true,
+        data: defaultNodeData(kind, nodesRef.current),
+      };
+      const reason = checkLink(srcNode.id, newId, undefined, newNode);
+      if (reason) {
+        toast.info(reason);
+        setPickerMenu(null);
+        return;
+      }
+      const srcSz = nodeSizeFor(srcNode);
+      const outIdx = nodeOutCount.get(srcNode.id) ?? 0;
+      newNode.position = {
+        x: srcNode.position.x + srcSz.w + 68,
+        y: Math.round(srcNode.position.y + srcSz.h / 2 - sz.h / 2 + outIdx * (sz.h + 44)),
+      };
+      pushHistory();
+      const auto = pickBestPorts(buildNodeBox(srcNode), buildNodeBox(newNode));
+      setNodes((nds) => [...nds.map((n) => ({ ...n, selected: false })), newNode]);
+      setEdges((eds) =>
+        addEdge(
+          createEdge(srcNode.id, newId, {
+            sourceHandle: auto.sourceSide,
+            targetHandle: auto.targetSide,
+          }),
+          eds,
+        ),
+      );
+      setPickerMenu(null);
+      setPaneActive(false);
+      requestAnimationFrame(() => updateNodeInternals([newId]));
+      toast.success(`已追加「${newNode.data.label}」`);
+    },
+    [
+      pickerMenu,
+      edgeRoutes,
+      canInsertKind,
+      checkLink,
+      pushHistory,
+      setNodes,
+      setEdges,
+      insertIntoEdge,
+      nodeOutCount,
+      updateNodeInternals,
+    ],
+  );
+
+  const selectedManualEdge = useMemo(() => {
+    if (!editing || !selectedEdge) return null;
+    return edgeRoutes.get(selectedEdge.id)?.isManual ? selectedEdge : null;
+  }, [editing, selectedEdge, edgeRoutes]);
+
   const dimmedEdges = useMemo(() => {
     if (!focusSets) return null;
     const set = new Set<string>();
@@ -1245,9 +1763,56 @@ function DesignerInner({
     () => ({
       routes: edgeRoutes,
       dimmedEdges,
+      canvasBgCss,
+      hoverEdgeId: editing ? edgeHoverId : null,
+      activeInsertEdgeId: editing ? activeInsertEdgeId : null,
+      dropTargetEdgeId: editing ? hoverEdgeId : null,
       onWaypointsChange: editing ? updateEdgeWaypoints : undefined,
+      onWaypointsDragStart: editing ? onWaypointsDragStart : undefined,
+      onEdgeEnter: editing ? onEdgeEnter : undefined,
+      onEdgeLeave: editing ? onEdgeLeave : undefined,
+      onOpenEdgeInsert: editing ? onOpenEdgeInsert : undefined,
     }),
-    [edgeRoutes, dimmedEdges, editing, updateEdgeWaypoints],
+    [
+      edgeRoutes,
+      dimmedEdges,
+      canvasBgCss,
+      editing,
+      edgeHoverId,
+      activeInsertEdgeId,
+      hoverEdgeId,
+      updateEdgeWaypoints,
+      onWaypointsDragStart,
+      onEdgeEnter,
+      onEdgeLeave,
+      onOpenEdgeInsert,
+    ],
+  );
+  const nodeInteractionCtx = useMemo(
+    () => ({
+      editing,
+      editingNodeId,
+      singleSelectedId,
+      nodeOutCount,
+      onStartRename,
+      onCommitRename,
+      onCancelRename,
+      onDuplicateNode,
+      onDeleteNode,
+      onOpenNodeAppend,
+    }),
+    [
+      editing,
+      editingNodeId,
+      singleSelectedId,
+      nodeOutCount,
+      onStartRename,
+      onCommitRename,
+      onCancelRename,
+      onDuplicateNode,
+      onDeleteNode,
+      onOpenNodeAppend,
+    ],
   );
 
   const menuNode = menu ? nodes.find((n) => n.id === menu.nodeId) : undefined;
@@ -1335,62 +1900,77 @@ function DesignerInner({
         onDragOver={onDragOver}
         onDragLeave={onDragLeave}
       >
-        <FlowRouteContext.Provider value={routeCtx}>
-          <ReactFlow
-            nodes={displayNodes}
-            edges={displayEdges}
-            nodeTypes={processNodeTypes}
-            edgeTypes={processEdgeTypes}
-            connectionMode={ConnectionMode.Loose}
-            connectionRadius={32}
-            connectionLineComponent={ProcessConnectionLine}
-            onNodesChange={handleNodesChange}
-            onEdgesChange={onEdgesChange}
-            onConnect={onConnect}
-            onConnectStart={() => setIsConnecting(true)}
-            onConnectEnd={onConnectEnd}
-            onReconnect={editing ? onReconnect : undefined}
-            edgesReconnectable={editing}
-            isValidConnection={isValidConnection}
-            onNodeDrag={onNodeDrag}
-            onNodeDragStop={onNodeDragStop}
-            onNodeMouseEnter={(_, n) => setHoverFocus({ kind: "node", id: n.id })}
-            onNodeMouseLeave={() => setHoverFocus(null)}
-            onEdgeMouseEnter={(_, e) => setHoverFocus({ kind: "edge", id: e.id })}
-            onEdgeMouseLeave={() => setHoverFocus(null)}
-            onPaneClick={() => {
-              setPaneActive(true);
-              setHighlightField(null);
-            }}
-            onNodeClick={() => {
-              setPaneActive(false);
-              setHighlightField(null);
-              setRightOpen(true);
-            }}
-            onEdgeClick={() => {
-              setPaneActive(false);
-              setHighlightField(null);
-              setRightOpen(true);
-            }}
-            defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
-            deleteKeyCode={editing ? ["Backspace", "Delete"] : null}
-            nodesDraggable={editing}
-            nodesConnectable={editing}
-            // 关闭点击连线：避免误触锚点进入无视觉反馈的 clickconnecting 态导致仅出点 startEvent 摘掉 connectionindicator 无法拉线
-            connectOnClick={false}
-            elementsSelectable={!sim}
-            fitView
-            proOptions={{ hideAttribution: true }}
-            className={cn(
-              "bg-background",
-              isConnecting && "flow-connecting",
-              !editing && "flow-readonly",
-            )}
-          >
-            <FlowCanvasChrome />
-            <HelperLines lines={helperLines} />
-          </ReactFlow>
-        </FlowRouteContext.Provider>
+        <FlowNodeInteractionContext.Provider value={nodeInteractionCtx}>
+          <FlowRouteContext.Provider value={routeCtx}>
+            <ReactFlow
+              nodes={displayNodes}
+              edges={displayEdges}
+              nodeTypes={processNodeTypes}
+              edgeTypes={processEdgeTypes}
+              connectionMode={ConnectionMode.Loose}
+              connectionRadius={32}
+              connectionLineComponent={ProcessConnectionLine}
+              onNodesChange={handleNodesChange}
+              onEdgesChange={handleEdgesChange}
+              onConnect={onConnect}
+              onConnectStart={() => setIsConnecting(true)}
+              onConnectEnd={onConnectEnd}
+              onReconnect={editing ? onReconnect : undefined}
+              edgesReconnectable={editing}
+              isValidConnection={isValidConnection}
+              onNodeDragStart={onNodeDragStart}
+              onNodeDrag={onNodeDrag}
+              onNodeDragStop={onNodeDragStop}
+              onNodeMouseEnter={(_, n) => setHoverFocus({ kind: "node", id: n.id })}
+              onNodeMouseLeave={() => setHoverFocus(null)}
+              onEdgeMouseEnter={(_, e) => {
+                onEdgeEnter(e.id);
+                setHoverFocus({ kind: "edge", id: e.id });
+              }}
+              onEdgeMouseLeave={() => {
+                onEdgeLeave();
+                setHoverFocus(null);
+              }}
+              onPaneClick={() => {
+                setPaneActive(true);
+                setHighlightField(null);
+                setEditingNodeId(null);
+                setPickerMenu(null);
+              }}
+              onNodeClick={(e) => {
+                if (e.shiftKey) return;
+                setPaneActive(false);
+                setHighlightField(null);
+                setRightOpen(true);
+              }}
+              onEdgeClick={() => {
+                setPaneActive(false);
+                setHighlightField(null);
+                setRightOpen(true);
+              }}
+              selectionKeyCode={editing ? "Shift" : null}
+              multiSelectionKeyCode={editing ? ["Shift", "Meta", "Control"] : null}
+              defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
+              deleteKeyCode={editing && !editingNodeId ? ["Backspace", "Delete"] : null}
+              nodesDraggable={editing}
+              nodesConnectable={editing}
+              // 关闭点击连线：避免误触锚点进入无视觉反馈的 clickconnecting 态导致仅出点 startEvent 摘掉 connectionindicator 无法拉线
+              connectOnClick={false}
+              elementsSelectable={!sim}
+              fitView
+              proOptions={{ hideAttribution: true }}
+              style={{ backgroundColor: canvasBgCss }}
+              className={cn(
+                "bg-background",
+                isConnecting && "flow-connecting",
+                !editing && "flow-readonly",
+              )}
+            >
+              <FlowCanvasChrome />
+              <HelperLines lines={helperLines} />
+            </ReactFlow>
+          </FlowRouteContext.Provider>
+        </FlowNodeInteractionContext.Provider>
       </div>
 
       {/* 顶部浮岛行：左上身份岛 + 中央业务主控 Dock（内联 right 避开 Tailwind HMR 漏编） */}
@@ -1432,6 +2012,27 @@ function DesignerInner({
             <>
               <button
                 type="button"
+                disabled={history.past.length === 0}
+                onClick={handleUndo}
+                title="撤销 (Ctrl+Z)"
+                aria-label="撤销"
+                className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+              >
+                <Undo2 className="size-3.5" />
+              </button>
+              <button
+                type="button"
+                disabled={history.future.length === 0}
+                onClick={handleRedo}
+                title="重做 (Ctrl+Shift+Z)"
+                aria-label="重做"
+                className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
+              >
+                <Redo2 className="size-3.5" />
+              </button>
+              <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden />
+              <button
+                type="button"
                 disabled={layouting}
                 onClick={autoLayout}
                 title="自动整理布局"
@@ -1440,17 +2041,6 @@ function DesignerInner({
                 <Wand2 className="size-3.5" />
                 <span className="hidden xl:inline">{layouting ? "整理中…" : "整理"}</span>
               </button>
-              {layoutSnapshot && (
-                <button
-                  type="button"
-                  onClick={undoAutoLayout}
-                  title="撤销自动整理"
-                  className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-                >
-                  <Undo2 className="size-3.5" />
-                  <span className="hidden xl:inline">撤销</span>
-                </button>
-              )}
             </>
           )}
           {!readOnly && !sim && canSave && (
@@ -1521,6 +2111,37 @@ function DesignerInner({
           )}
         </div>
       </div>
+
+      {/* Shift 多选对齐微条（顶部第二层居中，不与主控 Dock 冲突） */}
+      {editing && selectedNodes.length >= 2 && (
+        <div className="absolute left-1/2 top-[60px] z-20 flex h-9 -translate-x-1/2 items-center gap-0.5 rounded-xl border border-border/85 bg-surface/95 px-1.5 text-xs shadow-lg backdrop-blur-md">
+          <span className="px-1.5 text-[11px] text-muted-foreground">
+            已选 <strong className="font-mono text-foreground">{selectedNodes.length}</strong>
+          </span>
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden />
+          <button type="button" title="左对齐" onClick={() => alignSelected("left")} className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+            <AlignStartVertical className="size-3.5" />
+          </button>
+          <button type="button" title="水平居中对齐" onClick={() => alignSelected("centerX")} className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+            <AlignCenterVertical className="size-3.5" />
+          </button>
+          <button type="button" title="顶对齐" onClick={() => alignSelected("top")} className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+            <AlignStartHorizontal className="size-3.5" />
+          </button>
+          <button type="button" title="垂直居中对齐" onClick={() => alignSelected("centerY")} className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+            <AlignCenterHorizontal className="size-3.5" />
+          </button>
+          {selectedNodes.length >= 3 && (
+            <button type="button" title="水平等距分布" onClick={() => alignSelected("distributeX")} className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground">
+              <AlignHorizontalDistributeCenter className="size-3.5" />
+            </button>
+          )}
+          <span className="mx-0.5 h-4 w-px bg-border/80" aria-hidden />
+          <button type="button" title="删除所选" onClick={deleteSelectedNodes} className="inline-flex size-7 items-center justify-center rounded-lg text-error hover:bg-error/10">
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
+      )}
 
       {/* B3 左侧瘦身悬浮胶囊：节点 / 大纲（约 46×104px，只读/模拟态彻底隐藏） */}
       {!hideLeftCompletely && !leftOpen && (
@@ -1727,6 +2348,29 @@ function DesignerInner({
         </aside>
       )}
 
+      {/* 选中手动微调过的连线时提示一键还原（无校验浮岛时显示） */}
+      {selectedManualEdge && !(activeValidation && validationCount > 0) && (
+        <div
+          style={{ left: shiftLeft ? 268 : 12, right: rightOpen ? 344 : 12 }}
+          className="pointer-events-none absolute bottom-16 z-20 flex justify-center transition-[left,right] duration-200"
+        >
+          <div className="pointer-events-auto flex items-center gap-2 rounded-xl border border-border/85 bg-surface/95 px-3 py-1.5 text-xs shadow-md backdrop-blur-md">
+            <span className="text-muted-foreground">已手动调整走线 · 双击抓手或</span>
+            <button
+              type="button"
+              onClick={() => {
+                pushHistory();
+                updateEdgeWaypoints(selectedManualEdge.id, undefined);
+                toast.success("已还原自动避障走线");
+              }}
+              className="rounded-md bg-brand/15 px-2 py-0.5 font-medium text-brand hover:bg-brand/22"
+            >
+              还原自动避障
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 底部中央校验浮岛 */}
       {activeValidation && validationCount > 0 && (
         <div
@@ -1756,7 +2400,7 @@ function DesignerInner({
             variant="destructive"
             disabled={!menuNode}
             onSelect={() => {
-              if (menuNode) removeNode(menuNode.id);
+              if (menuNode) deleteNode(menuNode.id, { allowUnique: true });
               setMenu(null);
             }}
           >
@@ -1765,6 +2409,38 @@ function DesignerInner({
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
+
+      {/* 统一节点选择浮层：连线中点 + 插入 / 节点工具条「追加 +」 */}
+      {pickerMenu && (
+        <div
+          ref={pickerMenuRef}
+          onPointerDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => e.stopPropagation()}
+          style={{ left: pickerMenu.x, top: pickerMenu.y }}
+          className="fixed z-50 w-40 rounded-xl border border-border/85 bg-surface/96 p-1.5 shadow-xl backdrop-blur-md"
+        >
+          <div className="px-2 py-1 text-[11px] font-medium text-muted-foreground">
+            {pickerMenu.kind === "edge-insert" ? "插入节点" : "追加节点"}
+          </div>
+          {PICKER_NODE_KINDS.map((kind) => {
+            const meta = PROCESS_NODE_REGISTRY[kind];
+            const Icon = meta.icon;
+            return (
+              <button
+                key={kind}
+                type="button"
+                onClick={() => handlePickerOption(kind)}
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-foreground transition-colors hover:bg-muted"
+              >
+                <span className={cn("flex size-5 shrink-0 items-center justify-center rounded", meta.iconChip)}>
+                  <Icon className="size-3" />
+                </span>
+                <span>{meta.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       <ProcessDataDialog
         open={dataOpen}

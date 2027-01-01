@@ -1,7 +1,24 @@
 "use client";
 
-import { Handle, Position, type NodeProps, type Node } from "@xyflow/react";
-import { Play, Square, Settings, Send, User, UserCheck, X, Plus, CircleDot, type LucideIcon } from "lucide-react";
+import { createContext, useContext, useState } from "react";
+import { Handle, NodeToolbar, Position, type NodeProps, type Node } from "@xyflow/react";
+import {
+  Play,
+  Square,
+  Settings,
+  Send,
+  User,
+  UserCheck,
+  X,
+  Plus,
+  CircleDot,
+  Check,
+  Copy,
+  Lock,
+  Pencil,
+  Trash2,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
   ProcessApprovalMode,
@@ -50,6 +67,8 @@ export interface ProcessNodeData extends Record<string, unknown> {
   __current?: boolean;
   /** 流程追踪·面板选中节点（运行时注入，保存前剥离；预览画布 elementsSelectable=false 走不到 RF 的 selected，用自有字段） */
   __selected?: boolean;
+  /** 流程追踪·双区底栏状态（运行时注入，保存前剥离） */
+  __trackState?: "done" | "active" | "current" | "pending";
   /** 预校验·阻断错误标红（运行时注入，保存前剥离） */
   __error?: boolean;
   /** 预校验·风险警告标黄（运行时注入，保存前剥离） */
@@ -196,9 +215,12 @@ export interface KindMeta {
   maxIn?: number;
   /** 是否唯一（开始/结束全图各一） */
   unique: boolean;
-  /** 形状配色（语义 token，跟随主题） */
-  card: string;
+  /** 图标芯片配色（语义 token，跟随主题） */
   iconChip: string;
+  /** MiniMap 缩略图节点色（单一真源） */
+  minimapColor: string;
+  /** 任务卡顶部 2px 语义细线类名（仅 task 族节点使用） */
+  accentBar?: string;
 }
 
 export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
@@ -212,8 +234,8 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     source: true,
     maxOut: 1,
     unique: true,
-    card: "border-emerald-500/60 bg-emerald-500/10",
     iconChip: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+    minimapColor: "#10b981",
   },
   endEvent: {
     kind: "endEvent",
@@ -224,8 +246,8 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     target: true,
     source: false,
     unique: true,
-    card: "border-rose-500/60 bg-rose-500/10",
     iconChip: "bg-rose-500/15 text-rose-600 dark:text-rose-400",
+    minimapColor: "#f43f5e",
   },
   serviceTask: {
     kind: "serviceTask",
@@ -238,8 +260,9 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     // 任务=顺序活动，最多 1 条出边；分支走排他/包容网关、并行走向并行网关（条件挂网关出线）。
     maxOut: 1,
     unique: false,
-    card: "border-primary/50 bg-primary/10",
     iconChip: "bg-primary/15 text-primary",
+    minimapColor: "var(--brand)",
+    accentBar: "bg-brand/80",
   },
   ccNode: {
     kind: "ccNode",
@@ -251,8 +274,9 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     source: true,
     maxOut: 1,
     unique: false,
-    card: "border-cyan-500/50 bg-cyan-500/10",
     iconChip: "bg-cyan-500/15 text-cyan-600 dark:text-cyan-400",
+    minimapColor: "#06b6d4",
+    accentBar: "bg-cyan-500/75",
   },
   userTask: {
     kind: "userTask",
@@ -264,8 +288,9 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     source: true,
     maxOut: 1,
     unique: false,
-    card: "border-sky-500/50 bg-sky-500/10",
     iconChip: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+    minimapColor: "#0ea5e9",
+    accentBar: "bg-sky-500/75",
   },
   exclusiveGateway: {
     kind: "exclusiveGateway",
@@ -276,8 +301,8 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     target: true,
     source: true,
     unique: false,
-    card: "border-amber-500/60 bg-amber-500/10",
     iconChip: "text-amber-600 dark:text-amber-400",
+    minimapColor: "#f59e0b",
   },
   parallelGateway: {
     kind: "parallelGateway",
@@ -288,8 +313,8 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     target: true,
     source: true,
     unique: false,
-    card: "border-violet-500/60 bg-violet-500/10",
     iconChip: "text-violet-600 dark:text-violet-400",
+    minimapColor: "#8b5cf6",
   },
   inclusiveGateway: {
     kind: "inclusiveGateway",
@@ -300,8 +325,8 @@ export const PROCESS_NODE_REGISTRY: Record<ProcessNodeKind, KindMeta> = {
     target: true,
     source: true,
     unique: false,
-    card: "border-teal-500/60 bg-teal-500/10",
     iconChip: "text-teal-600 dark:text-teal-400",
+    minimapColor: "#14b8a6",
   },
 };
 
@@ -321,7 +346,9 @@ export const APPLY_NODE = {
   nodeId: "applyNode",
   group: "任务" as ProcessNodeGroup,
   icon: UserCheck,
-  iconChip: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+  iconChip: "bg-teal-500/15 text-teal-600 dark:text-teal-400",
+  minimapColor: "#14b8a6",
+  accentBar: "bg-teal-500/75",
   /** 预置配置：申请人本人 + 单人审批 + 操作按钮默认「通过」（自动通过默认不勾选） */
   data: {
     assigneeStrategy: "applicant_self",
@@ -357,7 +384,91 @@ export function hitEdgeIdAt(clientX: number, clientY: number): string | null {
   return el?.closest(".react-flow__edge")?.getAttribute("data-id") ?? null;
 }
 
-// ---- 共享 ----
+// ---- 共享交互上下文（仅设计器编辑态提供；只读画布默认为 null，零开销）----
+export interface FlowNodeInteractionContextValue {
+  editing: boolean;
+  editingNodeId: string | null;
+  singleSelectedId: string | null;
+  nodeOutCount: ReadonlyMap<string, number>;
+  onStartRename: (nodeId: string) => void;
+  onCommitRename: (nodeId: string, nextLabel: string) => void;
+  onCancelRename: () => void;
+  onDuplicateNode: (nodeId: string) => void;
+  onDeleteNode: (nodeId: string) => void;
+  onOpenNodeAppend: (nodeId: string, clientX: number, clientY: number) => void;
+}
+
+export const FlowNodeInteractionContext =
+  createContext<FlowNodeInteractionContextValue | null>(null);
+
+// ---- 纯函数：从标准 ProcessNodeData 提炼任务卡底栏摘要与能力微标（零后端改动）----
+const ACTION_SHORT: Record<string, string> = {
+  back: "驳",
+  transfer: "转",
+  delegate: "委",
+  add_sign: "加",
+  copy: "抄",
+};
+
+const STRATEGY_LABEL: Record<string, string> = {
+  applicant_self: "申请人本人",
+  specified: "指定",
+  random: "随机抽取",
+  prev_choose: "上一节点选",
+};
+
+const MODE_LABEL: Record<string, string> = {
+  single: "单人",
+  claim: "认领",
+  countersign: "并行会签",
+  sequential_countersign: "顺序会签",
+  or_sign: "或签",
+};
+
+function countCsv(raw?: string): number {
+  return raw ? raw.split(",").filter(Boolean).length : 0;
+}
+
+function formatNodeBusinessSummary(
+  kind: ProcessNodeKind,
+  d: ProcessNodeData,
+): { subtitle: string; caps: string[] } {
+  if (kind === "ccNode") {
+    const parts: string[] = [];
+    const u = countCsv(d.ccUsers);
+    const r = countCsv(d.ccRoles);
+    const dep = countCsv(d.ccDepts);
+    if (u > 0) parts.push(`${u}人`);
+    if (r > 0) parts.push(`${r}角色`);
+    if (dep > 0) parts.push(`${dep}部门`);
+    return {
+      subtitle: parts.length > 0 ? `自动抄送 · ${parts.join("/")}` : "自动抄送",
+      caps: [],
+    };
+  }
+  if (kind === "serviceTask") {
+    const prefix = d.async ? "异步" : "同步";
+    return {
+      subtitle: d.delegateExpression ? `${prefix} · ${d.delegateExpression}` : `${prefix}服务`,
+      caps: [],
+    };
+  }
+  const strategy = STRATEGY_LABEL[d.assigneeStrategy ?? ""] ?? "指定";
+  let mode = MODE_LABEL[d.approvalMode ?? ""] ?? "单人";
+  if (d.approvalMode === "countersign" && d.passRate && d.passRate !== "1.00") {
+    const pct = Math.round(Number(d.passRate) * 100);
+    if (Number.isFinite(pct) && pct > 0) mode = `并行会签 ${pct}%`;
+  }
+  const extra = d.chooseMultiPolicy === "union" ? "(并集)" : "";
+  const caps = (d.actionButtons ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((k) => k in ACTION_SHORT)
+    .map((k) => ACTION_SHORT[k]);
+  return { subtitle: `${mode}${extra} · ${strategy}`, caps };
+}
+
+// ---- 共享样式与子件 ----
 
 function useMeta(type?: string): KindMeta {
   return PROCESS_NODE_REGISTRY[(type as ProcessNodeKind) ?? "serviceTask"];
@@ -369,12 +480,206 @@ function onContextMenu(id: string, e: React.MouseEvent) {
   processNodeContextHandler.current?.(id, e);
 }
 
-// 名称标签：统一放图形正下方（不挤压形状）。带轻底色遮罩，避免网关/事件底部出线穿过文字影响可读性。
-function NodeLabel({ text, active }: { text: string; active?: boolean }) {
+// V3-B2 通用壳体：纯中性边框零主题冲突 + 暗色极细内高光 + hover 提亮 + 拖拽轻抬。
+function v3ShellClass(dragging?: boolean) {
+  return cn(
+    "relative border border-border/90 bg-card shadow-xs transition-all duration-150",
+    "hover:border-foreground/25 dark:ring-1 dark:ring-inset dark:ring-white/[0.06]",
+    dragging && "-translate-y-0.5 scale-[1.015] shadow-xl",
+  );
+}
+
+// 右上角实心状态徽标（追踪绿勾/蓝脉冲点、校验红/黄感叹号）。
+function NodeStatusBadge({ d }: { d: ProcessNodeData }) {
+  if (d.__trackState === "current" || d.__trackState === "active") {
+    return (
+      <span className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 flex size-4 items-center justify-center rounded-full bg-card ring-2 ring-blue-500/35">
+        <span
+          className={cn(
+            "size-2 rounded-full bg-blue-500 dark:bg-blue-400",
+            d.__trackState === "current" && "animate-pulse",
+          )}
+        />
+      </span>
+    );
+  }
+  if (d.__trackState === "done") {
+    return (
+      <span className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 flex size-4 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs dark:bg-emerald-500">
+        <Check className="size-2.5 stroke-[3]" />
+      </span>
+    );
+  }
+  if (!d.__active && d.__error) {
+    return (
+      <span className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 flex size-4 items-center justify-center rounded-full bg-error text-[10px] font-bold leading-none text-white shadow-xs">
+        !
+      </span>
+    );
+  }
+  if (!d.__active && d.__warning) {
+    return (
+      <span className="pointer-events-none absolute -right-1.5 -top-1.5 z-20 flex size-4 items-center justify-center rounded-full bg-warning text-[10px] font-bold leading-none text-white shadow-xs">
+        !
+      </span>
+    );
+  }
+  return null;
+}
+
+function InlineRenameInput({
+  initialValue,
+  className,
+  onCommit,
+  onCancel,
+}: {
+  initialValue: string;
+  className?: string;
+  onCommit: (next: string) => void;
+  onCancel: () => void;
+}) {
+  const [draft, setDraft] = useState(initialValue);
+  return (
+    <input
+      autoFocus
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      onFocus={(e) => e.currentTarget.select()}
+      onBlur={() => onCommit(draft.trim())}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") {
+          e.preventDefault();
+          onCommit(draft.trim());
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+      onPointerDown={(e) => e.stopPropagation()}
+      className={cn(
+        "nodrag nopan rounded border border-ring bg-background px-1.5 py-0.5 text-foreground outline-none",
+        className,
+      )}
+    />
+  );
+}
+
+// 选中节点正上方磨砂悬浮微工具条（仅编辑态单选显示：追加 / 重命名 / 复制 / 删除）。
+function NodeActionBar({
+  id,
+  kind,
+  selected,
+}: {
+  id: string;
+  kind: ProcessNodeKind;
+  selected?: boolean;
+}) {
+  const ctx = useContext(FlowNodeInteractionContext);
+  if (!ctx?.editing || !selected || ctx.singleSelectedId !== id || ctx.editingNodeId === id) {
+    return null;
+  }
+  const meta = PROCESS_NODE_REGISTRY[kind];
+  const isUnique = meta.unique;
+  const isApply = id === APPLY_NODE.nodeId;
+  const outCount = ctx.nodeOutCount.get(id) ?? 0;
+  const canAppend = meta.source && (meta.maxOut == null || outCount < meta.maxOut);
+
+  return (
+    <NodeToolbar
+      isVisible
+      position={Position.Top}
+      offset={10}
+      className="flex items-center gap-0.5 rounded-xl border border-border/85 bg-surface/95 p-1 shadow-lg backdrop-blur-md"
+    >
+      {canAppend && (
+        <>
+          <button
+            type="button"
+            data-edge-insert-trigger="true"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              ctx.onOpenNodeAppend(id, e.clientX, e.clientY);
+            }}
+            title="后置追加节点"
+            className="inline-flex h-6 items-center gap-1 rounded-lg px-2 text-xs font-medium text-blue-600 transition-colors hover:bg-blue-500/12 dark:text-blue-400"
+          >
+            <Plus className="size-3.5 stroke-[2.4]" />
+            <span>追加</span>
+          </button>
+          <span className="mx-0.5 h-3.5 w-px bg-border/80" aria-hidden />
+        </>
+      )}
+      <button
+        type="button"
+        onPointerDown={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          ctx.onStartRename(id);
+        }}
+        title="重命名"
+        className="inline-flex h-6 items-center justify-center rounded-lg px-1.5 text-foreground transition-colors hover:bg-muted"
+      >
+        <Pencil className="size-3" />
+      </button>
+      {!isUnique && !isApply && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctx.onDuplicateNode(id);
+          }}
+          title="复制节点"
+          className="inline-flex h-6 items-center justify-center rounded-lg px-1.5 text-foreground transition-colors hover:bg-muted"
+        >
+          <Copy className="size-3" />
+        </button>
+      )}
+      {!isUnique && (
+        <button
+          type="button"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            ctx.onDeleteNode(id);
+          }}
+          title="删除节点"
+          className="inline-flex h-6 items-center justify-center rounded-lg px-1.5 text-error transition-colors hover:bg-error/10"
+        >
+          <Trash2 className="size-3" />
+        </button>
+      )}
+    </NodeToolbar>
+  );
+}
+
+// 名称标签：统一放图形正下方（不挤压形状）。无边框柔雾底，不抢图形主角。
+function NodeLabel({ id, text, active }: { id: string; text: string; active?: boolean }) {
+  const ctx = useContext(FlowNodeInteractionContext);
+  if (ctx?.editing && ctx.editingNodeId === id) {
+    return (
+      <div className="absolute left-1/2 top-full mt-1.5 -translate-x-1/2">
+        <InlineRenameInput
+          initialValue={text}
+          className="w-28 text-center text-xs font-medium"
+          onCommit={(next) => ctx.onCommitRename(id, next)}
+          onCancel={ctx.onCancelRename}
+        />
+      </div>
+    );
+  }
   return (
     <div
+      onDoubleClick={(e) => {
+        if (!ctx?.editing) return;
+        e.stopPropagation();
+        ctx.onStartRename(id);
+      }}
       className={cn(
-        "pointer-events-none absolute left-1/2 top-full mt-1 w-max max-w-32 -translate-x-1/2 break-words rounded-xs bg-background/85 px-1 py-0.5 text-center text-[11px] font-medium leading-tight",
+        "absolute left-1/2 top-full mt-1.5 w-max max-w-32 -translate-x-1/2 break-words rounded bg-background/80 px-1.5 py-0.5 text-center text-[11px] font-medium leading-tight backdrop-blur-[2px]",
+        ctx?.editing ? "cursor-text" : "pointer-events-none",
         active ? "text-foreground" : "text-muted-foreground",
       )}
     >
@@ -410,7 +715,7 @@ function NodeHandles({ target, source }: { target: boolean; source: boolean }) {
           isConnectableStart={source}
           isConnectableEnd={target}
           className={cn(
-            "!z-10",
+            "!z-10 ring-2 ring-card hover:scale-125",
             isOut && "flow-handle-out",
             isIn && "flow-handle-in",
             source && target && "flow-handle-io",
@@ -434,85 +739,205 @@ function nodeStateClasses(d: ProcessNodeData, selected?: boolean) {
   );
 }
 
-// ---- 事件：圆形（开始单圈 / 结束双圈），固定尺寸 ----
-function EventNode({ id, data, type, selected }: NodeProps) {
+// ---- 事件：圆形（开始 44px 单圈 / 结束 48px 双圈），不透明中性壳体 + 柔和内色盘 ----
+function EventNode({ id, data, type, selected, dragging }: NodeProps) {
+  const ctx = useContext(FlowNodeInteractionContext);
   const meta = useMeta(type);
   const d = (data ?? {}) as ProcessNodeData;
   const Icon = meta.icon;
   const isEnd = meta.kind === "endEvent";
   return (
-    <div onContextMenu={(e) => onContextMenu(id, e)} className="relative flex items-center justify-center">
+    <div
+      onContextMenu={(e) => onContextMenu(id, e)}
+      onDoubleClick={(e) => {
+        if (!ctx?.editing) return;
+        e.stopPropagation();
+        ctx.onStartRename(id);
+      }}
+      className="relative flex items-center justify-center"
+    >
+      <NodeActionBar id={id} kind={meta.kind} selected={selected} />
       <NodeHandles target={meta.target} source={meta.source} />
-      {/* 结束=双圈（外套一圈），开始=单圈 */}
       <div
         className={cn(
-          "flex items-center justify-center rounded-full transition-shadow",
-          isEnd ? "h-11 w-11 border-2 p-0.5" : "h-10 w-10 border-2",
-          meta.card,
+          v3ShellClass(dragging),
+          "flex items-center justify-center rounded-full",
+          isEnd ? "h-12 w-12 p-[4px]" : "h-11 w-11 p-[3px]",
           nodeStateClasses(d, selected),
         )}
       >
         <div
           className={cn(
-            "flex items-center justify-center rounded-full",
-            isEnd ? "h-full w-full border-2" : "h-full w-full",
-            isEnd && meta.card,
+            "flex h-full w-full items-center justify-center rounded-full",
+            isEnd
+              ? "border border-rose-500/35 bg-rose-500/12 text-rose-600 dark:text-rose-400"
+              : "bg-emerald-500/12 text-emerald-600 ring-1 ring-inset ring-emerald-500/20 dark:text-emerald-400",
           )}
         >
-          <Icon className={cn("h-4 w-4", meta.iconChip)} />
+          <Icon className="h-4 w-4" />
         </div>
+        <NodeStatusBadge d={d} />
       </div>
-      <NodeLabel text={d.label || meta.label} active={selected} />
+      <NodeLabel id={id} text={d.label || meta.label} active={selected} />
     </div>
   );
 }
 
-// ---- 任务：圆角矩形（固定尺寸），图标 + 内嵌文字 ----
-function TaskNode({ id, data, type, selected }: NodeProps) {
+// ---- 任务：V3-B2 顶线双区微卡（204×70px）：顶部 2px 居中语义细线 + 标题全宽呼吸 + 底栏策略摘要与能力微标 ----
+function TaskNode({ id, data, type, selected, dragging }: NodeProps) {
+  const ctx = useContext(FlowNodeInteractionContext);
+  const meta = useMeta(type);
+  const d = (data ?? {}) as ProcessNodeData;
+  const isApply = id === APPLY_NODE.nodeId;
+  const Icon = isApply ? APPLY_NODE.icon : meta.icon;
+  const labelText = d.label || meta.label;
+  const isEditing = Boolean(ctx?.editing && ctx.editingNodeId === id);
+
+  const { subtitle, caps } = formatNodeBusinessSummary(meta.kind, d);
+  const trackState = d.__trackState;
+  const footerText = trackState
+    ? trackState === "done"
+      ? "已通过"
+      : trackState === "current"
+        ? "当前办理中"
+        : trackState === "active"
+          ? "进行中"
+          : "待到达"
+    : subtitle;
+
+  const footerToneClass = trackState
+    ? trackState === "current" || trackState === "active"
+      ? "border-blue-500/20 bg-blue-500/10 text-blue-600 dark:text-blue-400"
+      : trackState === "done"
+        ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+        : "border-border/55 bg-muted/35 text-muted-foreground"
+    : "border-border/55 bg-muted/35 text-muted-foreground";
+
+  return (
+    <div
+      onContextMenu={(e) => onContextMenu(id, e)}
+      onDoubleClick={(e) => {
+        if (!ctx?.editing) return;
+        e.stopPropagation();
+        ctx.onStartRename(id);
+      }}
+      className={cn(
+        v3ShellClass(dragging),
+        "flex h-[70px] w-[204px] flex-col rounded-xl",
+        nodeStateClasses(d, selected),
+      )}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "pointer-events-none absolute left-4 right-4 top-0 h-[2px] rounded-b-full",
+          isApply ? APPLY_NODE.accentBar : meta.accentBar,
+        )}
+      />
+      <NodeActionBar id={id} kind={meta.kind} selected={selected} />
+      <NodeHandles target={meta.target} source={meta.source} />
+
+      <div className="flex min-h-0 flex-1 items-center gap-2.5 px-3">
+        <span
+          className={cn(
+            "flex size-7 shrink-0 items-center justify-center rounded-lg ring-1 ring-inset ring-current/15",
+            isApply ? APPLY_NODE.iconChip : meta.iconChip,
+          )}
+        >
+          <Icon className="h-3.5 w-3.5" />
+        </span>
+        {isEditing && ctx ? (
+          <InlineRenameInput
+            initialValue={labelText}
+            className="h-5 min-w-0 flex-1 text-xs font-semibold"
+            onCommit={(next) => ctx.onCommitRename(id, next)}
+            onCancel={ctx.onCancelRename}
+          />
+        ) : (
+          <span
+            title={labelText}
+            className="min-w-0 flex-1 truncate text-[12.5px] font-semibold tracking-[-0.01em] text-foreground"
+          >
+            {labelText}
+          </span>
+        )}
+        {!isEditing && isApply && (
+          <span className="shrink-0 text-muted-foreground/75" title="申请节点（锁定自审）">
+            <Lock className="size-3" />
+          </span>
+        )}
+      </div>
+
+      <div
+        className={cn(
+          "flex h-[26px] shrink-0 items-center justify-between gap-1.5 rounded-b-[11px] border-t px-3 text-[11px] font-medium leading-none",
+          footerToneClass,
+        )}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-1.5">
+          {(trackState === "current" || trackState === "active") && (
+            <span
+              className={cn(
+                "size-1.5 shrink-0 rounded-full bg-blue-500 dark:bg-blue-400",
+                trackState === "current" && "animate-pulse",
+              )}
+            />
+          )}
+          {trackState === "done" && <Check className="size-3 shrink-0 stroke-[2.5]" />}
+          <span className="truncate">{footerText}</span>
+        </span>
+        {!trackState && caps.length > 0 && (
+          <span className="flex shrink-0 items-center gap-0.5">
+            {caps.map((c) => (
+              <span
+                key={c}
+                className="inline-flex items-center justify-center rounded border border-border/70 bg-card/85 px-1 text-[10px] font-medium leading-4 text-muted-foreground"
+              >
+                {c}
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
+
+      <NodeStatusBadge d={d} />
+    </div>
+  );
+}
+
+// ---- 网关：嵌套双层圆润菱形（外框 60×60px，内菱形 44×44px 旋转 45° 对角线≈62px 与四向锚点精准重合） ----
+function GatewayNode({ id, data, type, selected, dragging }: NodeProps) {
+  const ctx = useContext(FlowNodeInteractionContext);
   const meta = useMeta(type);
   const d = (data ?? {}) as ProcessNodeData;
   const Icon = meta.icon;
   return (
     <div
       onContextMenu={(e) => onContextMenu(id, e)}
-      className={cn(
-        // 固定尺寸（w-32 h-8，不可调）；内容居中，过长省略。
-        "relative flex h-8 w-32 items-center justify-center gap-1 rounded-md border bg-card px-1.5 py-1 shadow-sm transition-shadow",
-        meta.card,
-        nodeStateClasses(d, selected),
-      )}
+      onDoubleClick={(e) => {
+        if (!ctx?.editing) return;
+        e.stopPropagation();
+        ctx.onStartRename(id);
+      }}
+      className="relative flex h-[60px] w-[60px] items-center justify-center"
     >
-      <NodeHandles target={meta.target} source={meta.source} />
-      <span className={cn("flex h-4 w-4 shrink-0 items-center justify-center rounded", meta.iconChip)}>
-        <Icon className="h-2.5 w-2.5" />
-      </span>
-      <span title={d.label || meta.label} className="min-w-0 flex-1 truncate text-center text-[11px] font-medium leading-tight">
-        {d.label || meta.label}
-      </span>
-    </div>
-  );
-}
-
-// ---- 网关：菱形（内嵌符号 X/+/○），外框 h-14 w-14（56×56），内菱形 h-10 w-10 旋转 45° 对角线≈56.5px，
-// 四个尖角精准落在外框四边中点，四向锚点与菱形顶点完全重合，布局/避障尺寸也与视觉外轮廓一致。 ----
-function GatewayNode({ id, data, type, selected }: NodeProps) {
-  const meta = useMeta(type);
-  const d = (data ?? {}) as ProcessNodeData;
-  const Icon = meta.icon;
-  return (
-    <div onContextMenu={(e) => onContextMenu(id, e)} className="relative flex h-14 w-14 items-center justify-center">
+      <NodeActionBar id={id} kind={meta.kind} selected={selected} />
       <NodeHandles target={meta.target} source={meta.source} />
       <div
         className={cn(
-          "flex h-10 w-10 rotate-45 items-center justify-center rounded-[4px] border-2 transition-shadow",
-          meta.card,
+          v3ShellClass(dragging),
+          "flex h-11 w-11 rotate-45 items-center justify-center rounded-[11px]",
           nodeStateClasses(d, selected),
         )}
       >
-        {/* 内容反向旋转回正 */}
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-[4px] rounded-[7px] border border-border/65"
+        />
         <Icon className={cn("h-4 w-4 -rotate-45", meta.iconChip)} />
       </div>
-      <NodeLabel text={d.label || meta.label} active={selected} />
+      <NodeStatusBadge d={d} />
+      <NodeLabel id={id} text={d.label || meta.label} active={selected} />
     </div>
   );
 }
