@@ -175,33 +175,6 @@
   stroke: #60a5fa;
 }
 
-/* Controls：去圆角胶囊感，用工程小方钮 + 硬边框 + 清楚 hover，颜色全走主题 token。
-   加 .react-flow 前缀提特异性（0,2,0），防止后加载的 @xyflow/react/dist/style.css（0,1,0）把底色覆盖成纯白。 */
-.react-flow .react-flow__controls {
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  overflow: hidden;
-  box-shadow: var(--elevation-md);
-}
-.react-flow .react-flow__controls-button {
-  background: var(--card);
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
-  color: var(--foreground);
-}
-.react-flow .react-flow__controls-button:last-child { border-bottom: 0; }
-.react-flow .react-flow__controls-button:hover {
-  background: var(--accent);
-  color: var(--accent-foreground);
-}
-.react-flow .react-flow__controls-button svg { fill: currentColor; }
-.dark .react-flow .react-flow__controls {
-  border-color: color-mix(in oklab, var(--muted-foreground) 45%, var(--border));
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.04),
-    0 10px 28px rgb(0 0 0 / 0.55);
-}
-
 /* MiniMap：工程小图，全跟随当前主题底色与边框（同样加 .react-flow 前缀防库样式覆盖）。 */
 .react-flow .react-flow__minimap {
   border: 1px solid var(--border);
@@ -238,19 +211,19 @@
   .flow-edge-animated .react-flow__edge-path { animation: none; }
 }
 
-/* 流程设计器方案 B3 浮岛避让：左右悬浮面板展开时平滑移开 Controls 与 MiniMap（加 .react-flow 前缀提特异性防库样式覆盖）。 */
-.process-designer-shell .react-flow .react-flow__controls,
+/* 流程设计器方案 B3 浮岛避让：左右悬浮面板展开时平滑移开左下缩放条与 MiniMap（加 .react-flow 前缀提特异性防库样式覆盖）。 */
+.process-designer-shell .react-flow .flow-controls-panel,
 .process-designer-shell .react-flow .react-flow__minimap {
   transition: transform 200ms ease;
 }
-.process-designer-shell[data-left-open="true"] .react-flow .react-flow__controls {
+.process-designer-shell[data-left-open="true"] .react-flow .flow-controls-panel {
   transform: translateX(256px);
 }
 .process-designer-shell[data-right-open="true"] .react-flow .react-flow__minimap {
   transform: translateX(-332px);
 }
 @media (prefers-reduced-motion: reduce) {
-  .process-designer-shell .react-flow .react-flow__controls,
+  .process-designer-shell .react-flow .flow-controls-panel,
   .process-designer-shell .react-flow .react-flow__minimap {
     transition: none;
   }

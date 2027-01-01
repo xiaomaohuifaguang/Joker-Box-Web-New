@@ -13,6 +13,7 @@ import {
 } from "./nodes";
 import {
   applyEdgeVisual,
+  canvasBackdropColor,
   DEFAULT_EDGE_OPTIONS,
   edgeColors,
   edgesFromRaw,
@@ -24,13 +25,8 @@ import { FlowRouteContext, processEdgeTypes } from "./ProcessEdge";
 import { FlowCanvasChrome } from "./FlowChrome";
 
 // 流程图只读画布（前台流程预览/流程追踪用）。rawData 持久化了节点 position，直接 fitView 还原，不做重排。
-// 连线与设计器共享同一套正交避障引擎（ProcessEdge + computeEdgeRoutes）与主题化底图（FlowCanvasChrome）。
+// 与设计器共享 V3-B2 顶线双区节点、正交避障引擎（含交叉微断桥）与磨砂控件条/语义缩略图。
 // **父容器必须显式定高**（ReactFlow 撑满父级，父级不定高则画布塌成 0）。
-//
-// 追踪视觉（track 存在时；无 track = 纯预览）：
-//   绿=已走过（doneNodeIds 节点绿环 / passedEdgeIds 连线绿色加粗，走过的默认分支保持虚线变绿）
-//   蓝=当前（activeNodeIds 蓝 glow；currentNodeId 蓝 glow + 脉冲，仅处理页返回）
-//   灰=未经过（默认）。优先级 current > active > done，同节点只取最高档注入。
 export function ProcessFlowCanvas({
   rawData,
   track,
@@ -57,8 +53,9 @@ export function ProcessFlowCanvas({
 }) {
   const isDark = useIsDark();
   const colors = useMemo(() => edgeColors(isDark), [isDark]);
+  const canvasBgCss = useMemo(() => canvasBackdropColor(isDark), [isDark]);
 
-  // 节点：rawData 还原 + 初始尺寸提示（只读画布无 onNodesChange，补 initialWidth/Height 防止 MiniMap 空白）+ 追踪态注入。
+  // 节点：rawData 还原 + 初始尺寸提示（防只读受控画布 MiniMap 空白）+ 追踪态注入。
   const nodes = useMemo(() => {
     const list = nodesFromRaw(rawData);
     const done = new Set(track?.doneNodeIds ?? []);
@@ -72,23 +69,35 @@ export function ProcessFlowCanvas({
           ? { ...sized, className: "cursor-pointer" }
           : sized;
       const data: ProcessNodeData = { ...n.data };
-      if (current === n.id) {
-        data.__active = true;
-        data.__current = true;
-      } else if (active.has(n.id)) {
-        data.__active = true;
-      } else if (done.has(n.id)) {
-        data.__done = true;
+      if (track) {
+        if (current === n.id) {
+          data.__active = true;
+          data.__current = true;
+          data.__trackState = "current";
+        } else if (active.has(n.id)) {
+          data.__active = true;
+          data.__trackState = "active";
+        } else if (done.has(n.id)) {
+          data.__done = true;
+          data.__trackState = "done";
+        } else {
+          data.__trackState = "pending";
+        }
       }
       if (selectedNodeId === n.id) data.__selected = true;
       return { ...withClick, data };
     });
   }, [rawData, track, selectedNodeId, clickableNodeIds]);
 
-  // 边：edgesFromRaw 还原并归一化旧端口后，统一套用共享视觉样式（追踪优先：已走过绿 > 默认分支紫 > 常态）。
+  // 边：追踪优先（已走过且指向活跃节点→蓝流向动效 > 已走过绿 > 默认分支紫 > 常态）。
   const edges = useMemo(() => {
     const passed = new Set(track?.passedEdgeIds ?? []);
+    const active = new Set(track?.activeNodeIds ?? []);
+    if (track?.currentNodeId) active.add(track.currentNodeId);
     return edgesFromRaw(rawData, nodes).map((e) => {
+      if (passed.has(e.id) && active.has(e.target)) {
+        return applyEdgeVisual(e, "hover-insert", colors);
+      }
       if (passed.has(e.id)) return applyEdgeVisual(e, "done", colors);
       if (e.data?.isDefault === true) return applyEdgeVisual(e, "default", colors);
       return applyEdgeVisual(e, "base", colors);
@@ -97,7 +106,7 @@ export function ProcessFlowCanvas({
 
   // 批量计算全部边的正交避障路由，与设计器呈现完全一致。
   const routes = useMemo(() => computeEdgeRoutes(nodes, edges), [nodes, edges]);
-  const routeCtx = useMemo(() => ({ routes }), [routes]);
+  const routeCtx = useMemo(() => ({ routes, canvasBgCss }), [routes, canvasBgCss]);
 
   return (
     <div className={className}>
@@ -116,15 +125,20 @@ export function ProcessFlowCanvas({
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
           fitView
           proOptions={{ hideAttribution: true }}
+          style={{ backgroundColor: canvasBgCss }}
           className="flow-readonly bg-background"
         >
           <FlowCanvasChrome
-            minimapNodeColor={(n) => {
-              const d = n.data as ProcessNodeData;
-              if (d.__current || d.__active) return colors.active;
-              if (d.__done) return colors.done;
-              return "color-mix(in oklab, var(--muted-foreground) 55%, var(--border))";
-            }}
+            minimapNodeColor={
+              track
+                ? (n) => {
+                    const d = n.data as ProcessNodeData;
+                    if (d.__current || d.__active) return colors.active;
+                    if (d.__done) return colors.done;
+                    return "color-mix(in oklab, var(--muted-foreground) 45%, var(--border))";
+                  }
+                : undefined
+            }
           />
         </ReactFlow>
       </FlowRouteContext.Provider>

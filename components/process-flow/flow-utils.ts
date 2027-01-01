@@ -40,6 +40,13 @@ export function edgeColors(isDark: boolean) {
   };
 }
 
+// 工作台画布微沉底色唯一真源（画布底板与连线交叉微断桥护边共用，11 套预设 × 明暗自动适配）。
+export function canvasBackdropColor(isDark: boolean): string {
+  return isDark
+    ? "color-mix(in oklab, var(--background) 85%, black)"
+    : "color-mix(in oklab, var(--background) 92%, var(--foreground) 4%)";
+}
+
 export const DEFAULT_EDGE_OPTIONS = { interactionWidth: 24 };
 
 export function createEdge(source: string, target: string, base?: Partial<Edge>): Edge {
@@ -106,7 +113,7 @@ export function applyEdgeVisual(
       className: ["flow-edge-animated", extraClassName].filter(Boolean).join(" ") || undefined,
       animated: true,
       style: { stroke: colors.active, strokeWidth: 2.5 },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.active },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: colors.active },
     };
   }
 
@@ -119,7 +126,7 @@ export function applyEdgeVisual(
         strokeWidth: 2.4,
         ...(isDefault ? { strokeDasharray: "7 4" } : {}),
       },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 16, height: 16, color: colors.active },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 14, height: 14, color: colors.active },
     };
   }
 
@@ -133,7 +140,7 @@ export function applyEdgeVisual(
         strokeWidth: 2.2,
         ...(isDefault ? { strokeDasharray: "7 4" } : {}),
       },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.error },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: colors.error },
     };
   }
 
@@ -147,7 +154,7 @@ export function applyEdgeVisual(
         strokeWidth: 2,
         ...(isDefault ? { strokeDasharray: "7 4" } : {}),
       },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.warning },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: colors.warning },
     };
   }
 
@@ -161,7 +168,7 @@ export function applyEdgeVisual(
         strokeWidth: 2.2,
         ...(isDefault ? { strokeDasharray: "7 4" } : {}),
       },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.done },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: colors.done },
     };
   }
 
@@ -170,16 +177,16 @@ export function applyEdgeVisual(
       ...e,
       className: extraClassName,
       label: e.label ?? "默认",
-      style: { stroke: colors.default, strokeWidth: 2, strokeDasharray: "7 4" },
-      markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.default },
+      style: { stroke: colors.default, strokeWidth: 1.9, strokeDasharray: "7 4" },
+      markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: colors.default },
     };
   }
 
   return {
     ...e,
     className: extraClassName,
-    style: { stroke: colors.base, strokeWidth: 1.6 },
-    markerEnd: { type: MarkerType.ArrowClosed, width: 15, height: 15, color: colors.base },
+    style: { stroke: colors.base, strokeWidth: 1.75 },
+    markerEnd: { type: MarkerType.ArrowClosed, width: 13, height: 13, color: colors.base },
   };
 }
 
