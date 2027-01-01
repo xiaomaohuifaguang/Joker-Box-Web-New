@@ -1,15 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, Check, Loader2, Search, UserPlus } from "lucide-react";
-import { toast } from "sonner";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Loader2, Search, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { notifyApiError } from "@/lib/api";
-import {
-  delegateProcessTask,
-  getTaskActionCandidates,
-  transferProcessTask,
-} from "@/lib/api/process";
 import { selectorUserByScope } from "@/lib/api/user";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,66 +17,94 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import type {
-  ProcessTaskDelegateAction,
-  SelectorUser,
-  TaskAssigneeScope,
-} from "@/types";
+import type { SelectorUser, TaskAssigneeScope } from "@/types";
 
-const SCOPE_LABELS: Record<string, string> = {
+export const SCOPE_LABELS: Record<string, string> = {
   all: "全站有效用户",
   same_org: "同部门及下级",
   candidate_pool: "当前节点审批候选池",
   specified: "节点指定范围",
 };
 
-// 前台审批页·转办/委派选人弹窗：
-// - all / same_org：直接调用 POST /user/selectorByScope（客户端排除当前登录人自身）；
-// - candidate_pool / specified：弹窗打开时懒加载 GET /processTask/actionCandidates（后端已剔除自身与同会签已有待办人），本地关键字筛选。
-export function TaskUserActionDialog({
+function userDisplayName(u: SelectorUser): string {
+  return u.nickname || u.username || `#${u.id}`;
+}
+
+// 通用范围选人弹窗（转办 / 委派 / 办理抄送 / 发起与草稿抄送 四处共用）：
+// - all / same_org：防抖调用 POST /user/selectorByScope（客户端排除 currentUserId）；
+// - candidate_pool / specified：打开弹窗时通过 loadCandidates 懒加载一次，本地关键字筛选；
+// - mode="multiple" 时跨搜索关键字保留已选人员并展示可移除胶囊条。
+export function ScopedUserPickerDialog({
   open,
-  action,
-  taskId,
+  sessionId,
+  mode,
+  title,
+  description,
+  icon: Icon,
   scope,
   currentUserId,
+  initialSelected,
+  loadCandidates,
+  withRemark = false,
+  allowEmpty = false,
+  remarkLabel = "说明（可空）",
+  remarkPlaceholder = "填写说明…",
+  confirmText = "确认",
   onOpenChange,
-  onSuccess,
+  onConfirm,
 }: {
   open: boolean;
-  action: ProcessTaskDelegateAction | null;
-  taskId?: string;
+  /** 标识本次弹窗会话（变更即重置搜索词/已选/附言并重拉候选） */
+  sessionId: string;
+  mode: "single" | "multiple";
+  title: string;
+  description: string;
+  icon: LucideIcon;
   scope?: TaskAssigneeScope | (string & {});
   currentUserId?: number;
+  initialSelected?: SelectorUser[];
+  /** candidate_pool / specified 模式下打开弹窗懒加载 1 次 */
+  loadCandidates?: () => Promise<SelectorUser[]>;
+  withRemark?: boolean;
+  /** 允许空选确认（用于发起抄送弹窗中取消全部已选并确认清空） */
+  allowEmpty?: boolean;
+  remarkLabel?: string;
+  remarkPlaceholder?: string;
+  confirmText?: string;
   onOpenChange: (open: boolean) => void;
-  onSuccess: () => void;
+  /** 返回 true 或 resolve 表示成功并关闭弹窗；抛错时弹窗保持打开（由内部或调用方 toast） */
+  onConfirm: (selected: SelectorUser[], remark?: string) => Promise<void> | void;
 }) {
   const effectiveScope = scope || "all";
   const isRemoteScope = effectiveScope === "all" || effectiveScope === "same_org";
-  const isTransfer = action === "transfer";
 
   const [query, setQuery] = useState("");
   const [users, setUsers] = useState<SelectorUser[]>([]);
   const [loading, setLoading] = useState(false);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selected, setSelected] = useState<SelectorUser[]>([]);
   const [remark, setRemark] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  // 弹窗打开或目标任务/动作/范围切换时重置表单状态（render 期内条件重置，避免 effect 内同步 setState）。
-  const sessionKey = open && action ? `${action}|${taskId ?? ""}|${effectiveScope}` : "";
+  const loadCandidatesRef = useRef(loadCandidates);
+  useEffect(() => {
+    loadCandidatesRef.current = loadCandidates;
+  });
+
+  // 打开弹窗或会话标识/范围变化时重置（render 期内条件重置，避免 effect 同步 setState）。
+  const sessionKey = open ? `${sessionId}|${effectiveScope}` : "";
   const [prevSessionKey, setPrevSessionKey] = useState(sessionKey);
   if (prevSessionKey !== sessionKey) {
     setPrevSessionKey(sessionKey);
     setQuery("");
     setUsers([]);
-    setSelectedId(null);
+    setSelected(sessionKey ? (initialSelected ?? []) : []);
     setRemark("");
-    setLoading(Boolean(sessionKey && taskId));
+    setLoading(Boolean(sessionKey));
   }
 
-  // 远程搜索范围（all / same_org）：关键字变动时切回加载态（防抖触发查询）。
+  // 远程搜索范围仅在去空格关键字变化时置 loading 并重拉。
   const remoteQuery = isRemoteScope ? query.trim() : "";
-  const remoteFetchKey =
-    sessionKey && isRemoteScope ? `${sessionKey}|${remoteQuery}` : "";
+  const remoteFetchKey = sessionKey && isRemoteScope ? `${sessionKey}|${remoteQuery}` : "";
   const [prevRemoteKey, setPrevRemoteKey] = useState(remoteFetchKey);
   if (prevRemoteKey !== remoteFetchKey) {
     setPrevRemoteKey(remoteFetchKey);
@@ -90,7 +112,7 @@ export function TaskUserActionDialog({
   }
 
   useEffect(() => {
-    if (!open || !action || !taskId) return;
+    if (!open || !sessionKey) return;
     let cancelled = false;
 
     if (isRemoteScope) {
@@ -124,7 +146,18 @@ export function TaskUserActionDialog({
       };
     }
 
-    getTaskActionCandidates(taskId, action)
+    const loader = loadCandidatesRef.current;
+    if (!loader) {
+      const timer = window.setTimeout(() => {
+        if (!cancelled) setLoading(false);
+      }, 0);
+      return () => {
+        cancelled = true;
+        window.clearTimeout(timer);
+      };
+    }
+
+    loader()
       .then((list) => {
         if (!cancelled) setUsers(list);
       })
@@ -139,7 +172,7 @@ export function TaskUserActionDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, action, taskId, effectiveScope, isRemoteScope, remoteQuery, currentUserId]);
+  }, [open, sessionKey, effectiveScope, isRemoteScope, remoteQuery, currentUserId]);
 
   const filteredUsers = useMemo(() => {
     if (isRemoteScope) return users;
@@ -153,36 +186,33 @@ export function TaskUserActionDialog({
     });
   }, [isRemoteScope, users, query]);
 
+  const selectedIdSet = useMemo(() => new Set(selected.map((u) => u.id)), [selected]);
+
+  function toggleUser(u: SelectorUser) {
+    if (mode === "single") {
+      setSelected([u]);
+      return;
+    }
+    setSelected((prev) =>
+      prev.some((x) => x.id === u.id)
+        ? prev.filter((x) => x.id !== u.id)
+        : [...prev, u],
+    );
+  }
+
   async function handleConfirm() {
-    if (!action || !taskId || selectedId == null || submitting) return;
+    if ((!allowEmpty && selected.length === 0) || submitting) return;
     setSubmitting(true);
-    const trimmedRemark = remark.trim() || undefined;
     try {
-      if (action === "transfer") {
-        await transferProcessTask({
-          taskId,
-          targetUserId: selectedId,
-          remark: trimmedRemark,
-        });
-        toast.success("已转办");
-      } else {
-        await delegateProcessTask({
-          taskId,
-          targetUserId: selectedId,
-          remark: trimmedRemark,
-        });
-        toast.success("已委派");
-      }
+      await onConfirm(selected, withRemark ? remark.trim() || undefined : undefined);
       onOpenChange(false);
-      onSuccess();
-    } catch (err) {
-      notifyApiError(err, isTransfer ? "转办失败" : "委派失败");
+    } catch {
+      // 错误提示由调用方 notifyApiError 处理，弹窗保持打开以便修改重试。
     } finally {
       setSubmitting(false);
     }
   }
 
-  const actionLabel = isTransfer ? "转办" : "委派";
   const scopeLabel = SCOPE_LABELS[effectiveScope] ?? "指定范围";
   const emptyText = query.trim()
     ? "未找到匹配的用户"
@@ -194,7 +224,7 @@ export function TaskUserActionDialog({
 
   return (
     <Dialog
-      open={open && action != null}
+      open={open}
       onOpenChange={(next) => {
         if (!submitting) onOpenChange(next);
       }}
@@ -203,25 +233,39 @@ export function TaskUserActionDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
             <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-brand/12 text-brand">
-              {isTransfer ? (
-                <ArrowRightLeft className="size-4" />
-              ) : (
-                <UserPlus className="size-4" />
-              )}
+              <Icon className="size-4" />
             </span>
-            <span>{actionLabel}任务</span>
+            <span>{title}</span>
             <Badge variant="secondary" className="ml-1 text-[11px] font-normal">
               {scopeLabel}
             </Badge>
           </DialogTitle>
-          <DialogDescription>
-            {isTransfer
-              ? "选择目标办理人后，当前任务将直接移交对方全权办理。"
-              : "选择目标受托人协助处理；对方回复委派后，任务将回到你的待办由你最终审批。"}
-          </DialogDescription>
+          <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3 py-1">
+          {mode === "multiple" && selected.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border/70 bg-muted/30 p-2">
+              {selected.map((u) => (
+                <span
+                  key={u.id}
+                  className="inline-flex items-center gap-1 rounded-full bg-background px-2 py-0.5 text-xs text-foreground ring-1 ring-border/70"
+                >
+                  <span className="max-w-28 truncate">{userDisplayName(u)}</span>
+                  <button
+                    type="button"
+                    disabled={submitting}
+                    aria-label={`移除 ${userDisplayName(u)}`}
+                    onClick={() => setSelected((prev) => prev.filter((x) => x.id !== u.id))}
+                    className="text-muted-foreground hover:text-foreground disabled:opacity-40"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+
           <div className="relative">
             <Search
               className="pointer-events-none absolute top-1/2 left-3 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -253,31 +297,32 @@ export function TaskUserActionDialog({
             ) : (
               <div className="space-y-1">
                 {filteredUsers.map((u) => {
-                  const selected = selectedId === u.id;
-                  const displayName = u.nickname || u.username || `#${u.id}`;
+                  const isPicked = selectedIdSet.has(u.id);
+                  const displayName = userDisplayName(u);
                   const orgText = (u.orgNames ?? []).filter(Boolean).join(" / ");
                   return (
                     <button
                       key={u.id}
                       type="button"
                       disabled={submitting}
-                      onClick={() => setSelectedId(u.id)}
+                      onClick={() => toggleUser(u)}
                       className={cn(
                         "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
-                        selected
+                        isPicked
                           ? "bg-brand/12 text-foreground ring-1 ring-brand/35"
                           : "hover:bg-accent/70",
                       )}
                     >
                       <span
                         className={cn(
-                          "flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors",
-                          selected
+                          "flex size-4 shrink-0 items-center justify-center border transition-colors",
+                          mode === "single" ? "rounded-full" : "rounded",
+                          isPicked
                             ? "border-brand bg-brand text-background"
                             : "border-border bg-background",
                         )}
                       >
-                        {selected && <Check className="size-2.5" />}
+                        {isPicked && <Check className="size-2.5" />}
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-baseline gap-2">
@@ -303,19 +348,19 @@ export function TaskUserActionDialog({
             )}
           </div>
 
-          <div className="grid gap-1.5">
-            <label className="text-xs text-muted-foreground">
-              {actionLabel}说明（可空）
-            </label>
-            <Textarea
-              value={remark}
-              onChange={(e) => setRemark(e.target.value)}
-              placeholder={`填写${actionLabel}原因或交接说明…`}
-              maxLength={500}
-              disabled={submitting}
-              className="field-sizing-fixed h-20 text-xs"
-            />
-          </div>
+          {withRemark && (
+            <div className="grid gap-1.5">
+              <label className="text-xs text-muted-foreground">{remarkLabel}</label>
+              <Textarea
+                value={remark}
+                onChange={(e) => setRemark(e.target.value)}
+                placeholder={remarkPlaceholder}
+                maxLength={500}
+                disabled={submitting}
+                className="field-sizing-fixed h-20 text-xs"
+              />
+            </div>
+          )}
         </div>
 
         <DialogFooter>
@@ -329,11 +374,12 @@ export function TaskUserActionDialog({
           </Button>
           <Button
             type="button"
-            disabled={selectedId == null || submitting}
+            disabled={(!allowEmpty && selected.length === 0) || submitting}
             onClick={handleConfirm}
           >
             {submitting && <Loader2 className="size-4 animate-spin" />}
-            确认{actionLabel}
+            {confirmText}
+            {mode === "multiple" && selected.length > 0 ? `（${selected.length}）` : ""}
           </Button>
         </DialogFooter>
       </DialogContent>

@@ -1,17 +1,30 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, CornerUpLeft, Loader2, Reply, UserCheck } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRightLeft,
+  CornerUpLeft,
+  Loader2,
+  Reply,
+  Send,
+  UserCheck,
+  UserPlus,
+} from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useUser } from "@/hooks/useUser";
 import { notifyApiError } from "@/lib/api";
 import {
+  backProcessTask,
+  copyProcessTask,
+  delegateProcessTask,
   getProcessInstanceInfo,
+  getTaskActionCandidates,
   passProcessTask,
   rejectProcessTask,
-  backProcessTask,
   resolveDelegateTask,
+  transferProcessTask,
 } from "@/lib/api/process";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -54,14 +67,15 @@ import {
   missingChooseNodes,
 } from "../../application/_components/NextTaskCandidatePicker";
 import { ProcessWorkHeader } from "../../application/_components/ProcessWorkHeader";
-import { TaskUserActionDialog } from "./TaskUserActionDialog";
+import { ScopedUserPickerDialog } from "../../application/_components/ScopedUserPickerDialog";
 import {
   PROCESS_BUTTON_ACTIONS,
   PROCESS_INSTANCE_STATUS,
   PROCESS_INSTANCE_STATUS_FALLBACK,
   type ProcessButtonActionKey,
   type ProcessInstance,
-  type ProcessTaskDelegateAction,
+  type ProcessTaskCandidateAction,
+  type SelectorUser,
 } from "@/types";
 
 // 处理任务视图（方案 B1 · 自适应居中收束）：
@@ -93,11 +107,18 @@ export function HandleView({
   const [confirmAction, setConfirmAction] = useState<
     "pass" | "reject" | "back" | "resolve_delegate" | null
   >(null);
-  const [userAction, setUserAction] = useState<ProcessTaskDelegateAction | null>(null);
+  const [userAction, setUserAction] = useState<ProcessTaskCandidateAction | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [remark, setRemark] = useState("");
   const [targetNodeId, setTargetNodeId] = useState("");
   const [returnStrategy, setReturnStrategy] = useState<"normal" | "direct_return">("normal");
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [prevKey, setPrevKey] = useState(`${instanceId}|${taskId ?? ""}`);
   const depKey = `${instanceId}|${taskId ?? ""}`;
@@ -312,7 +333,7 @@ export function HandleView({
   }
 
   function renderSecondaryAction(
-    action: "transfer" | "delegate" | "reject" | "back",
+    action: "copy" | "transfer" | "delegate" | "reject" | "back",
     full?: boolean,
     extraClassName?: string,
   ) {
@@ -342,7 +363,7 @@ export function HandleView({
         key={action}
         type="button"
         onClick={() => {
-          if (action === "transfer" || action === "delegate") {
+          if (action === "transfer" || action === "delegate" || action === "copy") {
             setUserAction(action);
           } else {
             openConfirm(action);
@@ -360,9 +381,53 @@ export function HandleView({
     : actions.includes("resolve_delegate")
       ? "resolve_delegate"
       : null;
-  const secondaryActions = (["transfer", "delegate", "back", "reject"] as const).filter(
+  const secondaryActions = (["copy", "transfer", "delegate", "back", "reject"] as const).filter(
     (a) => actions.includes(a),
   );
+
+  async function handleUserActionConfirm(picked: SelectorUser[], actionRemark?: string) {
+    if (!userAction || !taskId) return;
+    const actionLabel = labelOf(userAction);
+    try {
+      if (userAction === "copy") {
+        await copyProcessTask({
+          taskId,
+          targetUserIds: picked.map((u) => u.id),
+          remark: actionRemark,
+        });
+        toast.success(`已抄送 ${picked.length} 人`);
+        // 抄送不改任务状态与未提交表单，停留在当前页并静默刷新轨迹供随时查看。
+        getProcessInstanceInfo(instanceId, taskId)
+          .then((latest) => {
+            if (!mountedRef.current) return;
+            setDetail((prev) =>
+              prev ? { ...prev, processTrack: latest.processTrack } : latest,
+            );
+          })
+          .catch(() => {});
+        return;
+      }
+      if (userAction === "transfer") {
+        await transferProcessTask({
+          taskId,
+          targetUserId: picked[0].id,
+          remark: actionRemark,
+        });
+        toast.success("已转办");
+      } else {
+        await delegateProcessTask({
+          taskId,
+          targetUserId: picked[0].id,
+          remark: actionRemark,
+        });
+        toast.success("已委派");
+      }
+      onDone();
+    } catch (err) {
+      notifyApiError(err, `${actionLabel}失败`);
+      throw err;
+    }
+  }
 
   return (
     <Container className="@container/work max-w-6xl flex-1 py-8 md:py-10">
@@ -738,16 +803,70 @@ export function HandleView({
         </AlertDialogContent>
       </AlertDialog>
 
-      <TaskUserActionDialog
+      <ScopedUserPickerDialog
         open={userAction != null}
-        action={userAction}
-        taskId={taskId}
-        scope={userAction === "transfer" ? detail?.transferScope : detail?.delegateScope}
+        sessionId={`${userAction ?? ""}|${taskId ?? ""}`}
+        mode={userAction === "copy" ? "multiple" : "single"}
+        title={
+          userAction === "copy"
+            ? "抄送流程"
+            : userAction === "delegate"
+              ? "委派任务"
+              : "转办任务"
+        }
+        description={
+          userAction === "copy"
+            ? "选择需要知会的人员；抄送不会改变当前任务状态或已填写的表单内容。"
+            : userAction === "delegate"
+              ? "选择目标受托人协助处理；对方回复委派后，任务将回到你的待办由你最终审批。"
+              : "选择目标办理人后，当前任务将直接移交对方全权办理。"
+        }
+        icon={
+          userAction === "copy"
+            ? Send
+            : userAction === "delegate"
+              ? UserPlus
+              : ArrowRightLeft
+        }
+        scope={
+          userAction === "copy"
+            ? detail?.copyScope
+            : userAction === "delegate"
+              ? detail?.delegateScope
+              : detail?.transferScope
+        }
         currentUserId={user?.userId}
+        loadCandidates={
+          taskId && userAction
+            ? () => getTaskActionCandidates(taskId, userAction)
+            : undefined
+        }
+        withRemark
+        remarkLabel={
+          userAction === "copy"
+            ? "抄送附言（可空）"
+            : userAction === "delegate"
+              ? "委派说明（可空）"
+              : "转办说明（可空）"
+        }
+        remarkPlaceholder={
+          userAction === "copy"
+            ? "填写抄送附言…"
+            : userAction === "delegate"
+              ? "填写委派原因或交接说明…"
+              : "填写转办原因或交接说明…"
+        }
+        confirmText={
+          userAction === "copy"
+            ? "确认抄送"
+            : userAction === "delegate"
+              ? "确认委派"
+              : "确认转办"
+        }
         onOpenChange={(open) => {
           if (!open) setUserAction(null);
         }}
-        onSuccess={onDone}
+        onConfirm={handleUserActionConfirm}
       />
     </Container>
   );

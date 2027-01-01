@@ -2,7 +2,7 @@
 
 流程引擎画布的跨端共享层：后台流程设计器（`app/console/process-manager/designer/`）与前台流程预览/追踪（申请/审批中心实例页「流程预览」「流程追踪」弹窗）共用同一套节点渲染、正交避障布线、主题化画布底图与 rawData 转换。
 
-- `nodes.tsx`：节点体系——`ProcessNodeKind`/`ProcessNodeData`/`ProcessEdgeData`（含可选 `portLocked`/`waypoints`）类型、`PROCESS_NODE_REGISTRY`（分组/形状/锚点/出入线约束/配色）、三个形状族组件（事件圆 40/44px、任务矩形 128×32px、网关菱形外框 56×56px 内 40×40 旋转 45° 使四尖角与锚点重合）、共享四向 `<NodeHandles>`（配合 `ConnectionMode.Loose`，支持四向进出、20×20px 扩展热区、只读画布全隐藏）、`processNodeTypes` 注册表。另含编辑交互导出（`processNodeContextHandler`/`hitEdgeIdAt`/`APPLY_NODE`/`PROCESS_NODE_LIST`/`nextKindLabel`），仅设计器用。
+- `nodes.tsx`：节点体系——`ProcessNodeKind`（含自动抄送节点 `ccNode`，归入「任务」组复用 `TaskNode`）/`ProcessNodeData`/`ProcessEdgeData`（含可选 `portLocked`/`waypoints`）类型、`PROCESS_NODE_REGISTRY`（分组/形状/锚点/出入线约束/配色）、三个形状族组件（事件圆 40/44px、任务矩形 128×32px、网关菱形外框 56×56px 内 40×40 旋转 45° 使四尖角与锚点重合）、共享四向 `<NodeHandles>`（配合 `ConnectionMode.Loose`，支持四向进出、20×20px 扩展热区、只读画布全隐藏）、`processNodeTypes` 注册表。另含编辑交互导出（`processNodeContextHandler`/`hitEdgeIdAt`/`APPLY_NODE`/`PROCESS_NODE_LIST`/`nextKindLabel`），仅设计器用。
 - `routing.ts`：纯 TS 正交避障布线引擎（零 React/DOM 依赖）——四向动态选口 `pickBestPorts`（兼顾正向/纵向/回边外绕）、旧端口归一化 `normalizePortSide`（`out-top`/`out-bottom`→`top`/`bottom`）、同侧多边分槽、`computeEdgeRoutes`（稀疏 Hanan 正交网格 + 二叉堆 A* 避障寻路，规避节点及下方 `NodeLabel`，含拐点/平行重叠/交叉惩罚与 `<=6px` 微错位拉直）、圆角路径与最长水平段标签定位，以及手动 `waypoints` 兼容。
 - `ProcessEdge.tsx`：自定义正交边组件（`processEdgeTypes`）+ 画布级 `FlowRouteContext`（一次批量路由供全部边消费，支持 focus mode 标签同步淡化）。内置 `EdgeLabelRenderer` 多主题自适应胶囊标签（不透明底避免虚线穿字，随选中/追踪已走过/默认分支/主题色自动切换），编辑态选中后支持拖动中间直段微调走线、双击重置自动路由。
 - `FlowChrome.tsx`：设计器与前台只读画布共用的网格底图（点阵+主线）、`Controls`、`MiniMap`——颜色全走主题 CSS token（`color-mix` + `var(--*)`），11 套预设 × 明暗自动适配。

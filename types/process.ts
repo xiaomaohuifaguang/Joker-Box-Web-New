@@ -240,7 +240,7 @@ export interface ProcessHandleInfo {
   id?: number;
   /** 流程实例业务 ID */
   processInstanceId?: number;
-  /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfer 转办 / delegate 委派 / resolve_delegate 回复委派 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
+  /** 处理类型：apply 申请 / pass 通过 / auto_pass 自动通过 / reject 拒绝 / transfer 转办 / delegate 委派 / resolve_delegate 回复委派 / copy 抄送 / back 驳回 / claim 认领 / to_claim 待认领 / to_do 待办（后两者=当前活动任务：to_claim 无处理人无时间，to_do 有处理人无时间） */
   handleType?: string;
   /** 处理人id */
   handleUser?: string;
@@ -310,6 +310,7 @@ export const PROCESS_HANDLE_TYPES: Record<
   transfer: { label: "转办", variant: "secondary" },
   delegate: { label: "委派", variant: "warning" },
   resolve_delegate: { label: "回复委派", variant: "info" },
+  copy: { label: "抄送", variant: "secondary" },
   back: { label: "驳回", variant: "outline" },
   claim: { label: "认领", variant: "secondary" },
   to_claim: { label: "待认领", variant: "outline" },
@@ -359,11 +360,15 @@ export interface ProcessInstance {
   transferScope?: TaskAssigneeScope | (string & {});
   /** 当前任务委派选人范围 */
   delegateScope?: TaskAssigneeScope | (string & {});
+  /** 草稿态是否允许发起时手动抄送 */
+  allowCopy?: boolean;
+  /** 当前抄送选人范围（草稿态：all / same_org / specified；办理态：含 candidate_pool） */
+  copyScope?: TaskAssigneeScope | (string & {});
   /** 申请人用户 ID */
   createBy?: string;
   /** 发起人昵称 */
   createByName?: string;
-  /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass / back / reject / transfer / delegate / resolve_delegate */
+  /** 处理页可用的审批按钮（info 返回，与 processDefinitionName 同级）：pass / back / reject / transfer / delegate / copy / resolve_delegate */
   buttonActions?: string[];
   /** 驳回配置（info 返回，与 buttonActions 同级；含驳回按钮时携带） */
   backConfig?: BackConfig;
@@ -439,8 +444,8 @@ export type ApplicationTab = "pending" | ApplicationInstanceTab;
 
 // 审批中心任务 Tab：todo 待审批 / to_claim 待认领 / delegated 我委派的。
 export type ApprovalTaskTab = "todo" | "to_claim" | "delegated";
-// 审批中心完整 Tab：3 个任务级 Tab + done（实例级，我已办）。
-export type ApprovalTab = ApprovalTaskTab | "done";
+// 审批中心完整 Tab：3 个任务级 Tab + cc（抄送我的）+ done（实例级，我已办）。
+export type ApprovalTab = ApprovalTaskTab | "cc" | "done";
 
 // 前台实例/任务列表公共分页参数（ProcessQueryBaseDTO）。
 export interface ProcessQueryBaseParam {
@@ -468,10 +473,44 @@ export interface ApplicationInstancePageParam extends ProcessQueryBaseParam {
   tab?: ApplicationInstanceTab;
 }
 
-// 审批中心·待审批/待认领任务分页参数（POST /processTask/approval/page）。
+// 审批中心·待审批/待认领/我委派的任务分页参数（POST /processTask/approval/page）。
 export interface ApprovalTaskPageParam extends ProcessQueryBaseParam {
   /** 任务视角：todo / to_claim / delegated（缺省 todo） */
   tab?: ApprovalTaskTab;
+}
+
+// 审批中心·抄送我的分页参数（POST /processInstance/approval/ccPage）。
+export interface ProcessCcPageParam extends ProcessQueryBaseParam {
+  /** 阅读状态筛选：0 未读 / 1 已读 / 省略为全部 */
+  readStatus?: "0" | "1";
+}
+
+// 审批中心·抄送收件箱记录（POST /processInstance/approval/ccPage 元素，每人每实例唯一）。
+export interface ProcessCcRecord {
+  ccId: number;
+  instanceId: number;
+  processInstanceId?: string;
+  processDefinitionId?: number;
+  processDefinitionVersion?: string;
+  processDefinitionName?: string;
+  processCategory?: string;
+  processCategoryName?: string;
+  title?: string;
+  code?: string;
+  processStatus?: string;
+  createBy?: string;
+  createByName?: string;
+  createTime?: string;
+  lastNodeId?: string;
+  lastNodeName?: string;
+  lastSourceType?: "AUTO" | "MANUAL" | (string & {});
+  lastFromUserId?: string;
+  lastFromUserName?: string;
+  lastRemark?: string;
+  ccCount?: number;
+  readStatus?: "0" | "1" | (string & {});
+  readTime?: string;
+  lastCcTime?: string;
 }
 
 // 申请中心 Tab 角标计数（GET /processInstance/application/counts）。
@@ -492,6 +531,8 @@ export interface ApprovalTaskCounts {
   toClaim: number;
   /** 我委派的待回复任务数 */
   delegated: number;
+  /** 未读抄送数 */
+  unreadCc: number;
 }
 
 // 发起流程请求体（POST /processInstance/start -> ProcessStartDTO）。
@@ -507,6 +548,10 @@ export interface ProcessStartPayload {
   globalFormData?: Record<string, unknown>;
   /** 下一跳自选审批人映射（nodeId -> 所选用户 ID 列表；仅含 prev_choose 节点） */
   nodeCandidateUsersChoose?: Record<string, number[]>;
+  /** 发起阶段自选抄送人 ID 列表（仅开始节点开启 allowCopy 时可用） */
+  ccUserIds?: number[];
+  /** 发起阶段手动抄送附言（可选，最长 500 字） */
+  ccRemark?: string;
 }
 
 // 保存或更新流程草稿请求体（POST /processInstance/saveDraft -> ProcessDraftSaveDTO）。
@@ -585,6 +630,16 @@ export interface ProcessTaskResolveDelegatePayload {
   globalFormData?: Record<string, unknown>;
 }
 
+// 任务办理页手动抄送请求体（POST /processTask/copy -> ProcessTaskCopyDTO）。
+export interface ProcessTaskCopyPayload {
+  /** Flowable 任务 ID（必填） */
+  taskId: string;
+  /** 抄送目标用户 ID 列表（至少包含 1 人） */
+  targetUserIds: number[];
+  /** 抄送附言/备注 */
+  remark?: string;
+}
+
 // 实例状态徽标映射。0 草稿 / 1 审批中 / 10 已完成 / 11 已终止 / 20 已挂起。
 export const PROCESS_INSTANCE_STATUS: Record<
   string,
@@ -610,6 +665,7 @@ export const PROCESS_BUTTON_ACTIONS: Record<
 > = {
   pass: { label: "通过", variant: "default" },
   resolve_delegate: { label: "回复委派", variant: "default" },
+  copy: { label: "抄送", variant: "outline" },
   transfer: { label: "转办", variant: "outline" },
   delegate: { label: "委派", variant: "outline" },
   back: { label: "驳回", variant: "outline" },
@@ -666,11 +722,12 @@ export const APPLICATION_TABS: { value: ApplicationTab; label: string }[] = [
   { value: "draft", label: "草稿" },
 ];
 
-// 审批中心列表 tab（顺序：待办 / 待认领 / 我委派的 / 已办）。
+// 审批中心列表 tab（顺序：待办 / 待认领 / 我委派的 / 抄送我的 / 已办）。
 export const APPROVAL_TABS: { value: ApprovalTab; label: string }[] = [
   { value: "todo", label: "待办" },
   { value: "to_claim", label: "待认领" },
   { value: "delegated", label: "我委派的" },
+  { value: "cc", label: "抄送我的" },
   { value: "done", label: "已办" },
 ];
 
@@ -702,6 +759,10 @@ export interface ProcessStartInfo {
   deletable?: boolean;
   /** 发起表单（流程未绑定/节点继承时缺省） */
   startForm?: TaskFormVO;
+  /** 是否允许发起阶段手动抄送 */
+  allowCopy?: boolean;
+  /** 发起阶段抄送选人范围（all / same_org / specified，仅 allowCopy=true 返回） */
+  copyScope?: TaskAssigneeScope | (string & {});
   /** 可能的下一个用户任务（startInfo 返回，与 processName 同级；含 prev_choose 时需处理人预选定人） */
   nextUserTaskInfos?: NextUserTaskInfo[];
 }
@@ -766,6 +827,9 @@ export type ProcessDelegationState = "PENDING" | "RESOLVED";
 /** 需选人的任务移交动作 */
 export type ProcessTaskDelegateAction = "transfer" | "delegate";
 
+/** 支持 /processTask/actionCandidates 懒加载选人的动作 */
+export type ProcessTaskCandidateAction = ProcessTaskDelegateAction | "copy";
+
 /** 审批操作按钮键名 */
 export type ProcessButtonActionKey =
   | "pass"
@@ -773,6 +837,7 @@ export type ProcessButtonActionKey =
   | "reject"
   | "transfer"
   | "delegate"
+  | "copy"
   | "resolve_delegate";
 
 // ===== 下一用户任务候选人选择（prev_choose 上一节点指定）=====

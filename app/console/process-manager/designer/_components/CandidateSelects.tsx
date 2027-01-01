@@ -5,7 +5,8 @@ import { Check, ChevronDown, ChevronLeft, ChevronRight, Loader2, Search, X } fro
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
-import { selectorUserWithInfo } from "@/lib/api/user";
+import { Label } from "@/components/ui/label";
+import { selectorInitByIds, selectorUserWithInfo } from "@/lib/api/user";
 import { getRoleSelector } from "@/lib/api/apiPath";
 import { getOrgTree } from "@/lib/api/org";
 import type { OrgTree, SelectOption, SelectorUser } from "@/types";
@@ -432,5 +433,112 @@ export function CandidateDeptsSelect({
         </div>
       )}
     </MultiSelectShell>
+  );
+}
+
+// 统一按已存用户 ID CSV 列表批量回显展示名进 node.data.__names（切节点/改值自动去重补齐）。
+export function useCandidateUserNames(
+  nodeId: string,
+  userCsvList: ReadonlyArray<string | undefined>,
+  names: Record<string, string>,
+  onMergeNames: (added: Record<string, string>) => void,
+) {
+  const namesRef = useRef(names);
+  const mergeRef = useRef(onMergeNames);
+  useEffect(() => {
+    namesRef.current = names;
+    mergeRef.current = onMergeNames;
+  });
+
+  const idsKey = Array.from(
+    new Set(userCsvList.flatMap((csv) => parseCsvIds(csv))),
+  ).join(",");
+
+  useEffect(() => {
+    const missing = parseCsvIds(idsKey).filter((id) => !namesRef.current[id]);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    selectorInitByIds(missing.map(Number))
+      .then((list) => {
+        if (cancelled) return;
+        const added: Record<string, string> = {};
+        for (const u of list) added[String(u.id)] = u.nickname || u.username;
+        if (Object.keys(added).length > 0) mergeRef.current(added);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [nodeId, idsKey]);
+}
+
+// 候选池三件套（用户 / 角色 / 部门）：审批候选池、转办/委派/抄送独立池、自动抄送节点共用。
+export function CandidatePoolFields({
+  users,
+  roles,
+  depts,
+  names,
+  orderedUsers,
+  disabled,
+  userLabel = "候选用户",
+  roleLabel = "候选角色",
+  deptLabel = "候选部门",
+  onChangeUsers,
+  onChangeRoles,
+  onChangeDepts,
+  onMergeNames,
+}: {
+  users: string;
+  roles: string;
+  depts: string;
+  names: Record<string, string>;
+  orderedUsers?: boolean;
+  disabled?: boolean;
+  userLabel?: string;
+  roleLabel?: string;
+  deptLabel?: string;
+  onChangeUsers: (ids: string) => void;
+  onChangeRoles: (ids: string) => void;
+  onChangeDepts: (ids: string) => void;
+  onMergeNames: (added: Record<string, string>) => void;
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className="grid gap-1">
+        <Label className="text-xs text-muted-foreground">{userLabel}</Label>
+        <CandidateUsersSelect
+          value={users}
+          names={names}
+          ordered={orderedUsers}
+          disabled={disabled}
+          onChange={(ids, added) => {
+            onChangeUsers(ids);
+            onMergeNames(added);
+          }}
+        />
+      </div>
+      <div className="grid gap-1">
+        <Label className="text-xs text-muted-foreground">{roleLabel}</Label>
+        <CandidateRolesSelect
+          value={roles}
+          disabled={disabled}
+          onChange={(ids, added) => {
+            onChangeRoles(ids);
+            onMergeNames(added);
+          }}
+        />
+      </div>
+      <div className="grid gap-1">
+        <Label className="text-xs text-muted-foreground">{deptLabel}</Label>
+        <CandidateDeptsSelect
+          value={depts}
+          disabled={disabled}
+          onChange={(ids, added) => {
+            onChangeDepts(ids);
+            onMergeNames(added);
+          }}
+        />
+      </div>
+    </div>
   );
 }
