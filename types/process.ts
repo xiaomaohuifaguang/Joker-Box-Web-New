@@ -1,4 +1,5 @@
 import type { DynamicForm, DynamicFormField, DynamicFormFieldGroup } from "./dynamic-form";
+import type { SelectorUser } from "./user";
 
 // 流程引擎（/processDefinition/*）类型定义。第一版：流程定义分页列表。
 
@@ -184,6 +185,49 @@ export interface ProcessDefinitionSavePayload extends ProcessDefinitionAddPayloa
   id: number;
 }
 
+// ===== 选人策略组（CandidatePoolRule，全流程 6 处选人池共用）=====
+
+/** 选人规则维度类型（group 为后端预留，暂未启用） */
+export type CandidatePoolRuleType = "user" | "role" | "dept" | "group";
+
+/** 单条选人规则（条内多 ID 取并集 OR） */
+export interface CandidatePoolRuleItem {
+  /** 规则维度类型：user / role / dept / group(预留) */
+  type: CandidatePoolRuleType;
+  /** 目标正整数 ID 列表（> 0） */
+  ids: number[];
+  /** 是否包含下级子孙部门（仅 type === "dept" 生效，默认 false；非 dept 省略） */
+  includeSubDept?: boolean;
+}
+
+/** 策略组（组内规则取交集 AND） */
+export interface CandidatePoolGroup {
+  /** 组内规则条目列表 */
+  rules: CandidatePoolRuleItem[];
+}
+
+/** 统一选人策略组规则（组间保序并集 OR，顶层 excludes 人级差集） */
+export interface CandidatePoolRule {
+  /** 策略组列表（发布期 >= 1 组，上限 20 组） */
+  groups: CandidatePoolGroup[];
+  /** 顶层平铺排除规则列表（可选，空时可省略，上限 20 条） */
+  excludes?: CandidatePoolRuleItem[];
+}
+
+/** 画布选人策略组实时预览结果（POST /processDefinition/previewCandidatePool） */
+export interface CandidatePoolPreviewVO {
+  /** 排除后最终命中的活跃用户总人数 */
+  total: number;
+  /** 与入参 groups 下标一一对应的各组交集命中人数 */
+  groupCounts: number[];
+  /** 排除条件实际从主体并集中过滤掉的人数 */
+  excludedCount: number;
+  /** 人员列表是否因超过预览上限（50 人）而被截断 */
+  truncated: boolean;
+  /** 按最终顺序返回的前 50 名命中用户 */
+  users: SelectorUser[];
+}
+
 // ===== 流程定义预校验与发布强校验（/processDefinition/validate & /deploy 400）=====
 
 export type ProcessValidationScope = "GLOBAL" | "NODE" | "EDGE";
@@ -196,7 +240,7 @@ export interface ProcessValidationIssue {
   targetId?: string | null;
   /** 节点或连线显示名称 */
   targetName?: string | null;
-  /** 出错配置项键名（如 assigneeStrategy / approvalMode / candidateUsers / ruleTree / defaultFlow 等） */
+  /** 出错配置项键名（如 assigneeStrategy / approvalMode / candidatePool / transferPool / ruleTree / defaultFlow 等） */
   field?: string | null;
   /** 面向用户的中文提示 */
   message: string;

@@ -27,11 +27,12 @@ import {
   type ProcessNodeData,
 } from "@/components/process-flow/nodes";
 import type { ProcessApprovalMode, ProcessAssigneeStrategy } from "@/types";
+import { parseCsvIds, useCandidateUserNames } from "./CandidateSelects";
 import {
-  CandidatePoolFields,
-  parseCsvIds,
-  useCandidateUserNames,
-} from "./CandidateSelects";
+  CandidatePoolFieldCard,
+  hasPoolRoleOrDept,
+  isSingleDirectMultiUserPool,
+} from "./CandidatePoolEditor";
 import { InheritMainFormField } from "./InheritMainFormField";
 import { InspectorSection } from "./InspectorPrimitives";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
@@ -130,7 +131,7 @@ const APPROVAL_SECTION_FIELDS = new Set([
   "passRate",
   "backMultiInstancePolicy",
   "randomCount",
-  "candidateUsers",
+  "candidatePool",
 ]);
 
 function supportsPassRateMode(mode: string): boolean {
@@ -175,9 +176,7 @@ function buildApprovalPatch(
       : undefined,
   };
   if (nextStrategy === "applicant_self") {
-    patch.candidateUsers = undefined;
-    patch.candidateRoles = undefined;
-    patch.candidateDepts = undefined;
+    patch.candidatePool = undefined;
     for (const meta of Object.values(SCOPE_ACTION_META)) {
       if (current[meta.scopeField] === "candidate_pool") {
         patch[meta.scopeField] = "all";
@@ -425,9 +424,8 @@ export function UserTaskConfig({
   const isRandomMulti = isRandomMultiMode(assigneeStrategy, approvalMode);
   const isSpecifiedSingle =
     assigneeStrategy === "specified" && approvalMode === "single";
-  const candidateUserCount = parseCsvIds(d.candidateUsers).length;
-  const hasCandidateRolesOrDepts =
-    parseCsvIds(d.candidateRoles).length > 0 || parseCsvIds(d.candidateDepts).length > 0;
+  const directMultiUserCount = isSingleDirectMultiUserPool(d.candidatePool);
+  const hasCandidateRolesOrDepts = hasPoolRoleOrDept(d.candidatePool);
   const isApplyNode = node.id === APPLY_NODE.nodeId;
   const autoApproveIfSelf = d.autoApproveIfSelf === "1";
 
@@ -454,10 +452,10 @@ export function UserTaskConfig({
     onChange({ __names: { ...names, ...added } });
   }
 
-  // 回显候选/转办/委派/抄送/加签用户名。
+  // 回显候选/转办/委派/抄送/加签策略组内用户名（含 excludes）。
   useCandidateUserNames(
     node.id,
-    [d.candidateUsers, d.transferUsers, d.delegateUsers, d.copyUsers, d.addSignUsers],
+    [d.candidatePool, d.transferPool, d.delegatePool, d.copyPool, d.addSignPool],
     names,
     mergeNames,
   );
@@ -511,9 +509,7 @@ export function UserTaskConfig({
         patch[meta.scopeField] = d[meta.scopeField] ?? "all";
       } else {
         patch[meta.scopeField] = undefined;
-        patch[meta.usersField] = undefined;
-        patch[meta.rolesField] = undefined;
-        patch[meta.deptsField] = undefined;
+        patch[meta.poolField] = undefined;
       }
     }
     onChange(patch);
@@ -762,31 +758,25 @@ export function UserTaskConfig({
         )}
 
         {!isSelfReview && (
-          <div
-            data-validation-field="candidateUsers"
-            className={cn(
-              "space-y-2.5",
-              validationFieldHighlight(highlightField, "candidateUsers"),
-            )}
-          >
+          <div className="space-y-2.5">
             {isSpecifiedSingle && (
               <p className="text-[11px] leading-snug text-muted-foreground">
-                单人审批须最终仅解析出 1 名办理人（如 1 名用户或仅含 1 人的角色/部门）。
+                单人审批须最终仅解析出 1 名办理人，可在策略组弹窗中点击「预览命中人员」核对。
               </p>
             )}
 
-            {isSpecifiedSingle && candidateUserCount > 1 && (
+            {isSpecifiedSingle && directMultiUserCount > 1 && (
               <div className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] leading-relaxed text-warning">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  当前已直接选择 {candidateUserCount} 名用户，单人审批仅允许 1 人；多人请切换为认领、会签、或签或随机抽取。
+                  当前已直接选择 {directMultiUserCount} 名用户，单人审批仅允许 1 人；多人请切换为认领、会签、或签或随机抽取。
                 </span>
               </div>
             )}
 
             {isSpecifiedSequential && (
               <p className="text-[11px] leading-snug text-muted-foreground">
-                审批顺位：指定用户（按配置顺序）→ 角色（组内按用户 ID 升序）→ 部门（组内按用户 ID 升序），同人保留首次顺位。
+                审批顺位：按策略组顺序（组 #1 → 组 #2 → …）依次流转；单组内含指定用户时按勾选顺位，角色/部门内按用户 ID 升序，同人保留首次顺位。
               </p>
             )}
 
@@ -794,21 +784,20 @@ export function UserTaskConfig({
               <div className="flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 px-2.5 py-2 text-[11px] leading-relaxed text-warning">
                 <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
                 <span>
-                  已配置角色或部门，组内多人将按用户 ID 升序依次审批（预校验将提示警告，不阻断发布）。
+                  策略组含角色或部门，同组内多人将按用户 ID 升序依次审批（预校验将提示警告，不阻断发布）。
                 </span>
               </div>
             )}
 
-            <CandidatePoolFields
-              users={d.candidateUsers ?? ""}
-              roles={d.candidateRoles ?? ""}
-              depts={d.candidateDepts ?? ""}
+            <CandidatePoolFieldCard
+              fieldName="candidatePool"
+              title={`审批候选策略组${d.label ? ` · ${d.label}` : ""}`}
+              value={d.candidatePool}
               names={names}
-              orderedUsers={isSpecifiedSequential}
-              disabled={readOnly}
-              onChangeUsers={(ids) => onChange({ candidateUsers: ids })}
-              onChangeRoles={(ids) => onChange({ candidateRoles: ids })}
-              onChangeDepts={(ids) => onChange({ candidateDepts: ids })}
+              ordered={isSpecifiedSequential}
+              readOnly={readOnly}
+              highlightField={highlightField}
+              onChange={(candidatePool) => onChange({ candidatePool })}
               onMergeNames={mergeNames}
             />
           </div>

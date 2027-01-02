@@ -2037,6 +2037,134 @@ _无请求参数_
 
 ---
 
+## 画布选人策略组实时预览（纯静态求值，返回命中总数、各组命中数、排除数与前 50 名人员）
+
+**POST** `/processDefinition/previewCandidatePool`
+
+### 请求参数
+
+_无请求参数_
+
+### 请求体
+
+**Content-Type:** `application/json` · **类型:** `CandidatePoolPreviewDTO` · **必填:** 是
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `groups` | RuleGroupDTO[] | 是 | 策略组列表（组间取保序并集） |
+| `groups[]` | RuleGroupDTO | 否 | 策略组（组内规则条目取交集） |
+| `groups[].rules` | RuleItemDTO[] | 是 | 组内规则条目列表（条目间取交集） |
+| `groups[].rules[]` | RuleItemDTO | 否 | 选人规则条目（单条内目标 ID 取并集） |
+| `groups[].rules[].type` | string | 是 | 规则维度类型（user / role / dept / group[预留]） |
+| `groups[].rules[].ids` | integer/int32[] | 是 | 目标正整数 ID 列表 |
+| `groups[].rules[].ids[]` | integer/int32 | 否 |  |
+| `groups[].rules[].includeSubDept` | boolean | 否 | 是否包含下级子孙部门（仅 type=dept 时生效，默认 false） |
+| `excludes` | RuleItemDTO[] | 否 | 顶层平铺排除规则列表（可选，条目间并集后做人级集合差集） |
+| `excludes[]` | RuleItemDTO | 否 | 选人规则条目（单条内目标 ID 取并集） |
+| `excludes[].type` | string | 是 | 规则维度类型（user / role / dept / group[预留]） |
+| `excludes[].ids` | integer/int32[] | 是 | 目标正整数 ID 列表 |
+| `excludes[].ids[]` | integer/int32 | 否 |  |
+| `excludes[].includeSubDept` | boolean | 否 | 是否包含下级子孙部门（仅 type=dept 时生效，默认 false） |
+
+#### 请求示例
+
+**Content-Type:** `application/json`
+
+```
+{
+  "groups": [
+    {
+      "rules": [
+        {
+          "ids": [
+            0
+          ],
+          "type": "dept",
+          "includeSubDept": true
+        }
+      ]
+    }
+  ],
+  "excludes": [
+    {
+      "ids": [
+        0
+      ],
+      "type": "dept",
+      "includeSubDept": true
+    }
+  ]
+}
+```
+
+### 响应结构
+
+| 状态码 | 说明 | Schema |
+| --- | --- | --- |
+| 200 | OK | HttpResultCandidatePoolPreviewVO |
+
+#### 状态码 `200`
+
+**Content-Type:** `*/*` · **类型:** `HttpResultCandidatePoolPreviewVO`
+
+| 字段名 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `code` | integer/int64 | 否 | 状态码（200 表示成功） |
+| `data` | CandidatePoolPreviewVO | 否 | 响应数据 选人策略组实时预览结果 |
+| `data.total` | integer/int32 | 否 | 排除后最终命中的活跃用户总人数 |
+| `data.groupCounts` | integer/int32[] | 否 | 各策略组各自交集命中人数数组（与入参 groups 下标一一对应） |
+| `data.groupCounts[]` | integer/int32 | 否 |  |
+| `data.excludedCount` | integer/int32 | 否 | 排除条件实际从主体并集中过滤掉的人数 |
+| `data.truncated` | boolean | 否 | 人员列表是否因超过预览上限(50人)而被截断 |
+| `data.users` | UserSelectorVO[] | 否 | 按最终顺序返回的前 50 名命中用户明细 |
+| `data.users[]` | UserSelectorVO | 否 | 人员选择器视图对象 |
+| `data.users[].id` | integer/int32 | 否 | 用户 ID |
+| `data.users[].username` | string | 否 | 用户名 |
+| `data.users[].nickname` | string | 否 | 用户昵称 |
+| `data.users[].orgIds` | integer/int32[] | 否 | 所属机构 ID 列表 |
+| `data.users[].orgIds[]` | integer/int32 | 否 |  |
+| `data.users[].orgNames` | string[] | 否 | 所属机构完整路径名称列表 |
+| `data.users[].orgNames[]` | string | 否 |  |
+| `data.users[].deleted` | boolean | 否 | 是否已删除（兜底回显标记） |
+| `msg` | string | 否 | 响应消息 |
+| `timestamp` | integer/int64 | 否 | 响应时间戳（毫秒） |
+
+#### 响应示例 `200`
+
+**Content-Type:** `*/*`
+
+```
+{
+  "code": 200,
+  "data": {
+    "total": 0,
+    "groupCounts": [
+      0
+    ],
+    "excludedCount": 0,
+    "truncated": true,
+    "users": [
+      {
+        "id": 0,
+        "username": "",
+        "nickname": "",
+        "orgIds": [
+          0
+        ],
+        "orgNames": [
+          ""
+        ],
+        "deleted": true
+      }
+    ]
+  },
+  "msg": "请求成功",
+  "timestamp": 0
+}
+```
+
+---
+
 ## 部署发布流程定义
 
 **POST** `/processDefinition/deploy`
