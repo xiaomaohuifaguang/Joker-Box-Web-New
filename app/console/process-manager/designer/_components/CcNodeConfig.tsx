@@ -1,11 +1,10 @@
 "use client";
 
-import { cn } from "@/lib/utils";
 import type { ProcessFlowNode, ProcessNodeData } from "@/components/process-flow/nodes";
-import { CandidatePoolFields, useCandidateUserNames } from "./CandidateSelects";
-import { validationFieldHighlight } from "./ProcessValidationPanel";
+import { useCandidateUserNames } from "./CandidateSelects";
+import { CandidatePoolFieldCard } from "./CandidatePoolEditor";
 
-// 自动抄送节点（ccNode）属性配置：仅配置用户 / 角色 / 部门抄送池，运行时并集去重且不阻塞流转。
+// 自动抄送节点（ccNode）属性配置：统一选人策略组，运行时求值并去重抄送，不阻塞流转。
 export function CcNodeConfig({
   node,
   readOnly,
@@ -25,35 +24,23 @@ export function CcNodeConfig({
     onChange({ __names: { ...names, ...added } });
   }
 
-  useCandidateUserNames(node.id, [d.ccUsers], names, mergeNames);
+  useCandidateUserNames(node.id, [d.ccPool], names, mergeNames);
 
   return (
     <div className="space-y-3 pb-6">
       <p className="text-[11px] leading-relaxed text-muted-foreground">
-        流程流经该节点时自动向以下对象发送抄送（取并集去重），不阻塞后续节点流转。
+        流程流经该节点时自动向策略组命中人员发送抄送（去重），不阻塞后续节点流转。
       </p>
-      <div
-        data-validation-field="ccUsers"
-        className={cn(
-          "space-y-2.5",
-          validationFieldHighlight(highlightField, "ccUsers"),
-        )}
-      >
-        <CandidatePoolFields
-          users={d.ccUsers ?? ""}
-          roles={d.ccRoles ?? ""}
-          depts={d.ccDepts ?? ""}
-          names={names}
-          disabled={readOnly}
-          userLabel="抄送用户"
-          roleLabel="抄送角色"
-          deptLabel="抄送部门"
-          onChangeUsers={(ids) => onChange({ ccUsers: ids || undefined })}
-          onChangeRoles={(ids) => onChange({ ccRoles: ids || undefined })}
-          onChangeDepts={(ids) => onChange({ ccDepts: ids || undefined })}
-          onMergeNames={mergeNames}
-        />
-      </div>
+      <CandidatePoolFieldCard
+        fieldName="ccPool"
+        title={`自动抄送策略组${d.label ? ` · ${d.label}` : ""}`}
+        value={d.ccPool}
+        names={names}
+        readOnly={readOnly}
+        highlightField={highlightField}
+        onChange={(ccPool) => onChange({ ccPool })}
+        onMergeNames={mergeNames}
+      />
     </div>
   );
 }

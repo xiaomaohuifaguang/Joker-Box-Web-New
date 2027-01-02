@@ -94,6 +94,7 @@ import {
   nextKindLabel,
   processNodeContextHandler,
   processNodeTypes,
+  summarizePoolBrief,
   type ProcessFlowNode,
   type ProcessNodeData,
   type ProcessNodeKind,
@@ -128,6 +129,7 @@ import {
 } from "@/components/process-flow/HelperLines";
 import { InspectorSection, CompactMetaHeader } from "./InspectorPrimitives";
 import { parseCsvIds, useCandidateUserNames } from "./CandidateSelects";
+import { cloneCandidatePool, normalizeCandidatePool } from "./CandidatePoolEditor";
 import { CcNodeConfig } from "./CcNodeConfig";
 import { ScopeCandidateFields } from "./ScopeCandidateFields";
 import { UserTaskConfig } from "./UserTaskConfig";
@@ -201,7 +203,26 @@ function newNodeIdSuffix(): string {
   return randomId().replace(/-/g, "");
 }
 
-// 保存前剥离节点运行时字段（__active/__names/selected/dragging/measured 等），只留业务结构。
+// 已下线的 24 个旧平铺选人字段（保存前顺带清理老草稿残留，不留脏键）。
+const LEGACY_POOL_KEYS = new Set([
+  "candidateUsers", "candidateRoles", "candidateGroups", "candidateDepts",
+  "transferUsers", "transferRoles", "transferGroups", "transferDepts",
+  "delegateUsers", "delegateRoles", "delegateGroups", "delegateDepts",
+  "copyUsers", "copyRoles", "copyGroups", "copyDepts",
+  "addSignUsers", "addSignRoles", "addSignGroups", "addSignDepts",
+  "ccUsers", "ccRoles", "ccGroups", "ccDepts",
+]);
+
+const POOL_OBJECT_KEYS = new Set<string>([
+  "candidatePool",
+  "transferPool",
+  "delegatePool",
+  "copyPool",
+  "addSignPool",
+  "ccPool",
+]);
+
+// 保存前剥离节点运行时字段（__active/__names/selected/dragging/measured 等）与旧平铺脏键，只留业务结构。
 function stripNode(n: ProcessFlowNode) {
   const { selected, dragging, measured, ...rest } = n as ProcessFlowNode & {
     selected?: boolean;
@@ -211,10 +232,17 @@ function stripNode(n: ProcessFlowNode) {
   void selected;
   void dragging;
   void measured;
-  // 剥离 __ 前缀运行时字段（__active 高亮、__names 候选展示名映射——均不入库）。
-  const data = Object.fromEntries(
-    Object.entries((rest.data ?? {}) as Record<string, unknown>).filter(([k]) => !k.startsWith("__")),
-  );
+  const raw = (rest.data ?? {}) as Record<string, unknown>;
+  const data: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (k.startsWith("__") || LEGACY_POOL_KEYS.has(k)) continue;
+    if (POOL_OBJECT_KEYS.has(k)) {
+      const normalized = normalizeCandidatePool(v as ProcessNodeData["candidatePool"]);
+      if (normalized) data[k] = normalized;
+      continue;
+    }
+    data[k] = v;
+  }
   return { ...rest, data };
 }
 
@@ -1014,7 +1042,7 @@ function DesignerInner({
   // 开始节点 ↔ 申请节点（id=applyNode）双向同步：表单权限（inheritMainForm/fieldPermissions）与发起抄送配置。
   // 改任一节点的受控字段就镜像到另一节点（存在才同步）；其它字段与普通用户任务一律不同步。
   const FORM_CONFIG_KEYS = ["inheritMainForm", "fieldPermissions"] as const;
-  const COPY_POOL_KEYS = ["copyScope", "copyUsers", "copyRoles", "copyDepts"] as const;
+  const COPY_POOL_KEYS = ["copyScope", "copyPool"] as const;
   function updateSelected(patch: Partial<ProcessNodeData>) {
     if (!selectedNode) return;
     const isStart = selectedNode.type === "startEvent";
@@ -1041,19 +1069,20 @@ function DesignerInner({
               sub.actionButtons = [...btns, "copy"].join(",");
             } else if (!patch.allowCopy && hasCopy) {
               sub.actionButtons = btns.filter((b) => b !== "copy").join(",");
-              for (const k of COPY_POOL_KEYS) sub[k] = undefined;
+              sub.copyScope = undefined;
+              sub.copyPool = undefined;
             }
           }
           if (isApply && "actionButtons" in patch) {
             const nextHasCopy = parseCsvIds(patch.actionButtons).includes("copy");
             sub.allowCopy = nextHasCopy;
             if (!nextHasCopy) {
-              for (const k of COPY_POOL_KEYS) sub[k] = undefined;
+              sub.copyScope = undefined;
+              sub.copyPool = undefined;
             }
           }
-          for (const k of COPY_POOL_KEYS) {
-            if (k in patch) sub[k] = patch[k];
-          }
+          if ("copyScope" in patch) sub.copyScope = patch.copyScope;
+          if ("copyPool" in patch) sub.copyPool = cloneCandidatePool(patch.copyPool);
           return Object.keys(sub).length > 0 ? { ...n, data: { ...n.data, ...sub } } : n;
         }
         return n;
@@ -1480,9 +1509,7 @@ function DesignerInner({
             ? {
                 actionButtons: [...parseCsvIds(APPLY_NODE.data.actionButtons), "copy"].join(","),
                 copyScope: startNode.data.copyScope ?? "all",
-                copyUsers: startNode.data.copyUsers,
-                copyRoles: startNode.data.copyRoles,
-                copyDepts: startNode.data.copyDepts,
+                copyPool: cloneCandidatePool(startNode.data.copyPool),
               }
             : {}),
         };
@@ -2689,10 +2716,10 @@ function NodeConfig({
     if (Object.keys(added).length === 0) return;
     onChange({ __names: { ...names, ...added } });
   };
-  // startEvent 发起抄送用户名回显（无条件调用保持 Hook 顺序稳定）。
+  // startEvent 发起抄送策略组用户名回显（无条件调用保持 Hook 顺序稳定）。
   useCandidateUserNames(
     node.id,
-    node.type === "startEvent" ? [node.data.copyUsers] : [],
+    node.type === "startEvent" ? [node.data.copyPool] : [],
     names,
     mergeNames,
   );
@@ -2704,10 +2731,10 @@ function NodeConfig({
   const forceStartCopyToken =
     highlightField === "allowCopy" ||
     highlightField === "copyScope" ||
-    highlightField === "copyUsers"
+    highlightField === "copyPool"
       ? `${highlightSeq}:${highlightField}`
       : null;
-  const forceCcToken = highlightField === "ccUsers" ? `${highlightSeq}:${highlightField}` : null;
+  const forceCcToken = highlightField === "ccPool" ? `${highlightSeq}:${highlightField}` : null;
   const forceServiceToken =
     highlightField === "delegateExpression" || highlightField === "async"
       ? `${highlightSeq}:${highlightField}`
@@ -2716,10 +2743,7 @@ function NodeConfig({
   const hasApplyNode = nodes.some((n) => n.id === APPLY_NODE.nodeId);
   const startAllowCopy = node.data.allowCopy === true;
   const startCopyScope = node.data.copyScope ?? "all";
-  const ccPoolCount =
-    parseCsvIds(node.data.ccUsers).length +
-    parseCsvIds(node.data.ccRoles).length +
-    parseCsvIds(node.data.ccDepts).length;
+  const ccPoolBrief = summarizePoolBrief(node.data.ccPool);
 
   return (
     <div className="divide-y divide-border/70">
@@ -2843,9 +2867,7 @@ function NodeConfig({
                       : {
                           allowCopy: false,
                           copyScope: undefined,
-                          copyUsers: undefined,
-                          copyRoles: undefined,
-                          copyDepts: undefined,
+                          copyPool: undefined,
                         },
                   );
                 }}
@@ -2855,33 +2877,28 @@ function NodeConfig({
             {startAllowCopy && (
               <ScopeCandidateFields
                 scopeLabel="抄送选人范围"
-                poolTitle="发起抄送候选池"
+                poolTitle="发起抄送策略组"
                 scopeField="copyScope"
-                usersField="copyUsers"
+                poolField="copyPool"
                 scope={startCopyScope}
-                users={node.data.copyUsers ?? ""}
-                roles={node.data.copyRoles ?? ""}
-                depts={node.data.copyDepts ?? ""}
+                pool={node.data.copyPool}
                 names={names}
                 readOnly={readOnly}
                 highlightField={highlightField}
+                editorMode="dialog"
+                excludeSelfHint
                 allowCandidatePool={false}
                 hideCandidatePoolOption
-                bottomPad
                 candidatePoolDisabledNote="（发起节点不可用）"
                 candidatePoolWarning="发起节点不允许使用审批候选池，请切换为其他范围。"
                 onChangeScope={(v) => {
                   const patch: Partial<ProcessNodeData> = { copyScope: v };
                   if (v !== "specified") {
-                    patch.copyUsers = undefined;
-                    patch.copyRoles = undefined;
-                    patch.copyDepts = undefined;
+                    patch.copyPool = undefined;
                   }
                   onChange(patch);
                 }}
-                onChangeUsers={(ids) => onChange({ copyUsers: ids || undefined })}
-                onChangeRoles={(ids) => onChange({ copyRoles: ids || undefined })}
-                onChangeDepts={(ids) => onChange({ copyDepts: ids || undefined })}
+                onChangePool={(copyPool) => onChange({ copyPool })}
                 onMergeNames={mergeNames}
               />
             )}
@@ -2893,10 +2910,11 @@ function NodeConfig({
       {node.type === "ccNode" && (
         <InspectorSection
           title="抄送对象"
-          summary={ccPoolCount > 0 ? `已配 ${ccPoolCount} 项` : "未配置"}
+          summary={ccPoolBrief || "未配置"}
           forceOpenToken={forceCcToken}
         >
           <CcNodeConfig
+            key={node.id}
             node={node}
             readOnly={readOnly}
             highlightField={highlightField}

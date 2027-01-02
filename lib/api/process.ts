@@ -6,6 +6,8 @@ import type {
   ApprovalTaskPageParam,
   BackConfig,
   BackTargetNode,
+  CandidatePoolPreviewVO,
+  CandidatePoolRule,
   DeployedProcessDefinition,
   Page,
   ProcessCcPageParam,
@@ -106,6 +108,23 @@ export async function validateProcessDefinition(
     valid: Boolean(data?.valid),
     errors: Array.isArray(data?.errors) ? data.errors : [],
     warnings: Array.isArray(data?.warnings) ? data.warnings : [],
+  };
+}
+
+// 画布选人策略组实时预览（纯静态求值，不排除当前登录人）：POST /processDefinition/previewCandidatePool。
+export async function previewCandidatePool(
+  payload: CandidatePoolRule,
+): Promise<CandidatePoolPreviewVO> {
+  const { data } = await api.post<CandidatePoolPreviewVO>(
+    "/processDefinition/previewCandidatePool",
+    { body: payload },
+  );
+  return {
+    total: data?.total ?? 0,
+    groupCounts: Array.isArray(data?.groupCounts) ? data.groupCounts : [],
+    excludedCount: data?.excludedCount ?? 0,
+    truncated: Boolean(data?.truncated),
+    users: Array.isArray(data?.users) ? data.users : [],
   };
 }
 

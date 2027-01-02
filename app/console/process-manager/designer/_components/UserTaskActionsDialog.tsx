@@ -34,8 +34,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import type { ProcessFlowNode, ProcessNodeData } from "@/components/process-flow/nodes";
-import { parseCsvIds } from "./CandidateSelects";
+import {
+  summarizePoolBrief,
+  type ProcessFlowNode,
+  type ProcessNodeData,
+} from "@/components/process-flow/nodes";
 import { ScopeCandidateFields, TASK_ASSIGNEE_SCOPES } from "./ScopeCandidateFields";
 import { validationFieldHighlight } from "./ProcessValidationPanel";
 
@@ -116,44 +119,34 @@ export const SCOPE_ACTION_META: Record<
   ScopeActionKey,
   {
     scopeField: "transferScope" | "delegateScope" | "copyScope" | "addSignScope";
-    usersField: "transferUsers" | "delegateUsers" | "copyUsers" | "addSignUsers";
-    rolesField: "transferRoles" | "delegateRoles" | "copyRoles" | "addSignRoles";
-    deptsField: "transferDepts" | "delegateDepts" | "copyDepts" | "addSignDepts";
+    poolField: "transferPool" | "delegatePool" | "copyPool" | "addSignPool";
     scopeLabel: string;
     poolTitle: string;
   }
 > = {
   transfer: {
     scopeField: "transferScope",
-    usersField: "transferUsers",
-    rolesField: "transferRoles",
-    deptsField: "transferDepts",
+    poolField: "transferPool",
     scopeLabel: "转办选人范围",
-    poolTitle: "转办独立候选池",
+    poolTitle: "转办独立策略组",
   },
   delegate: {
     scopeField: "delegateScope",
-    usersField: "delegateUsers",
-    rolesField: "delegateRoles",
-    deptsField: "delegateDepts",
+    poolField: "delegatePool",
     scopeLabel: "委派选人范围",
-    poolTitle: "委派独立候选池",
+    poolTitle: "委派独立策略组",
   },
   copy: {
     scopeField: "copyScope",
-    usersField: "copyUsers",
-    rolesField: "copyRoles",
-    deptsField: "copyDepts",
+    poolField: "copyPool",
     scopeLabel: "抄送选人范围",
-    poolTitle: "抄送独立候选池",
+    poolTitle: "抄送独立策略组",
   },
   add_sign: {
     scopeField: "addSignScope",
-    usersField: "addSignUsers",
-    rolesField: "addSignRoles",
-    deptsField: "addSignDepts",
+    poolField: "addSignPool",
     scopeLabel: "加签选人范围",
-    poolTitle: "加签独立候选池",
+    poolTitle: "加签独立策略组",
   },
 };
 
@@ -199,13 +192,13 @@ export const USER_TASK_ACTION_FIELD_TO_KEY: Record<string, UserTaskActionKey> = 
   backGatewayGuard: "back",
   backParallelPolicy: "back",
   transferScope: "transfer",
-  transferUsers: "transfer",
+  transferPool: "transfer",
   delegateScope: "delegate",
-  delegateUsers: "delegate",
+  delegatePool: "delegate",
   copyScope: "copy",
-  copyUsers: "copy",
+  copyPool: "copy",
   addSignScope: "add_sign",
-  addSignUsers: "add_sign",
+  addSignPool: "add_sign",
 };
 
 // 为面板摘要行与弹窗提供统一的一行规则描述。
@@ -234,14 +227,8 @@ export function summarizeUserTaskAction(
     const scope = data[meta.scopeField] ?? "all";
     const scopeMeta = TASK_ASSIGNEE_SCOPES.find((s) => s.value === scope);
     if (scope !== "specified") return scopeMeta?.label ?? "全站有效用户";
-    const u = parseCsvIds(data[meta.usersField]).length;
-    const r = parseCsvIds(data[meta.rolesField]).length;
-    const dd = parseCsvIds(data[meta.deptsField]).length;
-    const parts: string[] = [];
-    if (u > 0) parts.push(`${u}人`);
-    if (r > 0) parts.push(`${r}角色`);
-    if (dd > 0) parts.push(`${dd}部门`);
-    return parts.length > 0 ? `指定 · ${parts.join("/")}` : "独立指定范围";
+    const brief = summarizePoolBrief(data[meta.poolField]);
+    return brief ? `指定 · ${brief}` : "独立指定范围";
   }
   return "";
 }
@@ -348,31 +335,28 @@ export function UserTaskActionsDialog({
     const currentScope = d[meta.scopeField] ?? "all";
     return (
       <ScopeCandidateFields
+        key={meta.poolField}
         scopeLabel={meta.scopeLabel}
         poolTitle={meta.poolTitle}
         scopeField={meta.scopeField}
-        usersField={meta.usersField}
+        poolField={meta.poolField}
         scope={currentScope}
-        users={d[meta.usersField] ?? ""}
-        roles={d[meta.rolesField] ?? ""}
-        depts={d[meta.deptsField] ?? ""}
+        pool={d[meta.poolField]}
         names={names}
         readOnly={readOnly}
         highlightField={highlightField}
+        editorMode="inline"
+        excludeSelfHint
         allowCandidatePool={!isSelfReview}
         bottomPad
         onChangeScope={(v) => {
           const patch: Partial<ProcessNodeData> = { [meta.scopeField]: v };
           if (v !== "specified") {
-            patch[meta.usersField] = undefined;
-            patch[meta.rolesField] = undefined;
-            patch[meta.deptsField] = undefined;
+            patch[meta.poolField] = undefined;
           }
           onChange(patch);
         }}
-        onChangeUsers={(ids) => onChange({ [meta.usersField]: ids || undefined })}
-        onChangeRoles={(ids) => onChange({ [meta.rolesField]: ids || undefined })}
-        onChangeDepts={(ids) => onChange({ [meta.deptsField]: ids || undefined })}
+        onChangePool={(pool) => onChange({ [meta.poolField]: pool })}
         onMergeNames={onMergeNames}
       />
     );

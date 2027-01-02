@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type {
+  CandidatePoolRule,
   ProcessApprovalMode,
   ProcessAssigneeStrategy,
   ProcessChooseMultiPolicy,
@@ -85,48 +86,28 @@ export interface ProcessNodeData extends Record<string, unknown> {
   passRate?: string;
   /** 随机人数（正整数，默认 1；仅 assigneeStrategy === "random" && (approvalMode === "countersign" || approvalMode === "sequential_countersign" || approvalMode === "or_sign") 时可配，切走清空） */
   randomCount?: number;
-  /** 候选用户 id 集合（逗号间隔，如 "1,2,3"） */
-  candidateUsers?: string;
-  /** 候选角色 id 集合（逗号间隔） */
-  candidateRoles?: string;
-  /** 候选部门 id 集合（逗号间隔；树形父子独立选择，选父只要父 id） */
-  candidateDepts?: string;
+  /** 审批节点主候选池策略组（assigneeStrategy !== "applicant_self" 时必填） */
+  candidatePool?: CandidatePoolRule;
   /** 操作按钮集合（逗号间隔，如 "pass,back,reject,transfer,delegate,copy,add_sign"） */
   actionButtons?: string;
   /** 转办选人范围：all / same_org / candidate_pool / specified */
   transferScope?: TaskAssigneeScope | (string & {});
-  /** 转办独立候选用户 id 集合（逗号间隔，仅 transferScope=specified 时有效） */
-  transferUsers?: string;
-  /** 转办独立候选角色 id 集合（逗号间隔，仅 transferScope=specified 时有效） */
-  transferRoles?: string;
-  /** 转办独立候选部门 id 集合（逗号间隔，仅 transferScope=specified 时有效） */
-  transferDepts?: string;
+  /** 转办独立候选策略组（仅 transferScope=specified 时有效） */
+  transferPool?: CandidatePoolRule;
   /** 委派选人范围：all / same_org / candidate_pool / specified */
   delegateScope?: TaskAssigneeScope | (string & {});
-  /** 委派独立候选用户 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
-  delegateUsers?: string;
-  /** 委派独立候选角色 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
-  delegateRoles?: string;
-  /** 委派独立候选部门 id 集合（逗号间隔，仅 delegateScope=specified 时有效） */
-  delegateDepts?: string;
+  /** 委派独立候选策略组（仅 delegateScope=specified 时有效） */
+  delegatePool?: CandidatePoolRule;
   /** 发起阶段是否允许手动抄送（仅 startEvent 使用） */
   allowCopy?: boolean;
   /** 抄送选人范围：all / same_org / candidate_pool / specified（startEvent 与 userTask 共用） */
   copyScope?: TaskAssigneeScope | (string & {});
-  /** 手动抄送独立候选用户 id 集合（逗号间隔，仅 copyScope=specified 时有效） */
-  copyUsers?: string;
-  /** 手动抄送独立候选角色 id 集合（逗号间隔，仅 copyScope=specified 时有效） */
-  copyRoles?: string;
-  /** 手动抄送独立候选部门 id 集合（逗号间隔，仅 copyScope=specified 时有效） */
-  copyDepts?: string;
+  /** 手动抄送独立候选策略组（仅 copyScope=specified 时有效） */
+  copyPool?: CandidatePoolRule;
   /** 加签选人范围：all / same_org / candidate_pool / specified */
   addSignScope?: TaskAssigneeScope | (string & {});
-  /** 加签独立候选用户 id 集合（逗号间隔，仅 addSignScope=specified 时有效） */
-  addSignUsers?: string;
-  /** 加签独立候选角色 id 集合（逗号间隔，仅 addSignScope=specified 时有效） */
-  addSignRoles?: string;
-  /** 加签独立候选部门 id 集合（逗号间隔，仅 addSignScope=specified 时有效） */
-  addSignDepts?: string;
+  /** 加签独立候选策略组（仅 addSignScope=specified 时有效） */
+  addSignPool?: CandidatePoolRule;
   /** 驳回方式（勾选「驳回」后显示）：prev 上一节点 / specific 驳回到指定节点 / choose 用户自选 */
   backType?: string;
   /** 驳回节点 id（backType=specific 时显示；当前流程内某 userTask 的 id） */
@@ -162,12 +143,8 @@ export interface ProcessNodeData extends Record<string, unknown> {
   async?: boolean;
 
   // ---- ccNode 专属（自动抄送节点）----
-  /** 自动抄送用户 id 集合（逗号间隔） */
-  ccUsers?: string;
-  /** 自动抄送角色 id 集合（逗号间隔） */
-  ccRoles?: string;
-  /** 自动抄送部门 id 集合（逗号间隔） */
-  ccDepts?: string;
+  /** 自动抄送目标策略组 */
+  ccPool?: CandidatePoolRule;
 }
 
 export type ProcessFlowNode = Node<ProcessNodeData, ProcessNodeKind>;
@@ -425,8 +402,35 @@ const MODE_LABEL: Record<string, string> = {
   or_sign: "或签",
 };
 
-function countCsv(raw?: string): number {
-  return raw ? raw.split(",").filter(Boolean).length : 0;
+const POOL_RULE_UNIT: Record<string, string> = {
+  user: "人",
+  role: "角色",
+  dept: "部门",
+  group: "组",
+};
+
+const POOL_RULE_SHORT: Record<string, string> = {
+  user: "用户",
+  role: "角色",
+  dept: "部门",
+  group: "用户组",
+};
+
+export function summarizePoolBrief(pool?: CandidatePoolRule): string {
+  const groups = pool?.groups ?? [];
+  if (groups.length === 0) return "";
+  const excl = (pool?.excludes?.length ?? 0) > 0 ? " · 含排除" : "";
+  if (groups.length === 1) {
+    const rules = groups[0].rules ?? [];
+    if (rules.length === 0) return "";
+    if (rules.length === 1) {
+      const r = rules[0];
+      const n = r.ids?.length ?? 0;
+      return n > 0 ? `${n}${POOL_RULE_UNIT[r.type] ?? "项"}${excl}` : "";
+    }
+    return `${rules.map((r) => POOL_RULE_SHORT[r.type] ?? r.type).join("∩")}${excl}`;
+  }
+  return `${groups.length}策略组${excl}`;
 }
 
 function formatNodeBusinessSummary(
@@ -434,15 +438,9 @@ function formatNodeBusinessSummary(
   d: ProcessNodeData,
 ): { subtitle: string; caps: string[] } {
   if (kind === "ccNode") {
-    const parts: string[] = [];
-    const u = countCsv(d.ccUsers);
-    const r = countCsv(d.ccRoles);
-    const dep = countCsv(d.ccDepts);
-    if (u > 0) parts.push(`${u}人`);
-    if (r > 0) parts.push(`${r}角色`);
-    if (dep > 0) parts.push(`${dep}部门`);
+    const brief = summarizePoolBrief(d.ccPool);
     return {
-      subtitle: parts.length > 0 ? `自动抄送 · ${parts.join("/")}` : "自动抄送",
+      subtitle: brief ? `自动抄送 · ${brief}` : "自动抄送",
       caps: [],
     };
   }
